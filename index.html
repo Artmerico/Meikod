@@ -1396,53 +1396,40 @@ body.bmode .toasts{z-index:9200}
 .btar .wdon span,.btar .wrest span{padding:.5vh .7vw;background:var(--p3);border:1px solid var(--line);font-size:1.5vh;color:var(--tx)}
 .btar .wrest{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:2.4vh;font-family:var(--fm)}
 .btar .wbtn{display:flex;gap:10px;flex-wrap:wrap}
-/* ---- cassino ---- */
-.btar .fcw .im .bulbs{display:none}
-.btar.cas .fcw .im .bulbs{display:block;position:absolute;inset:-11px;border-radius:17px;padding:7px;pointer-events:none;z-index:2;background:radial-gradient(circle,#fff8d6 0 1.6px,var(--gold) 2.6px,rgba(255,190,60,0) 4.6px) 0 0/15px 15px;-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask-composite:exclude;opacity:.3;animation:bulb 1.1s steps(1) infinite}
-.btar.cas .fc.lead .bulbs{opacity:1;animation-duration:.38s;filter:drop-shadow(0 0 5px var(--gold))}
-.btar.cas.final .bulbs{animation-duration:.2s!important;opacity:.9}
-@keyframes bulb{50%{background-position:7.5px 0}}
-.btar .combo{position:absolute;right:-14px;top:-14px;z-index:4;font-family:var(--fm);font-weight:800;font-size:clamp(12px,1.9vh,22px);letter-spacing:.06em;padding:.5vh .8vw;color:#120a02;background:linear-gradient(90deg,var(--am),var(--gold));clip-path:polygon(8px 0,100% 0,calc(100% - 8px) 100%,0 100%);box-shadow:0 6px 16px #000;transform:rotate(6deg);white-space:nowrap}
-.btar .combo b{font-size:1.35em}
-.btar .combo.pop{animation:cbPop .35s cubic-bezier(.2,1.6,.4,1)}
-.btar .combo.hot{background:linear-gradient(90deg,var(--gold),#fff3b0,var(--gold));background-size:200% 100%;animation:cbPop .35s cubic-bezier(.2,1.6,.4,1),cbHot .6s linear infinite}
-.btar .combo.hide{opacity:0;transform:rotate(6deg) scale(.6);transition:.4s}
-@keyframes cbPop{0%{transform:rotate(6deg) scale(1.7)}100%{transform:rotate(6deg) scale(1)}}
-@keyframes cbHot{to{background-position:-200% 0}}
-.btar .crain{position:fixed;z-index:60;pointer-events:none;overflow:hidden}
-.btar .crain i{position:absolute;top:-40px;width:calc(28px*var(--s));aspect-ratio:1;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff8d0 0 10%,#ffd54a 32%,#c99412 72%,#7a5600);box-shadow:inset 0 0 0 2px rgba(255,240,170,.55),0 0 12px rgba(255,200,60,.55);animation:cfall var(--d) cubic-bezier(.45,0,.9,.6) both,cspin .5s linear infinite}
-.btar .crain i::after{content:'$';position:absolute;inset:0;display:grid;place-items:center;font:900 calc(15px*var(--s))/1 var(--fm);color:#6b4a00}
-@keyframes cfall{0%{top:-40px;opacity:1}85%{opacity:1}100%{top:100%;opacity:0;margin-left:var(--x)}}
-@keyframes cspin{50%{transform:scaleX(.15)}}
-.btar.shake{animation:ashk .45s}
-@keyframes ashk{20%{transform:translate(-8px,4px)}40%{transform:translate(7px,-5px)}60%{transform:translate(-5px,-3px)}80%{transform:translate(4px,3px)}}
-.btar .cwin{position:fixed;left:50%;top:44%;z-index:70;transform:translate(-50%,-50%);display:flex;flex-direction:column;align-items:center;gap:1vh;pointer-events:none;animation:cwIn .5s cubic-bezier(.2,1.5,.4,1) both;text-align:center}
-.btar .cwin.out{opacity:0;transform:translate(-50%,-50%) scale(.7);transition:.35s}
-.btar .cwin .cw-ray{position:absolute;left:50%;top:50%;width:70vh;height:70vh;margin:-35vh 0 0 -35vh;z-index:-1;border-radius:50%;background:repeating-conic-gradient(rgba(255,200,60,.22) 0 9deg,transparent 9deg 22deg);-webkit-mask:radial-gradient(circle,#000 20%,transparent 68%);mask:radial-gradient(circle,#000 20%,transparent 68%);animation:cwRay 6s linear infinite}
-.btar .cwin .cw-t{font-family:var(--fm);font-weight:900;font-size:clamp(46px,11vh,140px);line-height:.95;letter-spacing:.03em;background:linear-gradient(180deg,#fff8d6,var(--gold) 45%,#9a6c00 55%,var(--gold));-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 6px 0 #3a2700) drop-shadow(0 0 30px rgba(255,190,60,.6));transform:rotate(-4deg)}
-.btar .cwin.k1 .cw-t{font-size:clamp(36px,8vh,100px)}
-.btar .cwin.k3 .cw-t{animation:cwPulse .35s ease-in-out infinite alternate}
-.btar .cwin .cw-v{font-family:var(--fm);font-weight:800;font-size:clamp(26px,5.5vh,66px);color:#fff;font-variant-numeric:tabular-nums;text-shadow:0 0 24px rgba(var(--cr,200,255,60),.6),0 4px 0 #000}
-.btar .cwin .cw-n{font-family:var(--fm);font-size:clamp(13px,2vh,24px);color:var(--tx);background:rgba(10,12,18,.85);padding:.6vh 1.2vw;border:1px solid var(--line2);clip-path:polygon(8px 0,100% 0,calc(100% - 8px) 100%,0 100%)}
-.btar .cwin .cw-n b{color:var(--am)}
-@keyframes cwIn{0%{opacity:0;transform:translate(-50%,-50%) scale(2.2)}100%{opacity:1;transform:translate(-50%,-50%) scale(1)}}
-@keyframes cwRay{to{transform:rotate(360deg)}}
-@keyframes cwPulse{to{transform:rotate(-4deg) scale(1.08)}}
-.btar .cslot{position:fixed;inset:0;z-index:65;display:grid;place-items:center;background:rgba(5,6,10,.8);backdrop-filter:blur(6px);opacity:0;transition:opacity .35s}
-.btar .cslot.in{opacity:1}.btar .cslot.out{opacity:0}
-.btar .cs-box{position:relative;display:flex;flex-direction:column;align-items:center;gap:1.4vh;padding:3vh 3vw;background:linear-gradient(160deg,#1b1e28,#0c0e14);border:2px solid var(--gold);border-radius:18px;box-shadow:0 0 60px rgba(255,190,60,.25),0 30px 60px #000}
-.btar .cs-box .cs-l{position:absolute;inset:-12px;border-radius:24px;padding:8px;pointer-events:none;background:radial-gradient(circle,#fff8d6 0 2px,var(--gold) 3px,rgba(255,190,60,0) 5.5px) 0 0/18px 18px;-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask-composite:exclude;animation:bulb .18s steps(1) infinite;filter:drop-shadow(0 0 6px var(--gold))}
-.btar .cs-box small{font-family:var(--fm);font-weight:800;letter-spacing:.3em;font-size:clamp(13px,2.2vh,26px);color:var(--gold)}
-.btar .cs-win{height:52vh;aspect-ratio:2/3;overflow:hidden;border-radius:10px;border:4px solid #0a0b10;box-shadow:inset 0 0 30px #000,0 0 0 2px var(--gold);position:relative}
-.btar .cs-win::after{content:'';position:absolute;inset:0;background:linear-gradient(180deg,rgba(0,0,0,.65),transparent 22%,transparent 78%,rgba(0,0,0,.65));pointer-events:none}
-.btar .cs-reel{will-change:transform}
-.btar .cs-it{height:52vh;aspect-ratio:2/3}
-.btar .cs-it img,.btar .cs-it .np{width:100%;height:100%;object-fit:cover;display:block}
-.btar .cs-n{font-family:var(--fd);font-weight:900;text-transform:uppercase;font-size:clamp(20px,3.6vh,44px);color:#fff;opacity:0;transform:scale(.6);transition:.4s cubic-bezier(.2,1.6,.4,1)}
-.btar .cslot.hit .cs-n{opacity:1;transform:scale(1)}
-.btar .cslot.hit .cs-win{animation:csHit .5s}
-.btar .cslot.hit .cs-box{box-shadow:0 0 120px rgba(255,190,60,.7),0 30px 60px #000}
-@keyframes csHit{30%{transform:scale(1.08)}}
+
+/* ---- batalha v3: tempo no meio + top donates limpo na esquerda ---- */
+.btar .atop{grid-template-columns:1fr auto!important}
+.btar .aduel{grid-template-columns:minmax(0,.8fr) minmax(0,.22fr) minmax(0,1fr) auto minmax(0,1fr) minmax(0,.45fr)!important}
+.btar .aduel .vs{display:flex!important;flex-direction:column;align-items:center;justify-content:center;gap:2vh;min-width:0}
+.btar .aduel .vs .atime{min-width:0;width:max-content;padding:.8vh 1.2vw 1vh;position:relative;z-index:3;background:rgba(9,10,15,.96);box-shadow:0 10px 30px #000}
+.btar .aduel .vs .atime b{font-size:clamp(28px,5.6vh,66px)}
+.btar .atopd{align-self:center;display:flex;flex-direction:column;min-width:0;max-height:100%;animation:aLf .8s .4s both cubic-bezier(.2,1.2,.3,1)}
+@keyframes aLf{from{opacity:0;transform:translateX(-40px)}}
+.btar .atopd h4{display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin-bottom:1.4vh;padding-bottom:.8vh;border-bottom:1px solid rgba(255,255,255,.12);font-family:var(--fm);font-weight:700;font-size:clamp(10px,1.3vh,13px);letter-spacing:.2em;color:var(--gold);text-transform:uppercase;white-space:nowrap}
+.btar .atopd h4 b{font-weight:800;letter-spacing:.04em;color:#fff;font-size:clamp(11px,1.5vh,16px)}
+.btar .tdl{display:flex;flex-direction:column;gap:1.6vh}
+.btar .td{display:grid;grid-template-columns:auto minmax(0,1fr);column-gap:.7vw;align-items:baseline}
+.btar .td.nw{animation:t3In .5s both cubic-bezier(.2,1.3,.3,1)}
+.btar .td .rk{grid-row:span 2;font-family:var(--fm);font-weight:800;font-size:clamp(12px,1.7vh,20px);color:rgba(255,255,255,.35)}
+.btar .td.t1 .rk{color:var(--gold)}
+.btar .td .nm{font-family:var(--fb);font-weight:700;font-size:clamp(13px,2vh,24px);color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-shadow:0 2px 10px #000}
+.btar .td .vl{font-family:var(--fm);font-size:clamp(11px,1.6vh,18px);color:var(--steel);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.btar .td .vl strong{font-weight:800;font-size:1.25em;color:var(--am);margin-right:.4em}
+.btar .td.t1 .vl strong{color:var(--gold)}
+.btar .td.t1 .nm{font-size:clamp(15px,2.5vh,30px)}
+.btar .tde{font-family:var(--fm);font-size:clamp(11px,1.5vh,15px);line-height:1.6;color:var(--steel)}
+.btar .tde b{color:var(--am)}
+/* ---- roleta antiga: botão bem visível ---- */
+.impMini{display:flex!important;align-items:center;justify-content:center;gap:8px;width:100%;margin:0!important;padding:12px 10px!important;border:2px solid var(--am)!important;border-radius:0;background:rgba(var(--amr),.12)!important;color:var(--am)!important;text-decoration:none!important;font-family:var(--fm)!important;font-weight:800;font-size:14px!important;letter-spacing:.06em;text-transform:uppercase;animation:impGlow 1.6s ease-in-out infinite;clip-path:polygon(10px 0,100% 0,100% calc(100% - 10px),calc(100% - 10px) 100%,0 100%,0 10px)}
+.impMini:hover{background:var(--am)!important;color:#000!important}
+.impMini i{font-style:normal;font-size:20px;line-height:1}
+@keyframes impGlow{50%{box-shadow:0 0 18px rgba(var(--amr),.55);background:rgba(var(--amr),.22)}}
+.impCard .impMini{animation:none;margin-top:8px!important;font-size:12px!important;padding:9px!important;border-width:1px!important}
+.impCard{font-size:15px!important}.impCard .impT{font-size:19px}
+#bOld{background:var(--am);color:#000;border-color:var(--am);font-weight:800}
+
+#bClr{color:var(--red);border-color:rgba(255,59,71,.5)}#bClr:hover{background:var(--red);color:#fff;border-color:var(--red)}
+#films{scroll-behavior:auto!important}
 </style>
 </head>
 <body>
@@ -1475,7 +1462,7 @@ body.bmode .toasts{z-index:9200}
   <section class="page" id="pgLinks"></section>
   <main class="page" id="pgCine">
     <aside class="side" id="pList">
-      <div class="ph">Filmes na roleta <span class="r"><span class="cnt" id="cnt">0</span><button class="mini" id="bBulk">Colar lista</button></span></div>
+      <div class="ph">Filmes na roleta <span class="r"><span class="cnt" id="cnt">0</span><button class="mini" id="bBulk">Colar lista</button><button class="mini" id="bClr" title="Tirar todos os filmes da roleta">Limpar</button></span></div>
       <div id="pick" class="pick" hidden></div>
       <div class="search"><input type="text" id="q" placeholder="Buscar filme pra adicionar…" autocomplete="off" spellcheck="false"><div class="sug scroll" id="sug" hidden></div></div>
       <div class="hint">Chat avalia: <b>!sim 7</b> ou <b>!nao 7</b> (número do filme)</div>
@@ -1548,7 +1535,7 @@ const DEF={name:'CineMeikod',channel:'meikodrj',tmdb:'8f7efd17ad7a602a91fe14268a
   warner:'warner, new line cinema, dc studios, dc films, dc entertainment, hbo, castle rock',
   universal:'universal, focus features, illumination, dreamworks animation, working title',
   socials:[['Twitch','https://www.twitch.tv/meikodrj'],['Instagram','https://www.instagram.com/meikodrj/'],['X','https://x.com/meikodrj'],['TikTok','https://www.tiktok.com/@meikodrj'],['Discord','https://discord.com/invite/meikod'],['Kick','https://kick.com/meikodrj']],
-  btMin:5,btRate:5,btOne:true,btCas:true,cinefy:'https://cinefy.gg/meikodrj',cinefyText:'Veja os filmes que eu já assisti',duff:'',seJwt:'',
+  btMin:5,btRate:5,btOne:true,cinefy:'https://cinefy.gg/meikodrj',cinefyText:'Veja os filmes que eu já assisti',duff:'',seJwt:'',
   bots:'livepix, streamelements',botRx:'(.+?) (?:enviou|mandou|doou)\\D*?R\\$\\s*([\\d.,]+)(?:.*?[:\\-–]\\s*(.*))?',
   vol:.5,mute:false,music:'https://www.youtube.com/watch?v=7y4kJtkioFk',musicOn:true,musicVol:45,musicFile:'',musicSrc:'emb',intro:true,master:100,aucSec:300,siteName:'MeikodRJ',bgmOn:true,bgmVol:.18,bgmMute:false,bgmT:'',bgmA:'',accent:'',thGta:false,banDisney:true,banPara:true,banAnime:true,banNetflix:true,banTitles:true,opEvery:false,linksOn:true,linkWho:'all',autoAdd:true,voteSec:120,obsHost:'localhost',obsPort:4455,obsPass:'',obsAuto:true,obsPre:3,obsPost:2,obsDur:40,obsMedia:'',obsAutoConn:false,skipOn:true,proxies:'https://api.allorigins.win/raw?url= https://corsproxy.io/?url= https://api.codetabs.com/v1/proxy/?quest=',cfgV:0,aucReset:true,aucAuto:true,duffDiscord:'',duffUser:'__duff',sceneAll:false,ostOn:true,ostVol:60,checkDist:true,battleSec:45,plain:true,autoTw:true,removeAfter:false,autoNext:true};
 const KEY='cinemeikod.v1';
@@ -1703,10 +1690,22 @@ function renderList(){
   impBox();$('#cnt').textContent=S.films.length;const el=$('#films');
   if(!S.films.length){el.innerHTML='<div class="empty"><b>ROLETA VAZIA</b>Busque um filme acima ou cole uma lista inteira.<br>Filmes da Warner, da Universal e os da <b>lista DÁ BAN</b> entram marcados com <b>⚠ DÁ BAN</b>.</div>'}
   else el.innerHTML=S.films.map((f,i)=>{const tot=f.up+f.dn;return '<div class="film'+(f.ban?' banf':'')+'" title="'+(f.ban?esc('Pode dar ban: '+(f.ban.why||f.ban.grp||'')):'')+'" data-n="'+f.n+'" style="animation-delay:'+Math.min(i*25,400)+'ms"><span class="n">'+String(f.n).padStart(2,'0')+'</span>'+posterEl(f,'w92')+'<div style="min-width:0"><b>'+esc(f.t)+'</b><div class="m">'+[f.y,f.imdb?'<i>★ '+f.imdb+'</i>':(f.tmdb?'<i>★ '+f.tmdb.toFixed(1)+'</i>':''),esc((f.g||[]).slice(0,2).join(' / '))].filter(Boolean).join(' · ')+'</div>'+((f.cast||[]).length?'<div class="c">'+esc(f.cast.slice(0,3).join(', '))+'</div>':'')+(f.ban?'<div class="banb">⚠ DÁ BAN · '+esc(f.ban.via==='relato'?'já deu ban':f.ban.grp)+'</div>':'')+'<div class="v">'+(tot?'<span style="color:var(--ok)">▲'+f.up+'</span><span class="bar"><u style="width:'+(f.up/tot*100)+'%"></u></span><span style="color:var(--red)">▼'+f.dn+'</span>':'')+(f.by?'<span class="by">◆ '+esc(f.by)+'</span>':'')+'</div></div><button class="x" title="Remover">×</button></div>'}).join('');
-  hud();drawWheel();ticker()}
+  listLoop();hud();drawWheel();ticker()}
 function hud(){const n=S.films.length;$('#hudTL').innerHTML='<b>'+esc(C.name)+'</b> // sistema online<br>filmes <em>'+String(n).padStart(2,'0')+'</em> · chance <em>'+(n?(100/n).toFixed(1).replace('.',','):'0')+'%</em>';
   $('#hudBL').innerHTML=S.hist.length?'últimos sorteados<br>'+S.hist.slice(0,3).map(h=>'<b>› '+esc(h)+'</b>').join('<br>'):''}
 document.addEventListener('click',e=>{if(e.target.closest('#impBox [data-imp]'))impModal();else if(e.target.closest('#impBox [data-impdl]')){impBridge();toast('Arquivo baixado! Agora coloque ele na mesma pasta da roleta antiga e dê dois cliques.')}});
+/* carrossel: a lista desce sozinha, devagar, em loop; para com o mouse em cima ou quando rola na mão */
+let lsH=0,lsPos=0,lsHold=0;
+function listLoop(){const el=$('#films');el.querySelectorAll('.dup').forEach(x=>x.remove());lsH=0;const it=[...el.querySelectorAll('.film')];
+  if(C.listRoll===false||it.length<2||el.scrollHeight<=el.clientHeight+4)return;
+  it.forEach(x=>{const c=x.cloneNode(true);c.classList.add('dup');c.style.animation='none';c.setAttribute('aria-hidden','true');el.append(c)});
+  lsH=el.querySelector('.dup').offsetTop-it[0].offsetTop;lsPos=el.scrollTop>=lsH?el.scrollTop-lsH:el.scrollTop;if(lsPos<=0)lsPos=lsH;el.scrollTop=lsPos}
+let lsT=0;(function lsTick(now){requestAnimationFrame(lsTick);const dt=Math.min(.1,((now||0)-lsT)/1000);lsT=now||0;const el=$('#films');if(!el||!lsH)return;
+  if(el.matches(':hover')||Date.now()<lsHold){lsPos=el.scrollTop;return}
+  lsPos-=22*dt;if(lsPos<=0)lsPos+=lsH;if(lsPos>lsH*1.5)lsPos-=lsH;el.scrollTop=lsPos})();
+['wheel','touchstart','keydown'].forEach(t=>$('#films').addEventListener(t,()=>{lsHold=Date.now()+4000},{passive:true}));
+addEventListener('resize',()=>{clearTimeout(listLoop._t);listLoop._t=setTimeout(listLoop,300)});
+function clearList(){if(!S.films.length)return toast('A lista já está vazia.',1);if(spinning)return toast('Espera a roleta parar.',1);const old=S.films.slice(),sq=S.seq;S.films=[];S.seq=1;save();renderList();SFX.rm();toast('Lista limpa — '+old.length+' filmes saíram da roleta.',0,'DESFAZER',()=>{S.films=old;S.seq=sq;save();renderList()})}
 $('#films').onclick=e=>{const it=e.target.closest('.film');if(!it)return;const n=+it.dataset.n;if(e.target.closest('.x'))removeFilm(n);else{SFX.click();openFilm(film(n),false)}};
 function removeFilm(n,quiet){if(spinning)return toast('Espera a roleta parar.',1);const i=S.films.findIndex(f=>f.n===n);if(i<0)return;const[f]=S.films.splice(i,1);save();renderList();if(!quiet){SFX.rm();toast('<b>'+esc(f.t)+'</b> saiu da roleta.',0,'DESFAZER',()=>{S.films.splice(i,0,f);save();renderList()})}}
 function banScreen(f,b){SFX.ban();const d=document.createElement('div');d.className='ban';d.innerHTML='<div class="bx"><small>⚠ ATENÇÃO ⚠ '+(b.risk?'RISCO ALTO DE BAN':'ESSE PODE DAR BAN NA TWITCH')+' ⚠</small><h3>'+(b.via==='relato'?'Esse já deu ban':'Filme da '+esc(b.grp))+'</h3><div class="ft"><b>'+esc(f.t)+'</b>'+(b.via==='relato'?'':' — '+(b.via?esc(b.via)+': ':'')+esc(b.studio))+'</div>'+(b.why?'<div class="bwhy">'+esc(b.why)+'</div>':'')+'<p>'+esc(C.banText)+'</p><div class="bwhy" style="margin-top:10px">Entrou marcado com <b>⚠ DÁ BAN</b> — a decisão é sua.</div></div>';d.onclick=()=>d.remove();document.body.append(d);setTimeout(()=>d.remove(),b.why?8000:4200)}
@@ -1715,7 +1714,7 @@ async function addById(id,opt={}){
   let f;try{f=await loadFilm(id)}catch(e){if(!opt.bulk)toast(tmErr(e),1);return{r:'err'}}
   const b=blockFilm(f);if(b)f.ban=b;else delete f.ban;
   f.n=S.seq++;if(opt.by)f.by=opt.by;if(opt.amt)f.amt=opt.amt;S.films.push(f);save();findOst(f).then(()=>ostPre(f)).then(()=>fetchSkips(f));
-  if(!opt.bulk){if(b)banScreen(f,b);else SFX.add();renderList();const el=$('#films');el.scrollTop=el.scrollHeight;const r=el.lastElementChild?.getBoundingClientRect();if(r)burst(r.left+40,r.top+20,24,5)}
+  if(!opt.bulk){if(b)banScreen(f,b);else SFX.add();renderList();const el=$('#films');el.scrollTop=el.scrollHeight;const r=[...el.querySelectorAll('.film:not(.dup)')].pop()?.getBoundingClientRect();lsHold=Date.now()+5000;if(r)burst(r.left+40,r.top+20,24,5)}
   return{r:'ok',f}}
 function addManual(t){const nb=blockOf([t])||banTitle({t})||banGroup([t]);const f={id:'m'+Date.now(),t,ot:'',y:'',poster:'',g:[],cast:[],st:[],ov:'',prov:{},up:0,dn:0,n:S.seq++};if(nb){f.ban=nb;setTimeout(()=>banScreen(f,nb),50)}if(pick?.type==='add'){f.by=pick.by;f.amt=pick.amt;setPick(null)}S.films.push(f);save();SFX.add();renderList()}
 
@@ -1760,7 +1759,7 @@ function impBridge(){const site=location.origin+location.pathname;
   const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([h],{type:'text/html'}));a.download='levar-filmes-pra-roleta-nova.html';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),3000)}
 const IMP_STEPS='<ol class="impS"><li><b>Clique no botão verde</b> aqui embaixo. Ele baixa um arquivo chamado <code>levar-filmes-pra-roleta-nova</code>.</li><li><b>Pegue esse arquivo</b> na pasta <b>Downloads</b> e <b>coloque na mesma pasta</b> onde está o arquivo da roleta antiga.</li><li><b>Dê dois cliques nele.</b> Ele abre no navegador e mostra a lista dos seus filmes.<br><small>Use o <b>mesmo navegador</b> em que você abria a roleta antiga.</small></li><li><b>Clique em "Levar pra roleta nova".</b> Ele volta pra cá e os filmes entram sozinhos. Pronto!</li></ol>';
 function impBox(){let b=$('#impBox');if(!b){b=document.createElement('div');b.id='impBox';$('#films').before(b)}
-  if(S.films.length){b.innerHTML='<button class="impMini" data-imp>⇪ Faltou filme? Trazer da roleta antiga</button>';return}
+  if(S.films.length){b.innerHTML='<button class="impMini" data-imp><i>⇪</i> Trazer filmes da roleta antiga</button>';return}
   b.innerHTML='<div class="impCard"><b class="impT">Tinha filmes na roleta antiga?</b><p>Traga todos pra cá em 4 passos:</p>'+IMP_STEPS+'<button class="btn pri impGo" data-impdl>⬇ 1. Baixar o arquivo</button><button class="impMini" data-imp>Tenho o backup .json da roleta antiga</button></div>'}
 function impModal(items){const m=modal('Trazer os filmes da roleta antiga',
   '<div class="note">A roleta antiga guarda os filmes no navegador do seu PC, por isso aqui aparece vazia. Escolha um jeito de trazer:</div>'+
@@ -1791,7 +1790,7 @@ function bulkModal(){const m=modal('Colar lista de filmes','<div class="note">Um
     await Promise.all([work(),work(),work()]);renderList();this.disabled=false;
     if(ban){SFX.ban();flash(ban+(ban>1?' filmes podem dar ban':' filme pode dar ban'),'entraram marcados com ⚠')}else if(ok)SFX.add();
     res.insertAdjacentHTML('afterbegin','<div style="color:var(--gold);margin-bottom:6px">'+ok+' adicionados · '+ban+' marcados com ⚠ · '+nf+' não encontrados</div>');res.scrollTop=0}}
-$('#bBulk').onclick=bulkModal;
+$('#bBulk').onclick=bulkModal;$('#bClr').onclick=clearList;
 
 /* ================= roleta ================= */
 const wc=$('#wheel'),wx=wc.getContext('2d');let rot=0,spinning=false,hi=-1;
@@ -2255,45 +2254,15 @@ function btStart(){const list=bSel();if(list.length<2)return toast('Precisa de p
   S.bt={on:true,films:list.map((f,i)=>({f,num:i+1,chat:0,cash:0,don:{},last:0,hot:[]})),end:Date.now()+dur*1000,dur,pause:null,votes:{},rate:Math.max(2,+C.btRate||5),one:C.btOne!==false,t0:Date.now(),duo:[],done:null,ot:0};
   save();SFX.go();enterArena()}
 function btBump(x){x.last=Date.now();x.hot.push(Date.now());x.hot=x.hot.filter(t=>Date.now()-t<6000)}
-/* ---------- cassino: moedas, luzes, combos, big win, caça-níquel ---------- */
-const casOn=()=>C.btCas!==false;let _mk=0;
-function coinSnd(n){n=Math.min(14,Math.max(1,n|0));for(let i=0;i<n;i++){const t=i*.055+Math.random()*.03,f=[2093,2349,2637,3136][rnd(4)];tone(f,.09,'sine',.07,t);tone(f*1.5,.06,'triangle',.03,t+.012)}}
-let casVT=0;
-function voteSnd(c){const n=performance.now();if(n-casVT<70)return;casVT=n;const f=520*Math.pow(2,Math.min(24,c-1)/24);tone(f,.06,'triangle',.06);tone(f*2,.04,'sine',.025,.02)}
-function bigSnd(k){const base=[523,659,784,1047,1319,1568],m=k>=3?6:k===2?5:4;for(let r=0;r<(k>=3?2:1);r++)base.slice(0,m).forEach((f,i)=>{tone(f,.22,'square',.05,r*.45+i*.07);tone(f*2,.3,'sine',.05,r*.45+i*.07)});tone(80,.6,'sine',.3,0,40);coinSnd(5+k*3)}
-function reelTick(){tone(1150+rnd(300),.025,'square',.045)}
-function coinRain(el,n,full){if(!casOn()||!arenaEl)return;const r=full||!el?{left:0,top:0,width:innerWidth,height:innerHeight}:el.getBoundingClientRect();if(!r.width)return;
-  const h=document.createElement('div');h.className='crain';h.style.cssText='left:'+r.left+'px;top:'+(full?0:Math.max(0,r.top-60))+'px;width:'+r.width+'px;height:'+(full?r.height:r.height+120)+'px';
-  n=Math.min(full?110:45,n);for(let i=0;i<n;i++){const c=document.createElement('i');c.style.left=rnd(96)+'%';c.style.setProperty('--d',(1.2+Math.random()*1.1).toFixed(2)+'s');c.style.animationDelay=(Math.random()*(full?1.4:.6)).toFixed(2)+'s';c.style.setProperty('--s',(.65+Math.random()*.7).toFixed(2));c.style.setProperty('--x',(rnd(90)-45)+'px');h.append(c)}
-  arenaEl.append(h);setTimeout(()=>h.remove(),full?4800:3400)}
-const casCb={};
-function btCombo(x){const now=Date.now(),o=casCb[x.num]||(casCb[x.num]={n:0,t:0});o.n=now-o.t<2500?o.n+1:1;o.t=now;
-  if(!casOn()||!arenaEl)return o.n;const b=S.bt,side=b.duo[0]===x.num?'A':b.duo[1]===x.num?'B':null;
-  if(side&&o.n>=3){const box=$('#fc'+side,arenaEl),im=box&&$('.im',box);if(im){let el=$('.combo',im);if(!el){el=document.createElement('div');el.className='combo';im.append(el)}el.innerHTML='COMBO <b>x'+o.n+'</b>';el.classList.remove('pop','hide');void el.offsetWidth;el.classList.add('pop');el.classList.toggle('hot',o.n>=10);clearTimeout(el._t);el._t=setTimeout(()=>el.classList.add('hide'),2600)}}
-  if(o.n%10===0){coinSnd(4);tone(1568,.18,'square',.05);tone(2093,.25,'square',.05,.09)}return o.n}
-let casQ=[],casBusy=0;
-function winTier(amount,name,x){const k=amount>=100?3:amount>=50?2:amount>=10?1:0;if(!k)return;casQ.push({k,amount,name,num:x.num,t:x.f.t||''});if(casQ.length>4)casQ.shift();if(!casBusy)casNext()}
-function casNext(){const it=casQ.shift();if(!it||!arenaEl){casBusy=0;return}casBusy=1;
-  arenaEl.querySelectorAll('.aflash').forEach(x=>x.remove());const d=document.createElement('div');d.className='cwin k'+it.k;d.innerHTML='<div class="cw-ray"></div><b class="cw-t">'+['','BIG WIN','MEGA WIN','JACKPOT'][it.k]+'</b><div class="cw-v">R$ <span>0,00</span></div><div class="cw-n"><b>'+esc(it.name)+'</b> → !'+it.num+' '+esc(it.t)+'</div>';
-  arenaEl.append(d);bigSnd(it.k);if(it.k>=2){arenaEl.classList.remove('shake');void arenaEl.offsetWidth;arenaEl.classList.add('shake')}if(it.k>=3)coinRain(null,90,true);
-  const sp=$('.cw-v span',d),t0=performance.now(),dur=800+it.k*300;let lt=0;const st=()=>{const q=Math.min(1,(performance.now()-t0)/dur);sp.textContent=(it.amount*(1-Math.pow(1-q,3))).toFixed(2).replace('.',',');if(q<1){if(q-lt>.08){lt=q;tone(1800+q*900,.02,'square',.025)}requestAnimationFrame(st)}};st();
-  setTimeout(()=>{d.classList.add('out');setTimeout(()=>{d.remove();casNext()},350)},1500+it.k*500)}
-function slotReveal(w,R,cb){if(!arenaEl)return cb();const pool=R.slice(0,Math.min(8,R.length)).map(x=>x.f).filter(f=>f!==w.f);if(!pool.length)return cb();
-  const seq=[];for(let i=0;i<24;i++)seq.push(pool[i%pool.length]);seq.push(w.f);
-  const d=document.createElement('div');d.className='cslot';d.innerHTML='<div class="cs-box"><i class="cs-l"></i><small>E O VENCEDOR É...</small><div class="cs-win"><div class="cs-reel">'+seq.map(f=>'<div class="cs-it">'+pimg(f,'w342')+'</div>').join('')+'</div></div><b class="cs-n">'+esc(w.f.t||'')+'</b></div>';
-  arenaEl.append(d);requestAnimationFrame(()=>d.classList.add('in'));
-  const reel=$('.cs-reel',d),win=$('.cs-win',d),n=seq.length-1,dur=3200;let last=-1,t0=0;
-  const st=now=>{if(!t0)t0=now;const q=Math.min(1,(now-t0)/dur),e=1-Math.pow(1-q,4),pos=e*n;reel.style.transform='translateY('+(-pos*win.clientHeight)+'px)';const i=Math.round(pos);if(i!==last){last=i;reelTick()}
-    if(q<1)return requestAnimationFrame(st);d.classList.add('hit');bigSnd(3);coinRain(null,100,true);setTimeout(()=>{d.classList.add('out');setTimeout(()=>d.remove(),450);cb()},1300)};
-  setTimeout(()=>requestAnimationFrame(st),350)}
+let _mk=0;
 function btChat(login,name,num){if(!btLive())return;const x=btFilm(num);if(!x)return;const b=S.bt,lg=login.toLowerCase();
   if(b.one){const old=b.votes[lg];if(old===num)return;if(old!=null){const o=btFilm(old);if(o)o.chat=Math.max(0,o.chat-1)}b.votes[lg]=num}
-  x.chat++;btBump(x);save();btFeed(x,name,'+1','chat');{const cb=btCombo(x);if(casOn())voteSnd(cb)}btUpd()}
+  x.chat++;btBump(x);save();btFeed(x,name,'+1','chat');btUpd()}
 function btCash(name,amount,num,src){if(!btLive())return false;const x=btFilm(num);if(!x||!(amount>0))return false;
   name=String(name||'Anônimo').trim().slice(0,40)||'Anônimo';x.cash+=amount;x.don[name]=(x.don[name]||0)+amount;btBump(x);save();
-  btFeed(x,name,(src==='bits'?Math.round(amount*100)+' bits':brl(amount))+' · +'+fmtP(amount*S.bt.rate)+' pts','cash');if(casOn())coinSnd(3+Math.round(amount/5));else SFX.don();btUpd();
-  const el=arenaEl&&arenaEl.querySelector('[data-bk="'+x.num+'"] .im');if(el){coinRain(el,8+Math.round(amount*1.5));const r=el.getBoundingClientRect();burst(r.left+r.width/2,r.top+r.height/2,amount>=50?120:60,amount>=50?12:7)}
-  if(casOn())winTier(amount,name,x);else if(amount>=50)aFlash(brl(amount)+' pro !'+num,name+' carregou '+(x.f.t||''));return true}
+  btFeed(x,name,(src==='bits'?Math.round(amount*100)+' bits':brl(amount))+' · +'+fmtP(amount*S.bt.rate)+' pts','cash');SFX.don();btUpd();
+  const el=arenaEl&&arenaEl.querySelector('[data-bk="'+x.num+'"] .im');if(el){const r=el.getBoundingClientRect();burst(r.left+r.width/2,r.top+r.height/2,amount>=50?120:60,amount>=50?12:7)}
+  if(amount>=50)aFlash(brl(amount)+' pro !'+num,name+' carregou '+(x.f.t||''));return true}
 /* ---------- tela de montagem ---------- */
 let bQT,bQSeq=0;
 function renderBattle(){const el=$('#vBat'),n=S.films.length;if(btOn()){el.innerHTML='<div class="bintro"><h2>Batalha rolando</h2><p>A tela da batalha está aberta.</p><button class="btn pri" id="bBack">Voltar pra batalha</button></div>';$('#bBack').onclick=()=>enterArena();return}
@@ -2317,14 +2286,14 @@ const shuffle=a=>{for(let i=a.length-1;i>0;i--){const j=rnd(i+1);[a[i],a[j]]=[a[
 /* ---------- arena ---------- */
 const pimg=(f,s)=>f.poster?'<img alt="" src="'+IMG+(s||'w342')+f.poster+'">':'<div class="np">'+esc(f.t||'?')+'</div>';
 function enterArena(){if(!btOn())return;closeDrawer();closeOv();if(view!=='batalha'){view='batalha';$$('.tab').forEach(t=>{if(!t.classList.contains('sm'))t.classList.toggle('on',t.dataset.go==='batalha')});$('#vRol').classList.add('off');$('#vBat').classList.remove('off')}
-  document.body.classList.add('bmode');arenaEl?.remove();const a=document.createElement('div');a.id='arena';a.className='btar'+(casOn()?' cas':'');arenaEl=a;
+  document.body.classList.add('bmode');arenaEl?.remove();const a=document.createElement('div');a.id='arena';a.className='btar';arenaEl=a;
   a.innerHTML='<div class="abg"><i class="bgA"></i><i class="bgB"></i><u></u></div>'+
    '<div class="atop"><div class="akick"><b>BATALHA DE FILMES</b><span>chat: <code>!número</code>'+(S.bt.one?' (1 voto por pessoa)':'')+' · Pix com <code>!número</code> no recado: <b>R$ 1 = '+fmtP(S.bt.rate)+' pt'+(S.bt.rate===1?'':'s')+'</b></span></div>'+
-   '<div class="atime pan" id="aTm"><small id="aTs">TEMPO</small><b id="aT">--:--</b><div class="tb"><u id="aTb"></u></div></div>'+
+   ''+
    '<div class="actl"><span class="cst"><i class="'+(twWant?'on':'')+'" id="aTw">chat</i><i class="'+(seWant?'on':'')+'" id="aSe">donates</i></span><button class="mini" id="aM1" title="Tirar 1 minuto">−1 min</button><button class="mini" id="aP1" title="Somar 1 minuto">+1 min</button><button class="mini" id="aPP">pausar</button><button class="mini" id="aDon">+ donate</button><button class="mini hot" id="aEnd">encerrar</button><button class="mini bad" id="aX">sair</button></div></div>'+
    '<form class="adon pan" id="aDonF" hidden><input type="text" id="aDn" placeholder="Nome"><input type="number" id="aDv" placeholder="R$" min="0.01" step="0.01"><input type="number" id="aDf" placeholder="Nº do filme" min="1"><button class="mini hot">lançar</button></form>'+
    '<div class="abar" id="aBar"><div class="sa"><b id="aPa">0</b><span id="aNa"></span></div><div class="sb"><span id="aNb"></span><b id="aPb">0</b></div><i class="spark" id="aSp"></i></div>'+
-   '<div class="aduel" id="aDuel"><div class="lane" id="laneA"></div><div class="fc a" id="fcA"></div><div class="vs"><b>VS</b></div><div class="fc b" id="fcB"></div><div class="lane" id="laneB"></div></div>'+
+   '<div class="aduel" id="aDuel"><aside class="atopd"><h4><span>TOP DONATES</span><b id="aDt">R$ 0</b></h4><div class="tdl" id="aD5"></div></aside><div class="lane" id="laneA"></div><div class="fc a" id="fcA"></div><div class="vs"><div class="atime pan" id="aTm"><small id="aTs">TEMPO</small><b id="aT">--:--</b><div class="tb"><u id="aTb"></u></div></div><b>VS</b></div><div class="fc b" id="fcB"></div><div class="lane" id="laneB"></div></div>'+
    '<div class="atop3" id="aTop3"></div>'+
    '<aside class="aall pan"><h4><span>NA DISPUTA</span><b id="aCnt"></b></h4><div class="agrid" id="aGrid"></div></aside>'+
    '<div class="anar" id="aNar"></div>';
@@ -2345,7 +2314,7 @@ function btBuildGrid(){const g=$('#aGrid',arenaEl);if(!g)return;g.innerHTML=S.bt
 function btGrid(){const g=arenaEl&&$('#aGrid',arenaEl);if(!g)return;const n=S.bt.films.length,W=g.clientWidth,H=g.clientHeight,gap=Math.max(6,W*.02);if(!W||!H)return;let best=null;
   for(let c=1;c<=12;c++){const w=(W-gap*(c-1))/c,h=w*1.5+Math.max(30,w*.36),r=Math.ceil(n/c),tot=r*h+(r-1)*gap;const s=tot<=H?w:w*H/tot;if(!best||s>best.s)best={c,s}}
   g.style.setProperty('--gc',best.c);g.style.setProperty('--gw',Math.floor(best.s)+'px');g.style.setProperty('--gap',gap+'px')}
-function fcHTML(x,side){const f=x.f;return '<div class="fcw" data-bk="'+x.num+'"><div class="crown">👑 NA FRENTE</div><div class="im">'+pimg(f,'w500')+'<em>!'+x.num+'</em><div class="sh"></div><i class="bulbs"></i><div class="stamp"></div></div><h3>'+esc(f.t)+(f.ban?' <i class="bwarn" title="pode dar ban">⚠</i>':'')+'</h3><div class="pts"><b class="pv">0</b><small>pontos</small></div><div class="brk"><span>💬 <b class="pc">0</b> votos</span><span>💸 <b class="pm">R$ 0</b></span></div><div class="cmd">digite <b>!'+x.num+'</b></div></div>'}
+function fcHTML(x,side){const f=x.f;return '<div class="fcw" data-bk="'+x.num+'"><div class="crown">👑 NA FRENTE</div><div class="im">'+pimg(f,'w500')+'<em>!'+x.num+'</em><div class="sh"></div><div class="stamp"></div></div><h3>'+esc(f.t)+(f.ban?' <i class="bwarn" title="pode dar ban">⚠</i>':'')+'</h3><div class="pts"><b class="pv">0</b><small>pontos</small></div><div class="brk"><span>💬 <b class="pc">0</b> votos</span><span>💸 <b class="pm">R$ 0</b></span></div><div class="cmd">digite <b>!'+x.num+'</b></div></div>'}
 function btUpd(first){if(!arenaEl||!btOn())return;const b=S.bt,R=btRank();
   /* dupla do meio: mantém o lado de cada um enquanto os dois continuam no top 2 */
   const top2=R.slice(0,2).map(x=>x.num);let duo=b.duo&&b.duo.length===2?b.duo.slice():top2.slice();
@@ -2358,20 +2327,24 @@ function btUpd(first){if(!arenaEl||!btOn())return;const b=S.bt,R=btRank();
   const bar=$('#aBar',arenaEl);bar.style.setProperty('--p',pct+'%');$('#aPa',arenaEl).textContent=fmtP(pa);$('#aPb',arenaEl).textContent=fmtP(pb);$('#aNa',arenaEl).textContent=A?'!'+A.num+' '+A.f.t:'';$('#aNb',arenaEl).textContent=B?B.f.t+' !'+B.num:'';
   const lead=pa===pb?null:pa>pb?duo[0]:duo[1];b.lead=lead;
   [['A',A,pa],['B',B,pb]].forEach(([s,x,p])=>{const box=$('#fc'+s,arenaEl);if(!box||!x)return;box.classList.toggle('lead',lead===x.num);countTo($('.pv',box),p);$('.pc',box).textContent=x.chat;$('.pm',box).textContent=brl(Math.round(x.cash*100)/100);box.classList.toggle('fire',x.hot.filter(t=>Date.now()-t<6000).length>=5)});
-  if(!first&&lead!=null&&prevLead!=null&&lead!==prevLead&&duo.includes(prevLead)&&!changed){const box=lead===duo[0]?$('#fcA',arenaEl):$('#fcB',arenaEl);box.classList.remove('flip');void box.offsetWidth;box.classList.add('flip');SFX.win();if(casOn()){coinSnd(6);coinRain(box,30)}aFlash('VIROU!',btFilm(lead).f.t+' passou na frente')}
+  if(!first&&lead!=null&&prevLead!=null&&lead!==prevLead&&duo.includes(prevLead)&&!changed){const box=lead===duo[0]?$('#fcA',arenaEl):$('#fcB',arenaEl);box.classList.remove('flip');void box.offsetWidth;box.classList.add('flip');SFX.win();aFlash('VIROU!',btFilm(lead).f.t+' passou na frente')}
   /* top 3 de baixo: 3º, 4º e 5º */
   const t3=R.filter(x=>!duo.includes(x.num)).slice(0,3),el3=$('#aTop3',arenaEl),sig=t3.map(x=>x.num).join(',');
   if(el3.dataset.sig!==sig){el3.dataset.sig=sig;el3.innerHTML=t3.map((x,i)=>'<div class="t3" data-bk="'+x.num+'" style="animation-delay:'+i*80+'ms"><span class="rk">'+(i+3)+'º</span><div class="im">'+pimg(x.f,'w154')+'<em>!'+x.num+'</em></div><div class="tx"><b>'+esc(x.f.t)+'</b><div class="tp"><b class="pv">0</b> pts</div><div class="tg"><u></u></div><small class="tn"></small></div></div>').join('')||'<div class="t3e">Os outros filmes aparecem aqui quando ganharem votos.</div>'}
   const lowTop=Math.min(pa,pb);t3.forEach(x=>{const el=el3.querySelector('[data-bk="'+x.num+'"]');if(!el)return;const p=btPts(x);countTo($('.pv',el),p);$('.tg u',el).style.width=(lowTop?Math.min(100,p/lowTop*100):0)+'%';$('.tn',el).textContent=lowTop-p>0?'faltam '+fmtP(lowTop-p+(b.rate<1?b.rate:1))+' pts pro top 2':'empatado com o top 2'});
   /* grade */
   R.forEach((x,i)=>{const el=arenaEl.querySelector('#aGrid [data-bk="'+x.num+'"]');if(!el)return;$('.gp',el).textContent=fmtP(btPts(x))+' pts';$('.rk',el).textContent=btPts(x)>0?(i+1)+'º':'';el.classList.toggle('dA',x.num===duo[0]);el.classList.toggle('dB',x.num===duo[1]);el.classList.toggle('g3',!duo.includes(x.num)&&i<5&&btPts(x)>0);el.classList.toggle('fire',x.hot.filter(t=>Date.now()-t<6000).length>=5)});
-  b.started=R.some(x=>btPts(x)>0);btNar()}
+  btTopDon();b.started=R.some(x=>btPts(x)>0);btNar()}
+function btTopDon(){const el=arenaEl&&$('#aD5',arenaEl);if(!el)return;const L=[];let tot=0;
+  S.bt.films.forEach(x=>Object.entries(x.don).forEach(([n,v])=>{tot+=v;L.push({n,v,x})}));L.sort((a,b)=>b.v-a.v);const top=L.slice(0,5);
+  $('#aDt',arenaEl).textContent=brl(Math.round(tot*100)/100);const sig=top.map(d=>d.n+'|'+d.x.num+'|'+d.v).join(',');if(el.dataset.sig===sig)return;const old=el.dataset.sig||'';el.dataset.sig=sig;
+  el.innerHTML=top.length?top.map((d,i)=>'<div class="td'+(i===0?' t1':'')+(old.indexOf(d.n+'|'+d.x.num+'|')<0?' nw':'')+'"><span class="rk">'+(i+1)+'</span><span class="nm">'+esc(d.n)+'</span><span class="vl"><strong>'+brl(Math.round(d.v*100)/100)+'</strong>→ !'+d.x.num+'</span></div>').join(''):'<div class="tde">Ninguém doou ainda.<br>Pix com <b>!número</b><br>no recado.</div>'}
 function countTo(el,v){if(!el)return;const from=+el.dataset.v||0;el.dataset.v=v;if(from===v){el.textContent=fmtP(v);return}const t0=performance.now(),d=600;cancelAnimationFrame(el._r);const st=()=>{const k=Math.min(1,(performance.now()-t0)/d),e=1-Math.pow(1-k,3);el.textContent=fmtP(Math.round((from+(v-from)*e)*10)/10);if(k<1)el._r=requestAnimationFrame(st)};st();if(v>from){el.classList.remove('bump');void el.offsetWidth;el.classList.add('bump')}}
 function btFeed(x,name,txt,kind){if(!arenaEl)return;const b=S.bt,side=b.duo[0]===x.num?'A':b.duo[1]===x.num?'B':null;
   if(side){const lane=$('#lane'+side,arenaEl);if(lane.children.length>16)lane.firstElementChild.remove();const d=document.createElement('div');d.className='vt '+kind;d.style.left=(4+rnd(56))+'%';d.style.bottom=rnd(22)+'%';d.style.animationDelay=rnd(400)+'ms';d.innerHTML='<b>'+esc(name)+'</b><span>'+esc(txt)+'</span>';lane.append(d);setTimeout(()=>d.remove(),kind==='cash'?6500:4200)}
   else{const el=arenaEl.querySelector('#aTop3 [data-bk="'+x.num+'"]')||arenaEl.querySelector('#aGrid [data-bk="'+x.num+'"]');if(el){el.classList.remove('ping');void el.offsetWidth;el.classList.add('ping');const d=document.createElement('div');d.className='gpop '+kind;d.textContent=(kind==='cash'?'💸 ':'+1 ')+name;el.append(d);setTimeout(()=>d.remove(),2600)}}
   const t=arenaEl.querySelector('#aGrid [data-bk="'+x.num+'"]');if(t&&side){t.classList.remove('ping');void t.offsetWidth;t.classList.add('ping')}}
-function aFlash(big,small){if(!arenaEl||casBusy)return;if(Date.now()-(aFlash.t||0)<1400)return;aFlash.t=Date.now();arenaEl.querySelectorAll('.aflash').forEach(x=>x.remove());const d=document.createElement('div');d.className='aflash';d.innerHTML='<b>'+esc(big)+'</b><span>'+esc(small||'')+'</span>';arenaEl.append(d);setTimeout(()=>d.remove(),2300)}
+function aFlash(big,small){if(!arenaEl)return;if(Date.now()-(aFlash.t||0)<1400)return;aFlash.t=Date.now();arenaEl.querySelectorAll('.aflash').forEach(x=>x.remove());const d=document.createElement('div');d.className='aflash';d.innerHTML='<b>'+esc(big)+'</b><span>'+esc(small||'')+'</span>';arenaEl.append(d);setTimeout(()=>d.remove(),2300)}
 function btNar(){const el=arenaEl&&$('#aNar',arenaEl);if(!el)return;const b=S.bt,R=btRank(),L=R[0],sec=R[1];const ns=['Vote no chat: digite <b>!número</b> do filme'+(b.one?' — 1 voto por pessoa, dá pra trocar':''),'Pix com <b>!número</b> no recado: cada <b>R$ 1 = '+fmtP(b.rate)+' pt'+(b.rate===1?'':'s')+'</b> — soma tudo no filme','Junta a galera: todo Pix com o mesmo número soma no mesmo filme'];
   if(L&&btPts(L)>0)ns.push('<b>'+esc(L.f.t)+'</b> tá ganhando com '+fmtP(btPts(L))+' pts'+(sec?' — '+esc(sec.f.t)+' precisa de +'+fmtP(btPts(L)-btPts(sec)+1)+' pra virar':''));
   const i=Math.floor(Date.now()/4200)%ns.length;if(el._i!==i||el._n!==ns.length){el._i=i;el._n=ns.length;el.innerHTML='<span>'+ns[i]+'</span>'}}
@@ -2382,7 +2355,7 @@ function btTick(){if(!btOn()||!arenaEl)return;const b=S.bt;if(b.done)return;cons
   if(b.pause!=null)return;if(s<=10&&s>0&&s!==btBeep){btBeep=s;SFX.beep()}if(left<=0)btFinish()}
 function btFinish(force){if(!btLive())return;const b=S.bt,R=btRank();
   if(!force&&R.length>1&&btPts(R[0])===btPts(R[1])){b.ot=(b.ot||0)+1;b.end=Date.now()+30000;b.dur=30;save();SFX.end();aFlash('EMPATE!','prorrogação de 30 segundos');return}
-  const w=R[0];b.done={num:w.num,at:Date.now()};save();btUpd();const T=$('#aT',arenaEl);if(T){T.textContent='FIM';$('#aTs',arenaEl).textContent='ACABOU'}if(casOn())slotReveal(w,R,()=>btWinner());else btWinner()}
+  const w=R[0];b.done={num:w.num,at:Date.now()};save();btUpd();const T=$('#aT',arenaEl);if(T){T.textContent='FIM';$('#aTs',arenaEl).textContent='ACABOU'}btWinner()}
 function btWinner(quiet){if(!arenaEl||!S.bt.done)return;const b=S.bt,R=btRank(),w=btFilm(b.done.num),f=w.f,dn=Object.entries(w.don).sort((x,y)=>y[1]-x[1]).slice(0,6);
   arenaEl.classList.add('ended');['A','B'].forEach(s=>{const box=$('#fc'+s,arenaEl),st=box&&$('.stamp',box);if(st){const win=box.dataset.bk===String(w.num);st.textContent=win?'WIN':'LOSE';box.classList.add(win?'won':'lost')}});
   const o=document.createElement('div');o.className='awin';
@@ -2635,7 +2608,7 @@ function openCfg(tab='site'){
   const inp=(k,l,t='text',x='')=>'<label>'+l+'<input type="'+t+'" data-k="'+k+'" value="'+esc(C[k])+'" '+x+'></label>';
   const ck=(k,l)=>'<label class="ck w"><input type="checkbox" data-k="'+k+'"'+(C[k]?' checked':'')+'>'+l+'</label>';
   const secs={
-   ger:['Geral','<div class="fg">'+inp('name','Nome da roleta')+inp('cdMin','Contagem após sorteio (min)','number','min="0.5" step="0.5"')+inp('spinSec','Duração do giro (s)','number','min="3" max="20"')+inp('btMin','Tempo da batalha (min)','number','min="0.5" step="0.5"')+inp('btRate','Batalha: R$ 1 vale quantos votos do chat','number','min="2" step="1"')+ck('btOne','Batalha: 1 voto por pessoa no chat')+ck('btCas','Batalha: efeitos de cassino (moedas, luzes, combo, jackpot)')+ck('intro','Animação de abertura quando um filme é escolhido ou vence a batalha')+'</div>'],
+   ger:['Geral','<div class="fg">'+inp('name','Nome da roleta')+inp('cdMin','Contagem após sorteio (min)','number','min="0.5" step="0.5"')+inp('spinSec','Duração do giro (s)','number','min="3" max="20"')+inp('btMin','Tempo da batalha (min)','number','min="0.5" step="0.5"')+inp('btRate','Batalha: R$ 1 vale quantos votos do chat','number','min="2" step="1"')+ck('btOne','Batalha: 1 voto por pessoa no chat')+ck('listRoll','Lista de filmes descendo sozinha (carrossel)')+ck('intro','Animação de abertura quando um filme é escolhido ou vence a batalha')+'</div>'],
    site:['Site','<div class="fg">'+inp('siteName','Nome do site (aparece no topo)')+inp('name','Nome da roleta')+'<div class="w hpick"><img id="hpI" alt=""><div><b>Foto da página inicial</b><small>Use uma imagem com fundo <b>verde</b>, <b>branco</b> ou transparente — o site tira o fundo sozinho.</small><div style="display:flex;gap:6px;margin-top:6px"><button class="mini hot" id="hpUp">trocar foto</button><button class="mini" id="hpRs">voltar a padrão</button><input type="file" id="hpF" accept="image/*" hidden></div></div></div>'+ck('opEvery','Tocar a animação de abertura toda vez que abrir a aba CineMeikod (senão, só de vez em quando: 1 a cada 10)')+ck('linksOn','Pegar links que mandam no chat (aba Links)')+'<label>Quem pode mandar link<select data-k="linkWho"><option value="all"'+(C.linkWho==='all'?' selected':'')+'>Todo mundo</option><option value="subs"'+(C.linkWho==='subs'?' selected':'')+'>Subs, VIPs e mods</option><option value="mods"'+(C.linkWho==='mods'?' selected':'')+'>Só mods</option></select></label>'+inp('voteSec','Tempo da votação de nota do chat (s)','number','min="20"')+'</div>'],
    obs:['OBS','<div class="note">O OBS tampa a tela sozinho nas cenas de nudez/sexo. <b>Como ligar (1 vez só):</b> no OBS, abra <b>Ferramentas › Configurações do servidor WebSocket</b>, marque <b>Ativar servidor WebSocket</b>, clique em <b>Mostrar informações de conexão</b> e copie a <b>senha</b> pra cá. O OBS precisa estar aberto <b>neste mesmo PC</b>. O navegador pode pedir permissão pra acessar a rede local — aceite.</div><div class="fg" style="margin-top:12px">'+inp('obsHost','Endereço (deixe localhost)')+inp('obsPort','Porta','number')+'<label>Senha do WebSocket do OBS<input type="password" data-k="obsPass" value="'+esc(C.obsPass)+'"></label>'+ck('obsAutoConn','Conectar no OBS sozinho ao abrir o site')+ck('obsAuto','Tampar a tela automaticamente nas cenas de nudez/sexo')+inp('obsPre','Tampar quantos segundos antes da cena','number','min="0"')+inp('obsPost','Destampar quantos segundos depois','number','min="0"')+inp('obsDur','Se a cena não tem fim marcado, tampar por (s)','number','min="5"')+'<label class="w">Fonte de mídia do OBS onde o filme passa (opcional — deixa o tempo sincronizado sozinho)<input type="text" data-k="obsMedia" value="'+esc(C.obsMedia)+'" placeholder="ex.: Filme"></label></div><div class="note" style="margin-top:10px">A tampa é uma fonte chamada <b>CineMeikod • Tampa</b> que o site cria sozinho na cena atual, por cima de tudo. Pode mexer nela no OBS se quiser.</div><div class="mf" style="padding:12px 0 0;border:0;justify-content:flex-start"><button class="btn" id="oCon">Conectar agora</button><button class="btn" id="oTest">Testar tampa (3s)</button><button class="btn" id="oMed">Listar fontes de mídia</button></div><div class="hint" id="oRes"></div>'],
    reg:['Regras e valores','<div class="fg">'+inp('veto','Vetar o filme (R$)','number')+inp('add','Adicionar filme (R$)','number')+inp('pick','Escolher o filme / abre leilão (R$)','number')+inp('step','Degrau do leilão (R$)','number')+inp('minShow','Mostrar donates a partir de (R$)','number')+inp('aucSec','Tempo do leilão (s)','number','min="15"')+ck('aucReset','Quando alguém vira o leilão, o tempo recomeça')+ck('aucAuto','Leilão automático: ler doador, valor e nome do filme dos donates (StreamElements / bot do chat)')+ck('sceneAll','Qualquer pessoa do chat pode marcar cenas com !cena (senão só mods)')+'</div><div class="note" style="margin-top:12px">Os textos das regras e o exemplo do leilão no painel se ajustam sozinhos a esses valores.</div>'],
@@ -2694,7 +2667,7 @@ function themeChrome(){const am=getComputedStyle(document.documentElement).getPr
   let lk=$('link[rel=icon]');if(!lk){lk=document.createElement('link');lk.rel='icon';lk.type='image/svg+xml';document.head.append(lk)}lk.href='data:image/svg+xml,'+encodeURIComponent(fav)}
 
 /* ================= atualização automática (GitHub Pages) ================= */
-const APP_V='2026.12.03.2';let updWant=null,updAsked=false;
+const APP_V='2026.12.03.5';let updWant=null,updAsked=false;
 function appIdle(){return !$('#palpop')&&!spinning&&!S.mt&&!obsCov&&!$('#op')&&!$('#ov')&&!$('#lei')&&!$('.intro')&&!$('.ov.mod')&&!(S.cd&&!S.cd.done)&&!btOn()&&!A().open&&document.activeElement?.tagName!=='INPUT'}
 function doUpdate(v){save();try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}flash('Atualizando o site','versão '+v);setTimeout(()=>location.replace(location.pathname+'?v='+encodeURIComponent(v)+location.hash),1200)}
 async function checkUpdate(){if(!/^https?:/.test(location.protocol))return;try{const r=await fetch('version.json?t='+Date.now(),{cache:'no-store'});if(!r.ok)return;const j=await r.json();if(!j.v||j.v===APP_V)return;updWant=j.v;
