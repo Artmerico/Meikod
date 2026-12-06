@@ -209,6 +209,38 @@ input[type=range]:disabled{opacity:.35}
 .scact{display:flex;align-items:center;gap:5px;margin-top:10px;flex-wrap:wrap}
 .scact .t{font:10px var(--mono);letter-spacing:.12em;text-transform:uppercase;color:var(--dm);margin-right:auto;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:120px}
 
+/* abas laterais + biblioteca */
+.tabs2{display:flex;gap:2px;margin:12px 14px 0 16px;padding:3px;border:1px solid var(--ln);position:relative}
+.tabs2 b{flex:1;height:28px;display:grid;place-items:center;font:700 10px var(--mono);letter-spacing:.14em;text-transform:uppercase;color:var(--dm);cursor:pointer;position:relative;z-index:1;transition:color .25s}
+.tabs2 b.on{color:#0a0a0a}
+.tabs2 i{position:absolute;top:3px;bottom:3px;left:3px;width:calc(50% - 4px);background:var(--a);transition:transform .35s var(--ez)}
+.tabs2.lib i{transform:translateX(calc(100% + 2px))}
+.side.lib .head,.side.lib #list{display:none}
+.libw{display:none;flex:1;min-height:0;overflow-y:auto;scrollbar-width:none;padding:12px 10px 12px 14px}
+.libw::-webkit-scrollbar{display:none}
+.side.lib .libw{display:block}
+.lgrid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.lc{position:relative;border:1px solid var(--ln);background:#0c0c0c;cursor:pointer;transition:.25s var(--ez);overflow:hidden;animation:itemIn .45s var(--ez) both}
+.lc:hover{border-color:var(--ln2);transform:translateY(-2px)}
+.lc.on{border-color:var(--a)}
+.lc .im{aspect-ratio:16/9;background:#050505 center/cover no-repeat;position:relative}
+.lc .ty{position:absolute;left:6px;top:6px;height:16px;padding:0 5px;background:rgba(0,0,0,.7);font:700 8px var(--mono);letter-spacing:.12em;text-transform:uppercase;color:var(--a);display:flex;align-items:center}
+.lc .nm{padding:7px 8px 8px;font-size:11.5px;line-height:1.25;color:var(--tx)}
+.lc .ad{position:absolute;right:6px;top:6px;width:24px;height:24px;display:grid;place-items:center;background:var(--a);color:#0a0a0a;opacity:0;transform:scale(.8);transition:.2s var(--ez)}
+.lc:hover .ad{opacity:1;transform:none}
+.lc .ad.busy{opacity:1;animation:pulse 1s infinite}
+.lmsg{font:10px var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--dm);padding:18px 4px;line-height:1.7}
+.lpv{position:absolute;inset:0;z-index:8;display:grid;place-items:center;padding:18px;background:rgba(5,5,5,.86);backdrop-filter:blur(8px);opacity:0;pointer-events:none;transition:.35s var(--ez)}
+.lpv.on{opacity:1;pointer-events:auto}
+.lpv .bx{display:flex;flex-direction:column;gap:12px;max-width:100%;max-height:100%;transform:scale(.97);transition:.35s var(--ez)}
+.lpv.on .bx{transform:none}
+.lpv .md{max-width:100%;max-height:calc(100% - 60px);min-height:0;display:grid;place-items:center;border:1px solid var(--ln2);background:#000}
+.lpv img,.lpv video{display:block;max-width:100%;max-height:62vh;object-fit:contain}
+.lpv .ft{display:flex;align-items:center;gap:10px}
+.lpv .ft .t{margin-right:auto;font-size:14px;color:#fff}
+.lpv .ft small{display:block;font:9px var(--mono);letter-spacing:.14em;text-transform:uppercase;color:var(--dm);margin-top:3px}
+@keyframes pulse{50%{opacity:.5}}
+
 /* configuracoes */
 .pop{position:absolute;top:60px;right:356px;width:330px;padding:16px;background:linear-gradient(180deg,#121212,#0a0a0a);border:1px solid var(--ln2);
   box-shadow:0 30px 80px rgba(0,0,0,.7);z-index:30;opacity:0;transform:translateY(-8px);pointer-events:none;transition:.3s var(--ez);
@@ -301,6 +333,8 @@ const HTML = `
        <p style="font:10px var(--mono);letter-spacing:.14em;text-transform:uppercase;color:var(--dm)">ou arraste arquivos pra cá</p>
      </div></div>
     </div>
+    <div class="lpv" id="lpv"><div class="bx"><div class="md" id="lpvM"></div>
+      <div class="ft"><div class="t" id="lpvT"></div><button class="btn ghost" id="lpvX">Fechar</button><button class="btn" id="lpvA"></button></div></div></div>
     <div class="hint" id="hint"></div>
     <div class="guide" id="guide">
       <div class="lbl">Modo OmeTV ativo</div>
@@ -324,6 +358,7 @@ const HTML = `
     <div class="scl" id="scl"></div>
     <div class="scact" id="scact"></div>
    </div>
+   <div class="tabs2" id="tabs2"><i></i><b data-t="lay" class="on">Camadas</b><b data-t="lib">Biblioteca</b></div>
    <div class="head">
     <div class="lbl">Camadas <span class="n" id="cnt"></span></div>
     <div class="addw"><button class="ib" id="addBtn" title="Adicionar camada"></button>
@@ -333,6 +368,7 @@ const HTML = `
      </div></div>
    </div>
    <div class="list" id="list"></div>
+   <div class="libw" id="libw"><div class="lmsg">Carregando biblioteca…</div></div>
    <div class="sfoot"><span>Meikam <b>v1</b></span><span id="kbinfo"></span></div>
   </aside>
  </div></div>
@@ -372,6 +408,9 @@ const I = {
  deck:'<rect x="2" y="4" width="20" height="16" rx="3"/><path d="M7 9h2M11 9h2M15 9h2M7 13h2M11 13h2M15 13h2"/>',
  rect:'<rect x="4" y="6" width="16" height="12" rx="1.5"/>',
  ell:'<ellipse cx="12" cy="12" rx="9" ry="7"/>',
+ edit:'<path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/>',
+ lib:'<rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/>',
+ x:'<path d="M18 6 6 18M6 6l12 12"/>',
  bez:'<path d="M4 18C8 6 16 18 20 6"/><circle cx="4" cy="18" r="1.6"/><circle cx="20" cy="6" r="1.6"/>',
 };
 const ico=(n,s=16,w=1.7)=>`<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round">${I[n]}</svg>`;
@@ -488,18 +527,19 @@ function mount(host, opt) {
  let scSig='';
  function renderScenes(force){
    const sc=S.scenes||[],cur=sc.find(x=>x.id===S.scene);
+   if($('#scl .sc[contenteditable=true]'))return;
    const g=JSON.stringify([sc.map(x=>[x.id,x.name,x.hotkey]),S.scene]);if(!force&&g===scSig)return;
    const first=!scSig;scSig=g;
    $('#scn').textContent=sc.length>1?String(sc.length).padStart(2,'0'):'';
    const box=$('#scl');box.innerHTML='';
    sc.forEach((x,n)=>{const b=document.createElement('button');b.className='sc'+(x.id===S.scene?' on':'')+(first?' in':'');if(first)b.style.animationDelay=(n*40)+'ms';
      b.innerHTML=esc(x.name)+(x.hotkey?'<span class="k">'+esc(keyLabel(x.hotkey))+'</span>':'');b.title='Clique: ativar · duplo clique: renomear';
-     b.onclick=()=>{if(x.id!==S.scene)goScene(x.id)};
+     b.onclick=()=>{if(b.contentEditable!=='true'&&x.id!==S.scene)goScene(x.id)};
      b.ondblclick=()=>renameScene(b,x);
      box.appendChild(b)});
    const a=$('#scact');
    if(!cur){a.innerHTML='';return}
-   a.innerHTML=`<span class="t">${esc(cur.name)}</span><button class="mini ${cur.hotkey?'key':''}" data-s="key">${cur.hotkey?esc(keyLabel(cur.hotkey)):'Tecla'}</button><button class="mini" data-s="deck">${ico('deck',11)}Deck</button>${sc.length>1?`<button class="ibs" data-s="del" title="Apagar cena">${ico('trash',13)}</button>`:''}`;
+   a.innerHTML=`<span class="t">${esc(cur.name)}</span><button class="mini ${cur.hotkey?'key':''}" data-s="key">${cur.hotkey?esc(keyLabel(cur.hotkey)):'Tecla'}</button><button class="mini" data-s="deck">${ico('deck',11)}Deck</button><button class="ibs ed" data-s="ren" title="Renomear cena">${ico('edit',13)}</button>${sc.length>1?`<button class="ibs" data-s="del" title="Apagar cena">${ico('trash',13)}</button>`:''}`;
    a.querySelectorAll('[data-s]').forEach(b=>b.onclick=e=>{e.stopPropagation();sceneAct(b.dataset.s,cur,b)});
  }
  async function goScene(id){
@@ -509,12 +549,13 @@ function mount(host, opt) {
  }
  function renameScene(b,x){
    b.textContent=x.name;b.contentEditable=true;b.focus();const r=document.createRange();r.selectNodeContents(b);const sl=window.getSelection();sl.removeAllRanges();sl.addRange(r);
-   const done=()=>{b.contentEditable=false;const v=b.textContent.trim()||x.name;x.name=v;api('/api/scene/'+x.id,'POST',{name:v});renderScenes(true)};
-   b.onkeydown=e=>{e.stopPropagation();if(e.key==='Enter'){e.preventDefault();b.blur()}if(e.key==='Escape'){b.textContent=x.name;b.blur()}};
+   const done=()=>{b.contentEditable=false;b.onblur=null;const v=b.textContent.trim()||x.name;x.name=v;api('/api/scene/'+x.id,'POST',{name:v});renderScenes(true)};
+   b.onkeydown=e=>{e.stopPropagation();if(e.key===' '){e.preventDefault();document.execCommand('insertText',false,' ');return}if(e.key==='Enter'){e.preventDefault();b.blur()}if(e.key==='Escape'){b.textContent=x.name;b.blur()}};
    b.onblur=done;
  }
  async function sceneAct(a,cur,b){
    if(a==='key')captureKey({scene:cur},b);
+   else if(a==='ren'){const c=$('#scl .sc.on');if(c)renameScene(c,cur)}
    else if(a==='deck'){const url=BASE+'/go/'+cur.id;try{await navigator.clipboard.writeText(url)}catch(e){}
      toast(`<b>Stream Deck:</b> ação <b>Atalho</b> com a tecla da cena${cur.hotkey?' (<b>'+esc(keyLabel(cur.hotkey))+'</b>)':''}, ou plugin de requisição web com: <span style="color:var(--a)">${url}</span>`,'',8000)}
    else if(a==='del'){await api('/api/scene/'+cur.id+'/delete','POST');sig='';scSig='';await poll();toast('Cena apagada')}
@@ -523,7 +564,8 @@ function mount(host, opt) {
  $('#scAdd').onclick=e=>{e.stopPropagation();scMenu.classList.toggle('on')};
  $$('[data-sc]').forEach(b=>b.onclick=async e=>{e.stopPropagation();scMenu.classList.remove('on');
    const r=await api('/api/scene/new','POST',{copy:b.dataset.sc==='copy'});sig='';scSig='';await poll();
-   toast(b.dataset.sc==='copy'?'Cena duplicada. Mude o que quiser, a original fica igual.':'Cena nova criada. Adicione as camadas dela.','ok')});
+   toast((b.dataset.sc==='copy'?'Cena duplicada.':'Cena nova criada.')+' Digite o nome e aperte <kbd>Enter</kbd>.','ok');
+   const cur=(S.scenes||[]).find(x=>x.id===S.scene),c=$('#scl .sc.on');if(cur&&c){c.scrollIntoView({block:'nearest'});renameScene(c,cur)}});
 
  /* ---------- lista de camadas ---------- */
  const kindIco={camera:'cam',image:'img',video:'vid'}, kname={camera:'webcam',image:'imagem',video:'vídeo'};
@@ -543,6 +585,10 @@ function mount(host, opt) {
    if(l.kind!=='camera'){
      h+=`<div class="f"><span>Aparecer</span><div class="seg" data-k="trigger"><i></i><b data-v="always" class="${l.trigger==='always'?'on':''}">Sempre</b><b data-v="hotkey" class="${l.trigger==='hotkey'?'on':''}">Na tecla</b></div></div>`;
      if(l.trigger==='hotkey')h+=`<div class="f"><span>Tecla</span><div class="r"><button class="mini key" data-a="key">${l.hotkey?esc(keyLabel(l.hotkey)):'Definir'}</button><button class="mini" data-a="test">${ico('play',10)}Testar</button></div></div>`;
+   }
+   if(l.kind!=='camera'){
+     const fs=(k,lab)=>`<div class="f"><span>${lab}</span><div class="rng"><input type="range" min="0" max="5" step="0.1" value="${l[k]||0}" data-k="${k}" data-u="s"><em>${(+(l[k]||0)).toFixed(1)}s</em></div></div>`;
+     h+=fs('fin','Fade de entrada')+fs('fout','Fade de saída');
    }
    const hm=l.mask.length>1;
    h+=`<div class="f"><span>Máscara</span><div class="r">
@@ -596,8 +642,8 @@ function mount(host, opt) {
        if(l.trigger===b.dataset.v)return;setL(l.id,{trigger:b.dataset.v,visible:b.dataset.v==='always'});
        c.querySelectorAll('b').forEach(x=>x.classList.toggle('on',x===b));posSeg();setTimeout(()=>{sig='';renderList()},260)});
      else if(c.type==='range'){const u=c.dataset.u||'';
-       c.oninput=()=>{l[k]=+c.value;c.nextElementSibling.textContent=c.value+u;push(l.id,{[k]:+c.value})};
-       c.ondblclick=()=>{c.value={bri:0,con:100,sat:100,tmp:0,feather:0}[k];c.oninput()}}
+       c.oninput=()=>{l[k]=+c.value;c.nextElementSibling.textContent=(u==='s'?(+c.value).toFixed(1):c.value)+u;push(l.id,{[k]:+c.value})};
+       c.ondblclick=()=>{c.value={bri:0,con:100,sat:100,tmp:0,feather:0,fin:0,fout:0}[k];c.oninput()}}
    });
    el.querySelectorAll('[data-a]').forEach(b=>b.onclick=e=>{e.stopPropagation();act(b.dataset.a,l,b,el)});
  }
@@ -631,7 +677,7 @@ function mount(host, opt) {
  function startListDrag(e,el,l){
    const y0=e.clientY;let moved=false;
    const mv=ev=>{if(!moved&&Math.abs(ev.clientY-y0)<5)return;if(!moved){moved=true;beginLD(el,l,y0)}moveLD(ev.clientY)};
-   const up=()=>{removeEventListener('pointermove',mv);removeEventListener('pointerup',up);if(moved)endLD();else select(l.id,openId!==l.id)};
+   const up=()=>{removeEventListener('pointermove',mv);removeEventListener('pointerup',up);if(moved)endLD();else if(sel===l.id&&openId===l.id)select(null,false);else select(l.id,true)};
    addEventListener('pointermove',mv);addEventListener('pointerup',up);
  }
  function beginLD(el,l,y0){
@@ -655,6 +701,47 @@ function mount(host, opt) {
      sig='';renderList();void list.offsetHeight;list.classList.remove('noanim');ldrag=null;busyUntil=Date.now()+600;
      if(d.to!==d.idx)api('/api/reorder','POST',{ids:back});drawOv();
    },260);
+ }
+
+ /* ---------- biblioteca ---------- */
+ const LIB=(opt.lib||'https://artmerico.github.io/Meikod/meikam/lib/').replace(/\/?$/,'/');
+ let libItems=null,lpvItem=null,libLoading=false;
+ $('#list').addEventListener('pointerdown',e=>{if(!e.target.closest('.item')&&sel)select(null,false)});
+ $$('#tabs2 b').forEach(b=>b.onclick=()=>setTab(b.dataset.t));
+ function setTab(t){
+   $$('#tabs2 b').forEach(x=>x.classList.toggle('on',x.dataset.t===t));$('#tabs2').classList.toggle('lib',t==='lib');
+   $('.side').classList.toggle('lib',t==='lib');if(t==='lib')loadLib();else closeLpv();
+ }
+ async function loadLib(force){
+   if((libItems&&!force)||libLoading)return;libLoading=true;const w=$('#libw');
+   try{const r=await fetch(LIB+'biblioteca.json?t='+Date.now(),{cache:'no-store'});const j=await r.json();libItems=(j.items||j||[]).filter(x=>x&&x.file)}
+   catch(e){libLoading=false;w.innerHTML='<div class="lmsg">Não consegui abrir a biblioteca. Confira a internet.<br><button class="mini" id="libRe" style="margin-top:10px">Tentar de novo</button></div>';$('#libRe').onclick=()=>loadLib(true);return}
+   libLoading=false;
+   if(!libItems.length){w.innerHTML='<div class="lmsg">A biblioteca ainda está vazia.</div>';return}
+   w.innerHTML='<div class="lgrid">'+libItems.map((x,n)=>`<div class="lc" data-n="${n}" style="animation-delay:${n*35}ms"><div class="im" style="background-image:url('${LIB+esc(x.thumb||x.file)}')"><span class="ty">${x.type==='video'?'vídeo':'imagem'}</span><button class="ad" data-add title="Adicionar à cena">${ico('plus',13,2.4)}</button></div><div class="nm">${esc(x.name)}</div></div>`).join('')+'</div>';
+   w.querySelectorAll('.lc').forEach(c=>{const it=libItems[+c.dataset.n];
+     c.onclick=e=>{if(e.target.closest('[data-add]')){e.stopPropagation();libAdd(it,e.target.closest('[data-add]'));return}openLpv(it)}});
+ }
+ function openLpv(it){
+   lpvItem=it;const m=$('#lpvM'),u=LIB+it.file;
+   m.innerHTML=it.type==='video'?`<video src="${esc(u)}" autoplay muted loop playsinline></video>`:`<img src="${esc(u)}" alt="">`;
+   $('#lpvT').innerHTML=esc(it.name)+`<small>${it.type==='video'?'vídeo':'imagem'}${it.w?' · '+it.w+'×'+it.h:''}${it.desc?' · '+esc(it.desc):''}</small>`;
+   $('#lpvA').innerHTML=ico('plus',13,2.4)+'Adicionar à cena';
+   $$('#libw .lc').forEach(c=>c.classList.toggle('on',libItems[+c.dataset.n]===it));
+   $('#lpv').classList.add('on');
+ }
+ function closeLpv(){if(!lpvItem)return;lpvItem=null;$('#lpv').classList.remove('on');$$('#libw .lc').forEach(c=>c.classList.remove('on'));setTimeout(()=>{if(!lpvItem)$('#lpvM').innerHTML=''},350)}
+ $('#lpvX').onclick=closeLpv;
+ $('#lpv').addEventListener('pointerdown',e=>{if(e.target.id==='lpv')closeLpv()});
+ $('#lpvA').onclick=()=>{if(lpvItem)libAdd(lpvItem,$('#lpvA'))};
+ async function libAdd(it,btn){
+   if(btn.classList.contains('busy'))return;btn.classList.add('busy');
+   const big=it.type==='video';if(big)toast('Baixando <b>'+esc(it.name)+'</b>…');
+   let r={};try{r=await api('/api/lib_add','POST',{url:LIB+it.file,name:it.name,props:it.props||{},bottom:!!it.bottom},180000)}catch(e){}
+   btn.classList.remove('busy');
+   if(!r.ok){toast(esc(r.msg||'Não deu pra adicionar'),'bad',5000);return}
+   closeLpv();sig='';await poll();setTab('lay');select(r.id,true);
+   toast('<b>'+esc(it.name)+'</b> adicionado à cena','ok');
  }
 
  /* ---------- palco ---------- */
@@ -727,7 +814,7 @@ function mount(host, opt) {
    const [px,py]=spt(e);
    if(pen){penMove(px,py,e);return}
    if(!drag){const l=hit(px,py),hv=$('#hov');
-     if(l&&l.id!==sel){const r=rect(l);Object.assign(hv.style,{left:r.x+'px',top:r.y+'px',width:r.w+'px',height:r.h+'px'});hv.classList.add('on')}else hv.classList.remove('on');
+     hv.classList.remove('on');
      ov.style.cursor=l?'move':'default';return}
    const l=drag.l;
    if(drag.mode==='move'){let x=drag.x0+(px-drag.px)/(S.W*f),y=drag.y0+(py-drag.py)/(S.H*f);
@@ -816,6 +903,7 @@ function mount(host, opt) {
      if(e.key==='ArrowLeft')l.x-=st/S.W;if(e.key==='ArrowRight')l.x+=st/S.W;if(e.key==='ArrowUp')l.y-=st/S.H;if(e.key==='ArrowDown')l.y+=st/S.H;
      push(l.id,{x:l.x,y:l.y});drawOv();return}
    if(l&&e.key==='Delete'){act('del',l,null,R.querySelector(`.item[data-id="${l.id}"]`));return}
+   if(e.key==='Escape'&&lpvItem){closeLpv();return}
    if(e.key==='Escape'&&sel){select(null,false);return}
    if(S.have_kb)return;   // atalho global ja cuida (evita disparar 2x)
    const k=keyName(e);if(!k)return;

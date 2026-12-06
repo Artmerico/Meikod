@@ -40,7 +40,7 @@ try:
 except Exception:
     HAVE_KB = False
 
-VERSION = "1.1.0"
+VERSION = "1.2.0"
 VIDEO_EXT = (".mp4", ".mov", ".webm", ".avi", ".mkv", ".m4v")
 
 # ---------------- arquivos (aceitam acento no caminho) --------------------------
@@ -237,6 +237,10 @@ class Layer:
         self.hotkey = ""
         self.remove_bg = (kind == "camera")
         self.visible = True
+        self.fin = 0.0              # fade de entrada (s)
+        self.fout = 0.0             # fade de saida (s)
+        self._vt = 0.0              # quando ficou visivel
+        self._ht = 0.0              # quando sumiu
         self.mask = []              # pontos [u,v] 0..1 dentro da camada
         self.feather = 0            # fade da mascara (px)
         self.mask_inv = False
@@ -258,6 +262,24 @@ class Layer:
         self._segn = -1
         self._sega = None
         self.opaque = False
+
+    def set_visible(self, v):
+        v = bool(v)
+        if v and not self.visible:
+            self._vt = time.time()
+        elif not v and self.visible:
+            self._ht = time.time()
+        self.visible = v
+
+    def opacity(self, now):
+        """opacidade agora (fades). None = nao desenhar."""
+        if self.visible:
+            if self.fin > 0 and now - self._vt < self.fin:
+                return max(0.0, (now - self._vt) / self.fin)
+            return 1.0
+        if self.fout > 0 and self._ht and now - self._ht < self.fout:
+            return max(0.0, 1 - (now - self._ht) / self.fout)
+        return None
 
     def setup(self):
         if self.kind == "image" and self.path and self.img is None:
@@ -303,6 +325,7 @@ class Layer:
                 "mask_inv": self.mask_inv, "w": bw, "h": bh,
                 "sw": (self.src_size() or (bw, bh))[0], "sh": (self.src_size() or (bw, bh))[1],
                 "bri": self.bri, "con": self.con, "sat": self.sat, "tmp": self.tmp,
+                "fin": self.fin, "fout": self.fout,
                 "ended": bool(self.player and self.player.ended)}
 
 def color_key(ly):
@@ -381,6 +404,7 @@ def layer_from(ld, new_id=False):
     for k in ("loop", "remove_bg", "mask_inv"):
         setattr(ly, k, bool(ld.get(k, getattr(ly, k))))
     ly.feather = int(ld.get("feather", 0))
+    ly.fin = float(ld.get("fin", 0)); ly.fout = float(ld.get("fout", 0))
     ly.bri = int(ld.get("bri", 0)); ly.con = int(ld.get("con", 100))
     ly.sat = int(ld.get("sat", 100)); ly.tmp = int(ld.get("tmp", 0))
     ly.mask = norm_mask(ld.get("mask", []))
@@ -631,6 +655,8 @@ class Engine:
         if "con" in p: ly.con = max(50, min(int(p["con"]), 150))
         if "sat" in p: ly.sat = max(0, min(int(p["sat"]), 200))
         if "tmp" in p: ly.tmp = max(-100, min(int(p["tmp"]), 100))
+        if "fin" in p: ly.fin = max(0.0, min(float(p["fin"]), 10.0))
+        if "fout" in p: ly.fout = max(0.0, min(float(p["fout"]), 10.0))
         if "loop" in p:
             ly.loop = bool(p["loop"])
             if ly.player:
@@ -639,13 +665,13 @@ class Engine:
                     ly.player.restart()
         if "trigger" in p and p["trigger"] != ly.trigger:
             ly.trigger = p["trigger"]
-            ly.visible = (ly.trigger == "always")
+            ly.set_visible(ly.trigger == "always")
             if ly.player:
                 ly.player.playing = ly.visible
                 if ly.visible:
                     ly.player.restart()
         if "visible" in p and ly.trigger == "always":
-            ly.visible = bool(p["visible"])
+            ly.set_visible(p["visible"])
             if ly.player:
                 ly.player.playing = ly.visible
                 if ly.visible and ly.player.ended:
@@ -663,13 +689,13 @@ class Engine:
             self.update_layer(lid, {"visible": not ly.visible})
             return
         if ly.kind == "video" and not ly.loop:
-            ly.visible = True                       # video sem loop: cada toque toca do inicio
+            ly.set_visible(True)                    # video sem loop: cada toque toca do inicio
             ly.player.restart(); ly.player.playing = True
         elif ly.visible:
-            ly.visible = False
+            ly.set_visible(False)
             if ly.player: ly.player.playing = False
         else:
-            ly.visible = True
+            ly.set_visible(True)
             if ly.player:
                 ly.player.restart(); ly.player.playing = True
 
@@ -895,7 +921,7 @@ class Engine:
             it = cv2.INTER_LANCZOS4 if up_quality else cv2.INTER_CUBIC
         return cv2.resize(img, (nw, nh), interpolation=it)
 
-    def _place(self, canvas, ly, rgb, alpha, fit, post_adjust):
+    def _place(self, canvas, ly, rgb, alpha, fit, post_adjust, op=1.0):
         H, W = canvas.shape[:2]
         h, w = rgb.shape[:2]
         f = fit * ly.scale
@@ -918,6 +944,8 @@ class Engine:
                 a = self._resize(alpha, nw, nh, True) if alpha is not None else None
                 a = apply_mask(ly, a, (nh, nw))
                 ly._pc = (key, (r, a))
+        if op < 0.999:                                       # fade: multiplica a opacidade
+            a = np.full((nh, nw), int(round(255 * op)), np.uint8) if a is None else cv2.convertScaleAbs(a, alpha=op)
         x0 = int(round((ly.x + 0.5) * W - nw / 2)); y0 = int(round((ly.y + 0.5) * H - nh / 2))
         xa, ya, xb, yb = max(0, x0), max(0, y0), min(W, x0 + nw), min(H, y0 + nh)
         if xa >= xb or ya >= yb:
@@ -961,9 +989,10 @@ class Engine:
             p = ly.player
             if p is None or p.frame is None:
                 return None, None, 1, False
-            if p.ended and not ly.loop and ly.trigger == "hotkey":
-                ly.visible = False
-                return None, None, 1, False
+            if p.ended and not ly.loop and ly.trigger == "hotkey" and ly.visible:
+                ly.set_visible(False)                  # terminou: some (com fade de saida, se tiver)
+                if ly.fout <= 0:
+                    return None, None, 1, False
             fr = p.frame
             h, w = fr.shape[:2]
             return fr, None, min(W / w, H / h), True   # cor ajustada depois de redimensionar (mais leve)
@@ -973,13 +1002,18 @@ class Engine:
         canvas = np.zeros((H, W, 3), np.uint8)
         with self.lock:
             order = list(self.layers)
+        now = time.time()
         for ly in order:
-            if not ly.visible:
+            op = ly.opacity(now)
+            if op is None:
                 continue
             rgb, alpha, fit, post = self._render_layer(ly, cam_frame, W, H)
             if rgb is None:
                 continue
-            self._place(canvas, ly, rgb, alpha, fit, post)
+            op2 = ly.opacity(now)                          # pode ter mudado (video terminou)
+            if op2 is None or op2 <= 0.003:
+                continue
+            self._place(canvas, ly, rgb, alpha, fit, post, op2)
         return canvas
 
     def loop(self):
@@ -1145,6 +1179,45 @@ def upload():
         kind = "video" if ext.lower() in VIDEO_EXT else "image"
         ids.append(ENG.add_layer(kind, base, dst).id)
     return jsonify(ok=True, ids=ids)
+
+LIB_PREFIX = os.environ.get("MEIKAM_LIB_PREFIX") or "https://artmerico.github.io/Meikod/meikam/lib/"
+
+@app.route("/api/lib_add", methods=["POST"])
+def lib_add():
+    d = request.json or {}
+    url = str(d.get("url", ""))
+    if not url.startswith(LIB_PREFIX) or ".." in url:
+        return jsonify(ok=False, msg="endereco da biblioteca invalido"), 400
+    name = str(d.get("name") or os.path.basename(url))[:60]
+    fn = re.sub(r"[^A-Za-z0-9._-]", "_", url[len(LIB_PREFIX):])
+    libdir = os.path.join(MIDIA, "biblioteca")
+    os.makedirs(libdir, exist_ok=True)
+    dst = os.path.join(libdir, fn)
+    if not os.path.exists(dst):
+        try:
+            import urllib.request
+            tmp = dst + ".part"
+            with urllib.request.urlopen(url, timeout=60) as r, open(tmp, "wb") as f:
+                total = 0
+                while True:
+                    b = r.read(1 << 16)
+                    if not b:
+                        break
+                    total += len(b)
+                    if total > 400 * 1024 * 1024:
+                        raise ValueError("arquivo grande demais")
+                    f.write(b)
+            os.replace(tmp, dst)
+        except Exception as e:
+            return jsonify(ok=False, msg="nao consegui baixar: %s" % str(e)[:80])
+    kind = "video" if os.path.splitext(fn)[1].lower() in VIDEO_EXT else "image"
+    ly = ENG.add_layer(kind, name, dst)
+    props = {k: v for k, v in (d.get("props") or {}).items() if k in ("trigger", "loop", "fin", "fout", "hotkey")}
+    if props:
+        ENG.update_layer(ly.id, props)
+    if d.get("bottom"):                                  # fundo: vai pra tras de tudo
+        ENG.reorder([ly.id] + [l.id for l in ENG.layers if l.id != ly.id])
+    return jsonify(ok=True, id=ly.id)
 
 @app.route("/api/add_camera", methods=["POST"])
 def add_camera():
