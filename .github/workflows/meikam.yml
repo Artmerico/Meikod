@@ -1,0 +1,59 @@
+name: Meikam (Windows)
+
+on:
+  push:
+    branches: [main]
+    paths: ['meikam/**', '.github/workflows/meikam.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Instalar dependencias
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r meikam/requirements.txt pyinstaller
+
+      - name: Gerar Meikam.exe
+        working-directory: meikam
+        run: >
+          pyinstaller --noconfirm --onedir --name Meikam --uac-admin --console --icon web/meikam.ico
+          --add-data "web;web" --add-data "models;models" --add-data "unitycapture;unitycapture"
+          --collect-all pyvirtualcam --exclude-module pkg_resources --exclude-module setuptools
+          --exclude-module mediapipe --exclude-module tkinter
+          meikam.py
+
+      - name: Autoteste do executavel
+        working-directory: meikam
+        run: |
+          $p = Start-Process -FilePath "dist\Meikam\Meikam.exe" -ArgumentList "--selftest" -Wait -PassThru -NoNewWindow -RedirectStandardOutput selftest.txt
+          Get-Content selftest.txt
+          if ($p.ExitCode -ne 0) { throw "autoteste falhou" }
+
+      - name: Empacotar
+        working-directory: meikam
+        run: |
+          Copy-Item LEIA.txt dist\Meikam\
+          Compress-Archive -Path dist\Meikam -DestinationPath ..\Meikam.zip -Force
+
+      - name: Publicar
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: meikam
+          name: Meikam (Windows)
+          body: |
+            Meikam — camera de cena para lives e OmeTV.
+            Baixe o Meikam.zip, extraia e abra o Meikam.exe. O painel fica em https://artmerico.github.io/Meikod/#meikam
+            Gerado automaticamente a partir do commit ${{ github.sha }}.
+          files: Meikam.zip
+          make_latest: true
