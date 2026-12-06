@@ -1,0 +1,883 @@
+/* Meikam — camera de cena para lives e OmeTV
+   designed by Matheus Américo
+   Componente unico: roda na aba Meikam do site MeikodRJ e no painel offline do programa.
+   Fala com o programa Meikam (motor) em http://127.0.0.1:8777. */
+(function () {
+'use strict';
+const DL_URL = 'https://github.com/Artmerico/Meikod/releases/download/meikam/Meikam.zip';
+
+const CSS = `
+:host{display:block;height:100%;min-height:0;min-width:0;color:var(--tx,#f1f1f1);font-family:var(--fb,'Ubuntu',system-ui,sans-serif);font-size:13px;
+  --a:var(--am,#c3f02b);--ln:var(--line,#2a2a2a);--ln2:var(--line2,#4a4a4a);--st:var(--steel,#a0a0a0);--dm:var(--dim,#666);--ok2:var(--ok,#63e0a3);--rd:var(--red,#ff3b47);
+  --ez:cubic-bezier(.22,1,.36,1);--mono:var(--fm,'Ubuntu Mono',ui-monospace,monospace);--disp:var(--fd,'Ubuntu',system-ui,sans-serif)}
+*{box-sizing:border-box;margin:0;padding:0}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+input,select{font:inherit;color:inherit}
+svg{display:block}
+.root{height:100%;min-height:0;position:relative;user-select:none;-webkit-user-select:none}
+[contenteditable=true],input{user-select:text;-webkit-user-select:text}
+.view{position:absolute;inset:0;opacity:0;pointer-events:none;transition:opacity .45s var(--ez),transform .45s var(--ez);transform:translateY(6px)}
+.view.on{opacity:1;pointer-events:auto;transform:none}
+
+/* ---------- cards no estilo do site ---------- */
+.card{position:relative;min-height:0;min-width:0;display:flex;flex-direction:column;background:linear-gradient(180deg,#101010,#0a0a0a);border:1px solid var(--ln);
+  clip-path:polygon(16px 0,100% 0,100% calc(100% - 16px),calc(100% - 16px) 100%,0 100%,0 16px)}
+.card::before,.card::after{content:"";position:absolute;width:20px;height:20px;pointer-events:none;z-index:3;
+  background:linear-gradient(135deg,transparent calc(50% - 5.5px),var(--a) calc(50% - 5.5px),var(--a) calc(50% - 4.5px),transparent calc(50% - 4.5px))}
+.card::before{top:-1px;left:-1px}.card::after{bottom:-1px;right:-1px}
+.lbl{display:flex;align-items:center;gap:10px;font-family:var(--mono);font-size:11px;letter-spacing:.22em;text-transform:uppercase;color:var(--tx)}
+.lbl::before{content:"";width:14px;height:2px;background:var(--a);flex:none}
+.lbl .n{color:var(--dm);letter-spacing:.1em}
+
+.app{height:100%;display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:8px;min-height:0}
+
+/* barra de cima */
+.bar{display:flex;align-items:center;gap:10px;padding:10px 12px 10px 16px;border-bottom:1px solid var(--ln);min-height:56px;flex-wrap:nowrap}
+.brand{display:flex;flex-direction:column;line-height:1.05;margin-right:6px}
+.brand b{font-family:var(--disp);font-weight:500;font-size:19px;letter-spacing:-.2px}
+.brand small{font-family:var(--mono);font-size:9.5px;letter-spacing:.24em;color:var(--dm);text-transform:uppercase;margin-top:3px}
+.grow{flex:1}
+.chip{display:inline-flex;align-items:center;gap:7px;height:30px;padding:0 12px;border:1px solid var(--ln);border-radius:999px;background:rgba(12,12,12,.8);
+  font-family:var(--mono);font-size:10.5px;letter-spacing:.08em;color:var(--st);text-transform:uppercase;white-space:nowrap;transition:.2s}
+.chip:hover{border-color:var(--ln2);color:#fff}
+.chip .dot{width:7px;height:7px;border-radius:50%;background:var(--dm);flex:none;transition:.3s}
+.chip.live{color:var(--ok2);border-color:rgba(99,224,163,.35)}
+.chip.live .dot{background:var(--ok2);box-shadow:0 0 8px var(--ok2);animation:pulse 1.6s infinite}
+.chip.warn{color:#ffb547;border-color:rgba(255,181,71,.35)}.chip.warn .dot{background:#ffb547}
+@keyframes pulse{0%{box-shadow:0 0 0 0 rgba(99,224,163,.6)}70%{box-shadow:0 0 0 7px rgba(99,224,163,0)}100%{box-shadow:0 0 0 0 rgba(99,224,163,0)}}
+.tog{display:inline-flex;align-items:center;gap:10px;height:34px;padding:0 10px 0 14px;border:1px solid var(--ln);border-radius:999px;font-family:var(--mono);font-size:10.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--st);transition:.25s}
+.tog:hover{border-color:var(--ln2);color:#fff}
+.tog.on{border-color:var(--a);color:#fff}
+.sw{width:30px;height:17px;border-radius:99px;background:#2a2a2a;position:relative;transition:.3s var(--ez);flex:none;cursor:pointer}
+.sw::after{content:"";position:absolute;left:2px;top:2px;width:13px;height:13px;border-radius:50%;background:#8a8a8a;transition:.3s var(--ez)}
+.on>.sw,.sw.on{background:var(--a)}
+.on>.sw::after,.sw.on::after{transform:translateX(13px);background:#0a0a0a}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;height:34px;padding:0 18px;border-radius:999px;background:var(--a);color:#0a0a0a;
+  font-family:var(--mono);font-weight:700;font-size:11px;letter-spacing:.14em;text-transform:uppercase;transition:.25s var(--ez);white-space:nowrap}
+.btn:hover{transform:translateY(-1px);box-shadow:0 8px 22px rgba(var(--amr,195,240,43),.28)}
+.btn:active{transform:none}
+.btn.ghost{background:transparent;color:var(--tx);border:1px solid var(--ln2)}
+.btn.ghost:hover{border-color:var(--a);color:var(--a);box-shadow:none}
+.live{min-width:150px}
+.live i{width:8px;height:8px;border-radius:50%;background:#0a0a0a;flex:none}
+.live.on{background:transparent;color:var(--ok2);border:1px solid rgba(99,224,163,.5)}
+.live.on i{background:var(--ok2);animation:pulse 1.6s infinite}
+.live .a2{display:none}.live.on:hover .a1{display:none}.live.on:hover .a2{display:inline}
+.live.on:hover{color:var(--rd);border-color:rgba(255,59,71,.5)}.live.on:hover i{background:var(--rd);animation:none}
+.live.busy{pointer-events:none;opacity:.75}
+.live.busy i{width:11px;height:11px;background:none;border:2px solid rgba(0,0,0,.25);border-top-color:#000;animation:spin .8s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.ib{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;border:1px solid var(--ln);color:var(--st);transition:.2s;flex:none}
+.ib:hover,.ib.act{border-color:var(--a);color:var(--a)}
+
+/* palco */
+.wrap{position:relative;flex:1;display:grid;place-items:center;padding:18px;min-height:0;min-width:0}
+.stage{position:relative;background:#050505;border:1px solid var(--ln);
+  background-image:linear-gradient(45deg,#0b0b0b 25%,transparent 25%),linear-gradient(-45deg,#0b0b0b 25%,transparent 25%),linear-gradient(45deg,transparent 75%,#0b0b0b 75%),linear-gradient(-45deg,transparent 75%,#0b0b0b 75%);
+  background-size:20px 20px;background-position:0 0,0 10px,10px -10px,-10px 0;transition:box-shadow .5s}
+.stage.live{box-shadow:0 0 0 1px rgba(99,224,163,.25),0 0 40px rgba(99,224,163,.06)}
+.stage #prev{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.ov{position:absolute;inset:0;touch-action:none}
+.ov.pen{cursor:crosshair}
+.hover{position:absolute;border:1px solid rgba(255,255,255,.4);pointer-events:none;opacity:0;transition:opacity .2s}
+.hover.on{opacity:1}
+.selbox{position:absolute;border:1.5px solid var(--a);pointer-events:none;box-shadow:0 0 0 1px rgba(0,0,0,.5)}
+.selbox.pop{animation:selIn .25s var(--ez)}
+.selbox.hid{border-style:dashed}
+@keyframes selIn{from{opacity:0;transform:scale(1.015)}to{opacity:1;transform:none}}
+.selbox .h{position:absolute;width:11px;height:11px;background:#0a0a0a;border:1.5px solid var(--a);pointer-events:auto;transition:transform .15s}
+.selbox .h:hover{transform:scale(1.3);background:var(--a)}
+.h.tl{left:-6px;top:-6px;cursor:nwse-resize}.h.tr{right:-6px;top:-6px;cursor:nesw-resize}
+.h.bl{left:-6px;bottom:-6px;cursor:nesw-resize}.h.br{right:-6px;bottom:-6px;cursor:nwse-resize}
+.selbox .tag{position:absolute;left:-1.5px;top:-24px;height:20px;padding:0 8px;background:var(--a);color:#0a0a0a;font-family:var(--mono);font-size:10px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;display:flex;align-items:center;white-space:nowrap}
+.selbox .tag.below{top:auto;bottom:-24px}
+svg.mk{position:absolute;inset:0;width:100%;height:100%;overflow:visible;pointer-events:none}
+svg.mk .poly{fill:rgba(var(--amr,195,240,43),.06);stroke:var(--a);stroke-width:1.5;stroke-dasharray:5 4}
+svg.mk .draw{fill:none;stroke:#fff;stroke-width:1.5}
+svg.mk .rub{fill:none;stroke:rgba(255,255,255,.5);stroke-width:1;stroke-dasharray:3 4}
+svg.mk .pt{fill:#0a0a0a;stroke:var(--a);stroke-width:1.5;pointer-events:auto;cursor:move}
+svg.mk .pt.first{fill:var(--a)}
+svg.mk .hd{fill:var(--a);stroke:#0a0a0a;stroke-width:1;pointer-events:auto;cursor:crosshair}
+svg.mk .hl{stroke:var(--a);stroke-width:1;opacity:.8}
+svg.mk .shape{fill:rgba(var(--amr,195,240,43),.06);stroke:#fff;stroke-width:1.5;stroke-dasharray:4 4}
+.empty{position:absolute;inset:0;display:grid;place-items:center;opacity:0;pointer-events:none;transition:.5s var(--ez)}
+.empty.on{opacity:1;pointer-events:auto}
+.empty .box{text-align:center;display:flex;flex-direction:column;align-items:center;gap:14px;max-width:380px}
+.empty h2{font-family:var(--mono);font-size:13px;letter-spacing:.2em;text-transform:uppercase;color:var(--a);font-weight:700}
+.empty p{color:var(--st);line-height:1.55}
+.empty .acts{display:flex;gap:8px}
+.hint{position:absolute;left:50%;top:14px;transform:translate(-50%,-8px);padding:8px 14px;background:rgba(10,10,10,.95);border:1px solid var(--ln2);color:var(--st);font-family:var(--mono);font-size:10.5px;letter-spacing:.06em;
+  opacity:0;pointer-events:none;transition:.35s var(--ez);display:flex;gap:14px;z-index:4;white-space:nowrap}
+.hint.on{opacity:1;transform:translate(-50%,0)}
+.hint b{color:var(--a);font-weight:700}
+kbd{display:inline-block;min-width:18px;padding:0 5px;border:1px solid var(--ln2);color:var(--tx);font:700 10px var(--mono);text-align:center;line-height:16px}
+.guide{position:absolute;left:50%;bottom:28px;width:min(560px,86%);transform:translate(-50%,20px);opacity:0;pointer-events:none;padding:16px 18px;
+  background:linear-gradient(180deg,#121212,#0a0a0a);border:1px solid var(--a);clip-path:polygon(12px 0,100% 0,100% calc(100% - 12px),calc(100% - 12px) 100%,0 100%,0 12px);transition:.5s var(--ez);z-index:4}
+.guide.on{opacity:1;transform:translate(-50%,0);pointer-events:auto}
+.steps{display:flex;flex-direction:column;gap:9px;margin:12px 0 14px}
+.step{display:flex;gap:11px;align-items:flex-start;color:var(--st);line-height:1.45}
+.step span{flex:none;width:20px;height:20px;display:grid;place-items:center;font:700 10px var(--mono);border:1px solid var(--ln2);color:var(--tx)}
+.step.done span{background:var(--a);border-color:var(--a);color:#0a0a0a}
+.step b{color:var(--tx);font-weight:500}
+.row-end{display:flex;justify-content:flex-end;gap:8px}
+
+/* lateral */
+.side .head{display:flex;align-items:center;justify-content:space-between;padding:16px 14px 10px 16px}
+.addw{position:relative}
+.menu{position:absolute;right:0;top:40px;width:220px;padding:6px;background:#0e0e0e;border:1px solid var(--ln2);box-shadow:0 20px 50px rgba(0,0,0,.7);
+  opacity:0;transform:translateY(-6px);pointer-events:none;transition:.25s var(--ez);z-index:20}
+.menu.on{opacity:1;transform:none;pointer-events:auto}
+.menu button{width:100%;display:flex;align-items:center;gap:10px;padding:9px 10px;text-align:left;transition:.15s}
+.menu button:hover{background:#181818}
+.menu small{display:block;color:var(--dm);font:10px var(--mono);letter-spacing:.06em;margin-top:2px}
+.menu .ic{width:30px;height:30px;display:grid;place-items:center;border:1px solid var(--ln);color:var(--a);flex:none}
+.list{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;padding:2px 10px 10px;scrollbar-width:none;position:relative}
+.list::-webkit-scrollbar{display:none}
+.item{position:relative;margin-bottom:6px;border:1px solid transparent;background:transparent;transition:background .25s,border-color .25s,transform .32s var(--ez),box-shadow .3s;will-change:transform}
+.item.in{animation:itemIn .55s var(--ez) both}
+@keyframes itemIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+.item:hover{background:#121212}
+.item.sel{background:#141414;border-color:var(--ln)}
+.item.sel::before{content:"";position:absolute;left:-1px;top:-1px;bottom:-1px;width:2px;background:var(--a);box-shadow:0 0 10px var(--a)}
+.item.lift{z-index:10;background:#191919;border-color:var(--ln2);box-shadow:0 18px 40px rgba(0,0,0,.6);transition:background .2s,box-shadow .2s}
+.list.dragging .item:not(.lift){pointer-events:none}
+.noanim,.noanim *{transition:none!important;animation:none!important}
+.row{display:flex;align-items:center;gap:10px;padding:8px 8px 8px 6px;cursor:pointer}
+.grip{color:var(--dm);cursor:grab;opacity:0;transition:.2s}
+.item:hover .grip,.item.sel .grip{opacity:1}
+.th{width:44px;height:30px;flex:none;overflow:hidden;background:#141414;border:1px solid var(--ln);display:grid;place-items:center;color:var(--a)}
+.th img{width:100%;height:100%;object-fit:cover}
+.meta{flex:1;min-width:0}
+.nm{font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;outline:none}
+.nm[contenteditable=true]{background:#000;box-shadow:0 0 0 1px var(--a);padding:0 4px;text-overflow:clip}
+.sub{display:flex;gap:6px;align-items:center;margin-top:3px;color:var(--dm);font:10px var(--mono);letter-spacing:.08em;text-transform:uppercase}
+.sub .k{color:#0a0a0a;background:var(--a);padding:0 5px;font-weight:700;line-height:14px}
+.sub .bg{color:var(--a)}
+.eye{width:30px;height:30px;display:grid;place-items:center;color:var(--st);border-radius:50%;transition:.2s}
+.eye:hover{color:var(--a);background:#1a1a1a}
+.eye.off{color:var(--dm)}.eye.play{color:var(--a)}
+.insp{display:grid;grid-template-rows:0fr;transition:grid-template-rows .42s var(--ez)}
+.insp>div{overflow:hidden;min-height:0}
+.item.open .insp{grid-template-rows:1fr}
+.ii{padding:2px 12px 12px 14px;opacity:0;transform:translateY(-6px);transition:.35s var(--ez)}
+.item.open .ii{opacity:1;transform:none;transition-delay:.08s}
+.f{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:36px;border-top:1px solid #1c1c1c}
+.f:first-child{border-top:0}
+.f>span{font:10.5px var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--st)}
+.f .r{display:flex;align-items:center;gap:5px}
+.seg{display:flex;padding:2px;border:1px solid var(--ln);border-radius:999px;position:relative}
+.seg b{position:relative;z-index:1;padding:4px 11px;font:500 11px var(--fb,inherit);color:var(--st);cursor:pointer;transition:color .25s;border-radius:999px}
+.seg b.on{color:#0a0a0a}
+.seg i{position:absolute;top:2px;bottom:2px;border-radius:999px;background:#fff;transition:.35s var(--ez)}
+.mini{height:24px;padding:0 10px;white-space:nowrap;border:1px solid var(--ln2);border-radius:999px;font:10px var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--st);display:inline-flex;align-items:center;gap:6px;transition:.2s}
+.mini:hover{border-color:var(--a);color:var(--a)}
+.mini.key{color:#0a0a0a;background:var(--a);border-color:var(--a);font-weight:700;min-width:46px;justify-content:center}
+.mini.wait{background:transparent;color:var(--a);animation:blink 1s infinite}
+@keyframes blink{50%{opacity:.45}}
+.mini.dot::after{content:"";width:6px;height:6px;border-radius:50%;background:var(--a)}
+.tb{width:30px;height:26px;display:grid;place-items:center;border:1px solid var(--ln);color:var(--st);transition:.2s}
+.tb:hover{border-color:var(--a);color:var(--a)}
+.tb.del:hover{border-color:var(--rd);color:var(--rd)}
+.rng{display:flex;align-items:center;gap:8px}
+.rng em{font:10px var(--mono);font-style:normal;color:var(--st);width:38px;text-align:right}
+input[type=range]{-webkit-appearance:none;appearance:none;width:110px;height:3px;background:#2a2a2a;outline:none}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:13px;height:13px;border-radius:50%;background:var(--a);cursor:pointer;box-shadow:0 0 0 3px #0a0a0a}
+input[type=range]:disabled{opacity:.35}
+.cbox{display:grid;grid-template-rows:0fr;transition:grid-template-rows .38s var(--ez)}
+.cbox>div{overflow:hidden;min-height:0}
+.cbox.on{grid-template-rows:1fr}
+.cbox .f{border-top:0;min-height:30px;padding-left:10px}
+.foot{display:flex;align-items:center;gap:5px;padding-top:10px;border-top:1px solid #1c1c1c;margin-top:2px}
+.foot .grow{flex:1}
+.ibs{width:28px;height:26px;display:grid;place-items:center;color:var(--st);transition:.2s}
+.ibs:hover{color:var(--rd)}
+.sfoot{padding:12px 16px 14px;border-top:1px solid var(--ln);display:flex;align-items:center;justify-content:space-between;gap:10px;white-space:nowrap;font:9px var(--mono);letter-spacing:.14em;text-transform:uppercase;color:var(--dm)}
+.sfoot b{color:var(--tx)}
+
+/* cenas */
+.scbox{padding:14px 14px 12px 16px;border-bottom:1px solid var(--ln)}
+.scbox .head2{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px}
+.ib.sm{width:28px;height:28px}
+.scl{display:flex;flex-wrap:wrap;gap:6px;max-height:76px;overflow-y:auto;scrollbar-width:none}
+.scl::-webkit-scrollbar{display:none}
+.sc{height:28px;padding:0 12px;border:1px solid var(--ln2);border-radius:999px;color:var(--st);font-size:12px;display:inline-flex;align-items:center;gap:6px;transition:.25s var(--ez);white-space:nowrap;outline:none}
+.sc:hover{border-color:var(--a);color:#fff}
+.sc.on{background:var(--a);border-color:var(--a);color:#0a0a0a;font-weight:500}
+.sc .k{font:700 9px var(--mono);letter-spacing:.06em;opacity:.7}
+.sc[contenteditable=true]{background:#000;color:#fff;box-shadow:0 0 0 1px var(--a)}
+.sc.in{animation:itemIn .45s var(--ez) both}
+.scact{display:flex;align-items:center;gap:5px;margin-top:10px;flex-wrap:wrap}
+.scact .t{font:10px var(--mono);letter-spacing:.12em;text-transform:uppercase;color:var(--dm);margin-right:auto;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:120px}
+
+/* configuracoes */
+.pop{position:absolute;top:60px;right:356px;width:330px;padding:16px;background:linear-gradient(180deg,#121212,#0a0a0a);border:1px solid var(--ln2);
+  box-shadow:0 30px 80px rgba(0,0,0,.7);z-index:30;opacity:0;transform:translateY(-8px);pointer-events:none;transition:.3s var(--ez);
+  clip-path:polygon(12px 0,100% 0,100% calc(100% - 12px),calc(100% - 12px) 100%,0 100%,0 12px)}
+.pop.on{opacity:1;transform:none;pointer-events:auto}
+.pf{display:flex;flex-direction:column;gap:6px;padding:10px 0;border-top:1px solid #1c1c1c}
+.pf:first-of-type{border-top:0}
+.pf label{font:10px var(--mono);letter-spacing:.12em;text-transform:uppercase;color:var(--st)}
+.pf .r{display:flex;gap:6px;align-items:center}
+.sel2{flex:1;height:32px;background:#000;border:1px solid var(--ln);padding:0 10px;outline:none;color:var(--tx);appearance:none;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' stroke='%23a0a0a0' fill='none' stroke-width='1.5'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 10px center}
+.sel2 option{background:#111}
+.note{font:10.5px var(--mono);color:var(--dm);line-height:1.6}
+.note.ok{color:var(--ok2)}.note.bad{color:#ffb547}
+
+/* avisos e soltar arquivo */
+.toasts{position:absolute;top:12px;left:50%;transform:translateX(-50%);display:flex;flex-direction:column;gap:8px;z-index:50;pointer-events:none;align-items:center;width:max-content;max-width:90%}
+.toast{padding:10px 16px 10px 14px;background:rgba(10,10,10,.97);border:1px solid var(--ln2);border-left:2px solid var(--a);box-shadow:0 16px 40px rgba(0,0,0,.6);
+  display:flex;align-items:center;gap:10px;animation:tIn .45s var(--ez) both;max-width:560px;line-height:1.5}
+.toast.out{animation:tOut .35s var(--ez) both}
+.toast.bad{border-left-color:var(--rd)}.toast.ok{border-left-color:var(--ok2)}
+@keyframes tIn{from{opacity:0;transform:translateY(-10px)}to{opacity:1;transform:none}}
+@keyframes tOut{to{opacity:0;transform:translateY(-8px)}}
+.drop{position:absolute;inset:0;border:1.5px dashed var(--a);background:rgba(var(--amr,195,240,43),.05);display:grid;place-items:center;
+  font:700 12px var(--mono);letter-spacing:.2em;text-transform:uppercase;color:var(--a);z-index:60;opacity:0;pointer-events:none;transition:.25s}
+.drop.on{opacity:1}
+
+/* tela de instalar */
+.setup{height:100%;display:grid;place-items:center;padding:20px}
+.setup .card{width:min(760px,100%);padding:34px 36px 30px;gap:0}
+.setup h2{font-family:var(--disp);font-weight:500;font-size:30px;letter-spacing:-.4px;margin:14px 0 8px}
+.setup h2 em{font-style:normal;color:var(--a)}
+.setup p.lead{color:var(--st);line-height:1.6;max-width:560px}
+.sgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:24px 0 22px}
+.sstep{border:1px solid var(--ln);padding:14px;display:flex;flex-direction:column;gap:8px;background:#0b0b0b;min-height:150px}
+.sstep i{font:700 11px var(--mono);color:var(--a);letter-spacing:.15em}
+.sstep b{font-weight:500}
+.sstep small{color:var(--st);line-height:1.5;font-size:12px}
+.seek{display:flex;align-items:center;gap:10px;font:10.5px var(--mono);letter-spacing:.12em;text-transform:uppercase;color:var(--st)}
+.seek .rad{width:10px;height:10px;border-radius:50%;background:var(--a);position:relative}
+.seek .rad::after{content:"";position:absolute;inset:-6px;border-radius:50%;border:1px solid var(--a);animation:ping 1.6s infinite}
+@keyframes ping{from{transform:scale(.5);opacity:1}to{transform:scale(1.8);opacity:0}}
+.sacts{display:flex;align-items:center;gap:14px;flex-wrap:wrap;justify-content:space-between}
+.small{font:10px var(--mono);color:var(--dm);letter-spacing:.06em;line-height:1.6;margin-top:16px}
+@media (max-width:1100px){.app{grid-template-columns:minmax(0,1fr) 300px}.pop{right:316px}.sgrid{grid-template-columns:1fr}}
+`;
+
+const HTML = `
+<div class="root">
+ <div class="view setup-v" id="vSetup"><div class="setup"><div class="card">
+   <div class="lbl">Meikam <span class="n">// câmera de cena</span></div>
+   <h2 id="suT">Abra o <em>Meikam</em> neste PC</h2>
+   <p class="lead" id="suP">O Meikam é o programa que monta a cena (sua webcam + fundo + sustos) e cria a câmera <b>HD Pro Webcam C920</b> pro OmeTV e pras lives. Esta página é o painel de controle: ela conecta sozinha quando o programa estiver aberto.</p>
+   <div class="sgrid">
+     <div class="sstep"><i>01</i><b>Baixe o Meikam</b><small>Programa pra Windows. Não precisa instalar nada além dele.</small></div>
+     <div class="sstep"><i>02</i><b>Abra o Meikam.exe</b><small>Extraia o zip e dê dois cliques. Se o Windows avisar, clique em <b>Mais informações → Executar assim mesmo</b>, e depois <b>Sim</b>.</small></div>
+     <div class="sstep"><i>03</i><b>Volte pra cá</b><small>O painel conecta sozinho. Se o navegador perguntar sobre <b>dispositivos da rede local</b>, clique em <b>Permitir</b>.</small></div>
+   </div>
+   <div class="sacts">
+     <a class="btn" id="suDl" target="_blank" rel="noopener">Baixar Meikam para Windows</a>
+     <div class="seek"><span class="rad"></span><span id="suSeek">procurando o Meikam neste PC…</span></div>
+   </div>
+   <div class="small">Sua webcam e seus arquivos ficam só no seu PC: nada é enviado pra internet.</div>
+ </div></div></div>
+
+ <div class="view" id="vApp"><div class="app">
+  <section class="card">
+   <div class="bar">
+    <div class="brand"><b>Meikam</b><small>câmera de cena</small></div>
+    <span class="chip" id="pill"><i class="dot"></i><span>desligado</span></span>
+    <span class="grow"></span>
+    <button class="tog" id="omeBtn" title="Faz o OmeTV aceitar a câmera do Meikam">Modo OmeTV<span class="sw"></span></button>
+    <button class="btn live" id="liveBtn"><i></i><span class="a1">Ligar câmera</span><span class="a2">Desligar</span></button>
+    <button class="ib" id="setBtn" title="Configurações"></button>
+   </div>
+   <div class="wrap" id="wrap">
+    <div class="stage" id="stage">
+     <canvas id="prev"></canvas>
+     <div class="ov" id="ov"><div class="hover" id="hov"></div><svg class="mk" id="mk"></svg></div>
+     <div class="empty" id="empty"><div class="box">
+       <h2>Monte sua cena</h2>
+       <p>Adicione sua webcam e as imagens ou vídeos do fundo. Depois arraste e redimensione direto aqui na tela.</p>
+       <div class="acts"><button class="btn" data-add="cam"></button><button class="btn ghost" data-add="file"></button></div>
+       <p style="font:10px var(--mono);letter-spacing:.14em;text-transform:uppercase;color:var(--dm)">ou arraste arquivos pra cá</p>
+     </div></div>
+    </div>
+    <div class="hint" id="hint"></div>
+    <div class="guide" id="guide">
+      <div class="lbl">Modo OmeTV ativo</div>
+      <div class="steps">
+        <div class="step done"><span>✓</span><div>Sua webcam real foi desligada. Sua imagem fica congelada por alguns segundos.</div></div>
+        <div class="step"><span>2</span><div>No <b>ome.tv</b>, aperte <kbd>F5</kbd> e escolha a câmera <b>HD Pro Webcam C920</b>.</div></div>
+        <div class="step"><span>3</span><div>Quando sua imagem aparecer no OmeTV, clique em <b>Concluir</b>. Só depois clique em Iniciar no OmeTV.</div></div>
+      </div>
+      <div class="row-end"><button class="btn" id="omeDone">Concluir</button></div>
+    </div>
+   </div>
+  </section>
+  <aside class="card side">
+   <div class="scbox">
+    <div class="head2"><div class="lbl">Cenas <span class="n" id="scn"></span></div>
+     <div class="addw"><button class="ib sm" id="scAdd" title="Nova cena"></button>
+      <div class="menu" id="scMenu">
+       <button data-sc="new"><span class="ic" data-ico="plus"></span><span>Cena vazia<small>começar do zero</small></span></button>
+       <button data-sc="copy"><span class="ic" data-ico="img"></span><span>Duplicar esta cena<small>mesmas camadas e posições</small></span></button>
+      </div></div></div>
+    <div class="scl" id="scl"></div>
+    <div class="scact" id="scact"></div>
+   </div>
+   <div class="head">
+    <div class="lbl">Camadas <span class="n" id="cnt"></span></div>
+    <div class="addw"><button class="ib" id="addBtn" title="Adicionar camada"></button>
+     <div class="menu" id="menu">
+      <button data-add="cam"><span class="ic" data-ico="cam"></span><span>Webcam<small>sua câmera ao vivo</small></span></button>
+      <button data-add="file"><span class="ic" data-ico="img"></span><span>Imagem ou vídeo<small>png, jpg, mp4, webm…</small></span></button>
+     </div></div>
+   </div>
+   <div class="list" id="list"></div>
+   <div class="sfoot"><span>Meikam <b>v1</b></span><span id="kbinfo"></span></div>
+  </aside>
+ </div></div>
+
+ <div class="pop" id="pop">
+  <div class="lbl">Configurações</div>
+  <div class="pf" style="margin-top:8px"><label>Webcam</label><div class="r"><select class="sel2" id="cfCam"></select><button class="mini" id="cfFind">Procurar</button></div></div>
+  <div class="pf"><div class="r"><button class="mini" id="cfProps" style="flex:1;justify-content:center;height:30px">Abrir ajustes da webcam</button></div>
+    <div class="note">Webcam abaixo de 30 fps? Desligue "compensação de pouca luz" e a exposição automática lá.</div></div>
+  <div class="pf"><div class="f" style="border:0;min-height:26px"><span>Exposição manual</span><span class="sw" id="cfExpOn"></span></div>
+    <div class="f" style="border:0;min-height:26px" id="cfExpRow"><span>Exposição</span><div class="rng"><input type="range" min="-11" max="-2" step="1" id="cfExp"><em id="cfExpV"></em></div></div>
+    <div class="note" id="cfCamInfo"></div></div>
+  <div class="pf"><label>Webcam real (Modo OmeTV)</label><div class="r"><select class="sel2" id="cfPnp"></select></div></div>
+  <div class="pf"><label>Resolução</label><div class="r"><select class="sel2" id="cfRes">
+    <option value="1920x1080">1920 × 1080</option><option value="1280x720">1280 × 720</option><option value="960x540">960 × 540</option></select></div></div>
+  <div class="pf"><div class="f" style="border:0;min-height:26px"><span>Espelhar webcam</span><span class="sw" id="cfMir"></span></div></div>
+  <div class="pf"><div class="note" id="cfNote"></div></div>
+  <div class="pf" style="flex-direction:row;justify-content:flex-end"><button class="btn" id="cfSave">Salvar</button></div>
+ </div>
+ <div class="toasts" id="toasts"></div>
+ <div class="drop" id="drop">Solte para adicionar à cena</div>
+ <input type="file" id="file" accept="image/*,video/*" multiple hidden>
+</div>`;
+
+const I = {
+ plus:'<path d="M12 5v14M5 12h14"/>',
+ gear:'<circle cx="12" cy="12" r="3.2"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1"/>',
+ cam:'<path d="M23 7l-7 5 7 5V7z"/><rect x="1" y="5" width="15" height="14" rx="2"/>',
+ img:'<rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/>',
+ vid:'<rect x="2" y="2" width="20" height="20" rx="2.2"/><path d="M7 2v20M17 2v20M2 12h20M2 7h5M2 17h5M17 17h5M17 7h5"/>',
+ eye:'<path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/>',
+ eyeoff:'<path d="M17.9 17.9A10 10 0 0 1 12 20c-7 0-11-8-11-8a18 18 0 0 1 5.1-5.9M9.9 4.2A9 9 0 0 1 12 4c7 0 11 8 11 8a18 18 0 0 1-2.2 3.2M14.1 14.1a3 3 0 1 1-4.2-4.2M1 1l22 22"/>',
+ grip:'<circle cx="9" cy="6" r="1"/><circle cx="15" cy="6" r="1"/><circle cx="9" cy="12" r="1"/><circle cx="15" cy="12" r="1"/><circle cx="9" cy="18" r="1"/><circle cx="15" cy="18" r="1"/>',
+ play:'<path d="M6 4l14 8-14 8z"/>',
+ trash:'<path d="M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2m3 0v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/>',
+ fit:'<path d="M8 3H5a2 2 0 0 0-2 2v3M21 8V5a2 2 0 0 0-2-2h-3M3 16v3a2 2 0 0 0 2 2h3M16 21h3a2 2 0 0 0 2-2v-3"/>',
+ deck:'<rect x="2" y="4" width="20" height="16" rx="3"/><path d="M7 9h2M11 9h2M15 9h2M7 13h2M11 13h2M15 13h2"/>',
+ rect:'<rect x="4" y="6" width="16" height="12" rx="1.5"/>',
+ ell:'<ellipse cx="12" cy="12" rx="9" ry="7"/>',
+ bez:'<path d="M4 18C8 6 16 18 20 6"/><circle cx="4" cy="18" r="1.6"/><circle cx="20" cy="6" r="1.6"/>',
+};
+const ico=(n,s=16,w=1.7)=>`<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round">${I[n]}</svg>`;
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const sleep=ms=>new Promise(z=>setTimeout(z,ms));
+
+function mount(host, opt) {
+ opt = opt || {};
+ const BASE = opt.base || 'http://127.0.0.1:8777';
+ const R = host.shadowRoot || host.attachShadow({mode:'open'});
+ R.innerHTML = '<style>'+CSS+'</style>'+HTML;
+ const $=s=>R.querySelector(s), $$=s=>R.querySelectorAll(s);
+ $$('[data-ico]').forEach(e=>e.innerHTML=ico(e.dataset.ico,15));
+ $('#setBtn').innerHTML=ico('gear',16);$('#addBtn').innerHTML=ico('plus',16,2);$('#scAdd').innerHTML=ico('plus',14,2);
+ $$('.empty [data-add=cam]').forEach(b=>b.innerHTML=ico('cam',14)+'Adicionar webcam');
+ $$('.empty [data-add=file]').forEach(b=>b.innerHTML=ico('img',14)+'Imagem ou vídeo');
+ $('#suDl').href=opt.download||DL_URL;
+ if(opt.local){$('#suT').innerHTML='Conectando ao <em>Meikam</em>…';$('#suP').textContent='O programa Meikam precisa estar aberto neste PC. Se você fechou a janela preta, abra o Meikam de novo.';}
+
+ let active=!!opt.standalone, connected=false, firstConn=true;
+ let S={layers:[],W:1280,H:720,live:false};
+ let sel=null, openId=null, busyUntil=0, sig='';const colorOpen=new Set();
+ let pen=null, drag=null, ldrag=null, f=1, capturing=null;
+
+ const api=async(u,m,b,ms)=>{const ctl=new AbortController();const t=setTimeout(()=>ctl.abort(),ms||15000);
+   const o={method:m||'GET',signal:ctl.signal};if(b!==undefined){o.headers={'Content-Type':'application/json'};o.body=JSON.stringify(b)}
+   try{const r=await fetch(BASE+u,o);try{return await r.json()}catch(e){return {}}}finally{clearTimeout(t)}};
+ const byId=id=>S.layers.find(l=>l.id===id);
+ const front=()=>[...S.layers].reverse();
+ function toast(msg,kind='',ms=3400){const t=document.createElement('div');t.className='toast '+kind;t.innerHTML='<span>'+msg+'</span>';
+   $('#toasts').appendChild(t);setTimeout(()=>{t.classList.add('out');setTimeout(()=>t.remove(),400)},ms)}
+
+ /* envio imediato, sempre o valor mais novo */
+ const pend={},inflight={};
+ function push(id,props){pend[id]=Object.assign(pend[id]||{},props);busyUntil=Date.now()+800;if(!inflight[id])send(id)}
+ async function send(id){const p=pend[id];if(!p)return;delete pend[id];inflight[id]=true;
+   try{await api('/api/layer/'+id,'POST',p)}catch(e){}inflight[id]=false;if(pend[id])send(id)}
+ function flush(id){if(!inflight[id])send(id)}
+ function setL(id,props){const l=byId(id);if(l)Object.assign(l,props);push(id,props)}
+
+ /* ---------- conexao com o programa ---------- */
+ function showView(conn){$('#vSetup').classList.toggle('on',!conn);$('#vApp').classList.toggle('on',conn)}
+ let polling=false;
+ async function poll(){
+   if(polling)return;polling=true;
+   try{
+     const s=await api('/api/state',null,undefined,1800);
+     if(!s||s.engine!=='meikam')throw 0;
+     if(!connected){connected=true;showView(true);frameLoop();setTimeout(layout,30);if(firstConn&&!opt.standalone)toast('Meikam conectado','ok');firstConn=false}
+     if(Date.now()<busyUntil||drag||ldrag){S.live=s.live;S.warn=s.warn;S.ometv=s.ometv;S.stats=s.stats;topbar();return}
+     const sz=(s.W!==S.W||s.H!==S.H),chg=s.scene!==S.scene;S=s;
+     if(chg){sel=null;openId=null;sig=''}
+     topbar();renderScenes();renderList();if(sz)layout();else drawOv();
+   }catch(e){
+     if(connected){connected=false;toast('O Meikam foi fechado','bad')}
+     showView(false);
+     $('#suSeek').textContent='procurando o Meikam neste PC…';
+   }finally{polling=false}
+ }
+ function signature(){return JSON.stringify(S.layers.map(l=>[l.id,l.name,l.visible,l.trigger,l.hotkey,l.loop,l.remove_bg,l.mask.length,l.feather,l.mask_inv,l.kind,!!(l.bri||l.con!==100||l.sat!==100||l.tmp)]))}
+
+ /* ---------- topo ---------- */
+ function topbar(){
+   const p=$('#pill'),cf=S.stats&&S.stats.cam;
+   p.className='chip'+(S.live?((S.warn||(cf&&cf<20))?' warn':' live'):'');
+   p.querySelector('span').textContent=S.warn?S.warn:(S.live?('ao vivo'+(cf?' · webcam '+cf+' fps':'')):'desligado');
+   p.title=S.live?('Saída: '+(S.vcam||'HD Pro Webcam C920')+' · '+((S.stats&&S.stats.out)||0)+' fps · '+(S.cam_info||'')+(S.stats&&S.stats.seg?' · recorte '+S.stats.seg+' ms':'')):'';
+   const b=$('#liveBtn');if(!b.classList.contains('busy'))b.classList.toggle('on',!!S.live);
+   $('#stage').classList.toggle('live',!!S.live);
+   const o=$('#omeBtn');if(!o.dataset.busy)o.classList.toggle('on',!!S.ometv);
+   $('#guide').classList.toggle('on',!!S.ometv);
+   $('#kbinfo').innerHTML=S.have_kb&&S.admin?'<b style="color:var(--ok2)">teclas globais</b>':'teclas: só aqui';
+   $('#cnt').textContent=S.layers.length?String(S.layers.length).padStart(2,'0'):'';
+   $('#empty').classList.toggle('on',!S.layers.length);
+ }
+ $('#liveBtn').onclick=async()=>{
+   const b=$('#liveBtn'),on=!S.live;b.classList.add('busy');b.querySelector('.a1').textContent=on?'Ligando…':'Desligando…';
+   let r={};try{r=await api('/api/live','POST',{on},30000)}catch(e){}
+   b.classList.remove('busy');b.querySelector('.a1').textContent='Ligar câmera';
+   S.live=!!r.live;S.warn=r.warn;topbar();
+   if(on&&r.live)toast(r.warn?esc(r.warn):'Câmera ao vivo. No OmeTV ou no OBS escolha <b>HD Pro Webcam C920</b>.',r.warn?'bad':'ok',4500);
+ };
+ $('#omeBtn').onclick=async()=>{
+   const o=$('#omeBtn'),on=!S.ometv;o.dataset.busy=1;o.classList.toggle('on',on);
+   if(on)toast('Desligando sua webcam real…');
+   let r={};try{r=await api('/api/ometv','POST',{on},40000)}catch(e){}
+   delete o.dataset.busy;
+   if(!r.ok){toast(esc(r.msg||'Não deu certo'),'bad',6500);o.classList.toggle('on',!on);return}
+   S.ometv=on;if(on)S.live=true;topbar();if(!on)toast('Webcam de volta, ao vivo. Pode clicar em Iniciar no OmeTV.','ok',4500);
+ };
+ $('#omeDone').onclick=()=>{if(S.ometv)$('#omeBtn').click()};
+
+ /* ---------- cenas ---------- */
+ let scSig='';
+ function renderScenes(force){
+   const sc=S.scenes||[],cur=sc.find(x=>x.id===S.scene);
+   const g=JSON.stringify([sc.map(x=>[x.id,x.name,x.hotkey]),S.scene]);if(!force&&g===scSig)return;
+   const first=!scSig;scSig=g;
+   $('#scn').textContent=sc.length>1?String(sc.length).padStart(2,'0'):'';
+   const box=$('#scl');box.innerHTML='';
+   sc.forEach((x,n)=>{const b=document.createElement('button');b.className='sc'+(x.id===S.scene?' on':'')+(first?' in':'');if(first)b.style.animationDelay=(n*40)+'ms';
+     b.innerHTML=esc(x.name)+(x.hotkey?'<span class="k">'+esc(keyLabel(x.hotkey))+'</span>':'');b.title='Clique: ativar · duplo clique: renomear';
+     b.onclick=()=>{if(x.id!==S.scene)goScene(x.id)};
+     b.ondblclick=()=>renameScene(b,x);
+     box.appendChild(b)});
+   const a=$('#scact');
+   if(!cur){a.innerHTML='';return}
+   a.innerHTML=`<span class="t">${esc(cur.name)}</span><button class="mini ${cur.hotkey?'key':''}" data-s="key">${cur.hotkey?esc(keyLabel(cur.hotkey)):'Tecla'}</button><button class="mini" data-s="deck">${ico('deck',11)}Deck</button>${sc.length>1?`<button class="ibs" data-s="del" title="Apagar cena">${ico('trash',13)}</button>`:''}`;
+   a.querySelectorAll('[data-s]').forEach(b=>b.onclick=e=>{e.stopPropagation();sceneAct(b.dataset.s,cur,b)});
+ }
+ async function goScene(id){
+   S.scene=id;sel=null;openId=null;renderScenes(true);
+   const st=$('#stage');st.animate([{filter:'brightness(.6)'},{filter:'none'}],{duration:380,easing:'ease-out'});
+   await api('/api/scene/'+id+'/activate','POST');sig='';await poll();
+ }
+ function renameScene(b,x){
+   b.textContent=x.name;b.contentEditable=true;b.focus();const r=document.createRange();r.selectNodeContents(b);const sl=window.getSelection();sl.removeAllRanges();sl.addRange(r);
+   const done=()=>{b.contentEditable=false;const v=b.textContent.trim()||x.name;x.name=v;api('/api/scene/'+x.id,'POST',{name:v});renderScenes(true)};
+   b.onkeydown=e=>{e.stopPropagation();if(e.key==='Enter'){e.preventDefault();b.blur()}if(e.key==='Escape'){b.textContent=x.name;b.blur()}};
+   b.onblur=done;
+ }
+ async function sceneAct(a,cur,b){
+   if(a==='key')captureKey({scene:cur},b);
+   else if(a==='deck'){const url=BASE+'/go/'+cur.id;try{await navigator.clipboard.writeText(url)}catch(e){}
+     toast(`<b>Stream Deck:</b> ação <b>Atalho</b> com a tecla da cena${cur.hotkey?' (<b>'+esc(keyLabel(cur.hotkey))+'</b>)':''}, ou plugin de requisição web com: <span style="color:var(--a)">${url}</span>`,'',8000)}
+   else if(a==='del'){await api('/api/scene/'+cur.id+'/delete','POST');sig='';scSig='';await poll();toast('Cena apagada')}
+ }
+ const scMenu=$('#scMenu');
+ $('#scAdd').onclick=e=>{e.stopPropagation();scMenu.classList.toggle('on')};
+ $$('[data-sc]').forEach(b=>b.onclick=async e=>{e.stopPropagation();scMenu.classList.remove('on');
+   const r=await api('/api/scene/new','POST',{copy:b.dataset.sc==='copy'});sig='';scSig='';await poll();
+   toast(b.dataset.sc==='copy'?'Cena duplicada. Mude o que quiser, a original fica igual.':'Cena nova criada. Adicione as camadas dela.','ok')});
+
+ /* ---------- lista de camadas ---------- */
+ const kindIco={camera:'cam',image:'img',video:'vid'}, kname={camera:'webcam',image:'imagem',video:'vídeo'};
+ const keyLabel=k=>k.split('+').map(p=>p.length===1?p.toUpperCase():p.replace(/^f(\d+)$/,'F$1').replace('ctrl','Ctrl').replace('shift','Shift').replace('alt','Alt').replace('space','Espaço').replace(/^num /,'Num ')).join('+');
+ function subline(l){
+   const a=[];
+   a.push(l.kind==='camera'?(l.remove_bg?'<span class="bg">sem fundo</span>':'ao vivo'):kname[l.kind]);
+   if(l.kind==='video'&&l.loop)a.push('loop');
+   if(l.mask.length>1)a.push('máscara');
+   if(l.trigger==='hotkey')a.push(l.hotkey?'<span class="k">'+esc(keyLabel(l.hotkey))+'</span>':'sem tecla');
+   return a.join('<span style="opacity:.4">·</span>');
+ }
+ function inspector(l){
+   let h='';
+   if(l.kind==='video')h+=`<div class="f"><span>Repetir em loop</span><span class="sw ${l.loop?'on':''}" data-k="loop"></span></div>`;
+   if(l.kind==='camera')h+=`<div class="f"><span>Tirar meu fundo</span><span class="sw ${l.remove_bg?'on':''}" data-k="remove_bg"></span></div>`;
+   if(l.kind!=='camera'){
+     h+=`<div class="f"><span>Aparecer</span><div class="seg" data-k="trigger"><i></i><b data-v="always" class="${l.trigger==='always'?'on':''}">Sempre</b><b data-v="hotkey" class="${l.trigger==='hotkey'?'on':''}">Na tecla</b></div></div>`;
+     if(l.trigger==='hotkey')h+=`<div class="f"><span>Tecla</span><div class="r"><button class="mini key" data-a="key">${l.hotkey?esc(keyLabel(l.hotkey)):'Definir'}</button><button class="mini" data-a="test">${ico('play',10)}Testar</button></div></div>`;
+   }
+   const hm=l.mask.length>1;
+   h+=`<div class="f"><span>Máscara</span><div class="r">
+     <button class="tb" data-a="pen" title="Caneta (clique = ponto, arraste = curva)">${ico('bez',15)}</button>
+     <button class="tb" data-a="rect" title="Retângulo">${ico('rect',15)}</button>
+     <button class="tb" data-a="ell" title="Elipse">${ico('ell',15)}</button>
+     ${hm?`<button class="tb del" data-a="unmask" title="Remover máscara">${ico('trash',13)}</button>`:''}</div></div>`;
+   if(hm){
+     h+=`<div class="f"><span>Fade</span><div class="rng"><input type="range" min="0" max="150" value="${l.feather}" data-k="feather" data-u="px"><em>${l.feather}px</em></div></div>`;
+     h+=`<div class="f"><span>Inverter</span><span class="sw ${l.mask_inv?'on':''}" data-k="mask_inv"></span></div>`;
+   }
+   const cc=l.bri||l.con!==100||l.sat!==100||l.tmp;
+   const sl=(k,lab,mn,mx,u)=>`<div class="f"><span>${lab}</span><div class="rng"><input type="range" min="${mn}" max="${mx}" value="${l[k]}" data-k="${k}" data-u="${u}"><em>${l[k]}${u}</em></div></div>`;
+   h+=`<div class="f"><span>Cor e luz</span><div class="r"><button class="mini ${cc?'dot':''}" data-a="color">${colorOpen.has(l.id)?'Fechar':'Ajustar'}</button>${cc?`<button class="mini" data-a="creset">Zerar</button>`:''}</div></div>
+     <div class="cbox ${colorOpen.has(l.id)?'on':''}"><div>${sl('bri','Brilho',-100,100,'')}${sl('con','Contraste',50,150,'%')}${sl('sat','Saturação',0,200,'%')}${sl('tmp','Temperatura',-100,100,'')}</div></div>`;
+   h+=`<div class="foot"><button class="mini" data-a="fit">${ico('fit',11)}Ajustar</button>${l.kind!=='camera'?`<button class="mini" data-a="deck">${ico('deck',11)}Deck</button>`:''}<span class="grow"></span><button class="ibs" data-a="del" title="Apagar">${ico('trash',14)}</button></div>`;
+   return h;
+ }
+ function renderList(force){
+   const s=signature();if(!force&&s===sig)return;
+   const first=!sig;sig=s;
+   const box=$('#list');box.innerHTML='';
+   front().forEach((l,n)=>{
+     const el=document.createElement('div');el.className='item'+(first?' in':'')+(l.id===sel?' sel':'')+(l.id===openId?' open':'');
+     if(first){el.style.animationDelay=(n*45)+'ms';el.addEventListener('animationend',()=>el.classList.remove('in'),{once:true})}
+     el.dataset.id=l.id;
+     const th=l.kind==='camera'?ico('cam',15):`<img src="${BASE}/api/thumb/${l.id}" alt="">`;
+     const eyeB=l.trigger==='hotkey'
+       ?`<button class="eye play" data-a="test" title="Testar">${ico('play',12)}</button>`
+       :`<button class="eye ${l.visible?'':'off'}" data-a="vis" title="Mostrar/esconder">${ico(l.visible?'eye':'eyeoff',15)}</button>`;
+     el.innerHTML=`<div class="row"><span class="grip">${ico('grip',14)}</span><div class="th">${th}</div>
+       <div class="meta"><div class="nm">${esc(l.name)}</div><div class="sub">${subline(l)}</div></div>${eyeB}</div>
+       <div class="insp"><div><div class="ii">${inspector(l)}</div></div></div>`;
+     const im=el.querySelector('.th img');if(im)im.onerror=()=>{im.parentNode.innerHTML=ico(kindIco[l.kind],15)};
+     box.appendChild(el);wireItem(el,l);
+   });
+   posSeg();
+ }
+ function posSeg(){$$('.seg').forEach(s=>{const on=s.querySelector('b.on'),i=s.querySelector('i');if(on){i.style.left=on.offsetLeft+'px';i.style.width=on.offsetWidth+'px'}})}
+ function wireItem(el,l){
+   const row=el.querySelector('.row');
+   row.addEventListener('pointerdown',e=>{if(e.target.closest('button')||e.target.closest('[contenteditable=true]'))return;startListDrag(e,el,l)});
+   const nm=el.querySelector('.nm');
+   nm.addEventListener('dblclick',()=>{nm.contentEditable=true;nm.focus();const r=document.createRange();r.selectNodeContents(nm);const sl=window.getSelection();sl.removeAllRanges();sl.addRange(r)});
+   nm.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();nm.blur()}e.stopPropagation()});
+   nm.addEventListener('blur',()=>{if(nm.contentEditable!=='true')return;nm.contentEditable=false;const v=nm.textContent.trim()||l.name;nm.textContent=v;if(v!==l.name){setL(l.id,{name:v});sig=''}});
+   el.querySelectorAll('[data-k]').forEach(c=>{
+     const k=c.dataset.k;
+     if(c.classList.contains('sw'))c.onclick=()=>{const v=!l[k];c.classList.toggle('on',v);setL(l.id,{[k]:v});el.querySelector('.sub').innerHTML=subline(l)};
+     else if(c.classList.contains('seg'))c.querySelectorAll('b').forEach(b=>b.onclick=()=>{
+       if(l.trigger===b.dataset.v)return;setL(l.id,{trigger:b.dataset.v,visible:b.dataset.v==='always'});
+       c.querySelectorAll('b').forEach(x=>x.classList.toggle('on',x===b));posSeg();setTimeout(()=>{sig='';renderList()},260)});
+     else if(c.type==='range'){const u=c.dataset.u||'';
+       c.oninput=()=>{l[k]=+c.value;c.nextElementSibling.textContent=c.value+u;push(l.id,{[k]:+c.value})};
+       c.ondblclick=()=>{c.value={bri:0,con:100,sat:100,tmp:0,feather:0}[k];c.oninput()}}
+   });
+   el.querySelectorAll('[data-a]').forEach(b=>b.onclick=e=>{e.stopPropagation();act(b.dataset.a,l,b,el)});
+ }
+ async function act(a,l,b,el){
+   if(a==='vis'){setL(l.id,{visible:!l.visible});sig='';renderList();drawOv()}
+   else if(a==='test'){api('/api/layer/'+l.id+'/trigger','POST')}
+   else if(a==='del'){
+     if(el){el.style.transition='.35s var(--ez)';el.style.opacity=0;el.style.transform='translateX(20px)'}
+     await api('/api/layer/'+l.id+'/delete','POST');if(sel===l.id)sel=null;if(openId===l.id)openId=null;
+     setTimeout(()=>{S.layers=S.layers.filter(x=>x.id!==l.id);sig='';renderList();drawOv();topbar()},300);
+   }
+   else if(a==='fit'){setL(l.id,{x:0,y:0,scale:1});drawOv()}
+   else if(a==='pen'||a==='rect'||a==='ell'){startPen(l,a)}
+   else if(a==='unmask'){setL(l.id,{mask:[]});sig='';renderList();drawOv()}
+   else if(a==='key'){captureKey(l,b)}
+   else if(a==='color'){const on=!colorOpen.has(l.id);on?colorOpen.add(l.id):colorOpen.delete(l.id);el.querySelector('.cbox').classList.toggle('on',on);b.textContent=on?'Fechar':'Ajustar'}
+   else if(a==='creset'){setL(l.id,{bri:0,con:100,sat:100,tmp:0});sig='';renderList()}
+   else if(a==='deck'){
+     const url=BASE+'/go/'+l.id;try{await navigator.clipboard.writeText(url)}catch(e){}
+     toast(`<b>Stream Deck:</b> use a ação <b>Atalho</b> com a tecla da camada${l.hotkey?' (<b>'+esc(keyLabel(l.hotkey))+'</b>)':''}. Dica: F13 a F24 não atrapalham nada.<br>Ou um plugin de requisição web com o link copiado: <span style="color:var(--a)">${url}</span>`,'',9000);
+   }
+ }
+ function select(id,open){
+   sel=id;if(open!==undefined)openId=open?id:null;
+   $$('.item').forEach(it=>{it.classList.toggle('sel',it.dataset.id===sel);it.classList.toggle('open',it.dataset.id===openId)});
+   setTimeout(posSeg,60);drawOv();
+ }
+
+ /* arrastar camadas na lista */
+ function startListDrag(e,el,l){
+   const y0=e.clientY;let moved=false;
+   const mv=ev=>{if(!moved&&Math.abs(ev.clientY-y0)<5)return;if(!moved){moved=true;beginLD(el,l,y0)}moveLD(ev.clientY)};
+   const up=()=>{removeEventListener('pointermove',mv);removeEventListener('pointerup',up);if(moved)endLD();else select(l.id,openId!==l.id)};
+   addEventListener('pointermove',mv);addEventListener('pointerup',up);
+ }
+ function beginLD(el,l,y0){
+   const list=$('#list');
+   if(openId){openId=null;list.classList.add('noanim');$$('.item.open').forEach(i=>i.classList.remove('open'));void list.offsetHeight;list.classList.remove('noanim')}
+   const items=[...list.querySelectorAll('.item')];items.forEach(i=>i.classList.remove('in'));
+   const idx=items.indexOf(el),slot=items.length>1?items[1].offsetTop-items[0].offsetTop:el.offsetHeight+6;
+   ldrag={el,items,idx,slot,y0,to:idx};el.classList.add('lift');list.classList.add('dragging');select(l.id);
+ }
+ function moveLD(y){
+   const d=ldrag,dy=y-d.y0;d.el.style.transform=`translateY(${dy}px) scale(1.02)`;
+   const to=Math.max(0,Math.min(d.items.length-1,Math.round(d.idx+dy/d.slot)));d.to=to;
+   d.items.forEach((it,i)=>{if(it===d.el)return;let s=0;if(d.idx<to&&i>d.idx&&i<=to)s=-d.slot;if(d.idx>to&&i<d.idx&&i>=to)s=d.slot;it.style.transform=s?`translateY(${s}px)`:''});
+ }
+ function endLD(){
+   const d=ldrag;d.el.style.transform=`translateY(${(d.to-d.idx)*d.slot}px)`;
+   setTimeout(()=>{
+     const ids=d.items.map(i=>i.dataset.id);const [m]=ids.splice(d.idx,1);ids.splice(d.to,0,m);
+     const back=[...ids].reverse();S.layers.sort((a,b)=>back.indexOf(a.id)-back.indexOf(b.id));
+     const list=$('#list');list.classList.add('noanim');d.items.forEach(i=>i.style.transform='');d.el.classList.remove('lift');list.classList.remove('dragging');
+     sig='';renderList();void list.offsetHeight;list.classList.remove('noanim');ldrag=null;busyUntil=Date.now()+600;
+     if(d.to!==d.idx)api('/api/reorder','POST',{ids:back});drawOv();
+   },260);
+ }
+
+ /* ---------- palco ---------- */
+ const stage=$('#stage'),ov=$('#ov');
+ function layout(){
+   const w=$('#wrap');if(!w.clientWidth)return;
+   const cw=w.clientWidth-36,ch=w.clientHeight-36,ar=S.W/S.H;let sw=cw,sh=cw/ar;if(sh>ch){sh=ch;sw=ch*ar}
+   stage.style.width=sw+'px';stage.style.height=sh+'px';f=sw/S.W;drawOv();
+ }
+ new ResizeObserver(()=>{if(active&&connected)layout()}).observe($('#wrap'));
+ function rect(l){const bw=l.w*l.scale*f,bh=l.h*l.scale*f,cx=(l.x+.5)*S.W*f,cy=(l.y+.5)*S.H*f;return{x:cx-bw/2,y:cy-bh/2,w:bw,h:bh}}
+ function hit(px,py){
+   const s=byId(sel);if(s){const r=rect(s);if(px>=r.x&&px<=r.x+r.w&&py>=r.y&&py<=r.y+r.h)return s}
+   for(const l of front()){if(!l.visible)continue;const r=rect(l);if(px>=r.x&&px<=r.x+r.w&&py>=r.y&&py<=r.y+r.h)return l}
+   return null;
+ }
+ let selEl=null,selShown=null;
+ function drawOv(){
+   const l=byId(sel);
+   if(!l||pen){if(selEl){selEl.remove();selEl=null;selShown=null}drawMask();return}
+   if(!selEl){selEl=document.createElement('div');selEl.innerHTML='<div class="tag"></div>'+['tl','tr','bl','br'].map(c=>`<div class="h ${c}" data-c="${c}"></div>`).join('');ov.insertBefore(selEl,$('#mk'))}
+   const r=rect(l);selEl.className='selbox'+(l.visible?'':' hid');
+   if(selShown!==l.id){selShown=l.id;selEl.classList.add('pop');setTimeout(()=>selEl&&selEl.classList.remove('pop'),300)}
+   Object.assign(selEl.style,{left:r.x+'px',top:r.y+'px',width:r.w+'px',height:r.h+'px'});
+   const tg=selEl.querySelector('.tag');tg.className='tag'+(r.y<30?' below':'');tg.textContent=l.name+' · '+Math.round(l.scale*100)+'%';
+   drawMask();
+ }
+ const local=(l,px,py)=>{const r=rect(l);return[(px-r.x)/r.w,(py-r.y)/r.h]};
+ const toPx=(l,u,v)=>{const r=rect(l);return[r.x+u*r.w,r.y+v*r.h]};
+ const K=0.5523;
+ function vpx(l,v,h){const q=h?[v.p[0]+v[h][0],v.p[1]+v[h][1]]:v.p;return toPx(l,q[0],q[1])}
+ function pathD(l,vs,closed){
+   if(!vs.length)return '';let d='M'+vpx(l,vs[0]).join(' ');const n=closed?vs.length:vs.length-1;
+   for(let j=0;j<n;j++){const a=vs[j],b=vs[(j+1)%vs.length];d+=' C'+vpx(l,a,'o').join(' ')+' '+vpx(l,b,'i').join(' ')+' '+vpx(l,b).join(' ')}
+   return d+(closed?' Z':'');
+ }
+ function handlesSvg(l,vs,editable){
+   let h='';vs.forEach((v,i)=>{const p=vpx(l,v);['i','o'].forEach(k=>{if(v[k][0]||v[k][1]){const q=vpx(l,v,k);h+=`<line class="hl" x1="${p[0]}" y1="${p[1]}" x2="${q[0]}" y2="${q[1]}"/><circle class="hd" data-i="${i}" data-h="${k}" cx="${q[0]}" cy="${q[1]}" r="3.6"/>`}})});
+   vs.forEach((v,i)=>{const p=vpx(l,v);h+=`<rect class="pt ${!editable&&i===0&&vs.length>1?'first':''}" data-i="${i}" x="${p[0]-4.5}" y="${p[1]-4.5}" width="9" height="9"/>`});
+   return h;
+ }
+ function drawMask(){
+   const svg=$('#mk');let h='';
+   if(pen){
+     const l=byId(pen.id);if(!l){svg.innerHTML='';return}
+     if(pen.tool==='pen'){const vs=pen.verts;
+       if(vs.length)h+=`<path class="draw" d="${pathD(l,vs,false)}"/>`;
+       if(vs.length&&pen.cur&&!pen.pull){const a=vs[vs.length-1],p=vpx(l,a,'o'),e=vpx(l,a);h+=`<path class="rub" d="M${e.join(' ')} C${p.join(' ')} ${pen.cur.join(' ')} ${pen.cur.join(' ')}"/>`}
+       h+=handlesSvg(l,vs,false);
+     }else if(pen.box){const b=pen.box,x=Math.min(b.x0,b.x1),y=Math.min(b.y0,b.y1),w=Math.abs(b.x1-b.x0),hh=Math.abs(b.y1-b.y0);
+       h+=pen.tool==='rect'?`<rect class="shape" x="${x}" y="${y}" width="${w}" height="${hh}"/>`:`<ellipse class="shape" cx="${x+w/2}" cy="${y+hh/2}" rx="${w/2}" ry="${hh/2}"/>`}
+   }else{const l=byId(sel);if(l&&l.mask.length>1){h+=`<path class="poly" d="${pathD(l,l.mask,true)}"/>`;if(openId===l.id)h+=handlesSvg(l,l.mask,true)}}
+   svg.innerHTML=h;
+ }
+ const spt=e=>{const r=stage.getBoundingClientRect();return[e.clientX-r.left,e.clientY-r.top]};
+ ov.addEventListener('pointerdown',e=>{
+   if(e.button!==0)return;const [px,py]=spt(e);
+   if(pen){penDown(px,py);ov.setPointerCapture(e.pointerId);return}
+   const mh=e.target.closest('.hd');if(mh){drag={mode:'hd',l:byId(sel),i:+mh.dataset.i,k:mh.dataset.h};ov.setPointerCapture(e.pointerId);return}
+   const mp=e.target.closest('.pt');
+   if(mp&&mp.dataset.i!==undefined){const l=byId(sel),i=+mp.dataset.i;if(e.altKey){toggleSmooth(l,i);return}drag={mode:'pt',l,i};ov.setPointerCapture(e.pointerId);return}
+   const hd=e.target.closest('.h'),l0=byId(sel);
+   if(hd&&l0){const r=rect(l0),c=hd.dataset.c,ax=c.includes('l')?r.x+r.w:r.x,ay=c.includes('t')?r.y+r.h:r.y;
+     drag={mode:'scale',l:l0,ax,ay,sx:c.includes('l')?-1:1,sy:c.includes('t')?-1:1,ar:r.w/r.h};ov.setPointerCapture(e.pointerId);return}
+   const l=hit(px,py);if(!l){select(null,false);return}
+   if(l.id!==sel)select(l.id,openId?true:undefined);
+   drag={mode:'move',l,px,py,x0:l.x,y0:l.y};ov.setPointerCapture(e.pointerId);
+ });
+ ov.addEventListener('pointermove',e=>{
+   const [px,py]=spt(e);
+   if(pen){penMove(px,py,e);return}
+   if(!drag){const l=hit(px,py),hv=$('#hov');
+     if(l&&l.id!==sel){const r=rect(l);Object.assign(hv.style,{left:r.x+'px',top:r.y+'px',width:r.w+'px',height:r.h+'px'});hv.classList.add('on')}else hv.classList.remove('on');
+     ov.style.cursor=l?'move':'default';return}
+   const l=drag.l;
+   if(drag.mode==='move'){let x=drag.x0+(px-drag.px)/(S.W*f),y=drag.y0+(py-drag.py)/(S.H*f);
+     if(!e.altKey){if(Math.abs(x)<8/(S.W*f))x=0;if(Math.abs(y)<8/(S.H*f))y=0}
+     l.x=x;l.y=y;push(l.id,{x,y})}
+   else if(drag.mode==='scale'){const w=Math.max(Math.abs(px-drag.ax),Math.abs(py-drag.ay)*drag.ar,12),h=w/drag.ar,cx=drag.ax+drag.sx*w/2,cy=drag.ay+drag.sy*h/2;
+     l.scale=w/(l.w*f);l.x=cx/(S.W*f)-.5;l.y=cy/(S.H*f)-.5;push(l.id,{x:l.x,y:l.y,scale:l.scale})}
+   else if(drag.mode==='pt'){const [u,v]=local(l,px,py);l.mask[drag.i].p=[u,v];push(l.id,{mask:l.mask})}
+   else if(drag.mode==='hd'){const vx=l.mask[drag.i],[u,v]=local(l,px,py),d=[u-vx.p[0],v-vx.p[1]];vx[drag.k]=d;
+     if(!e.altKey){const ok=drag.k==='i'?'o':'i',ln=Math.hypot(...vx[ok]),dl=Math.hypot(...d)||1,Lr=ln||dl;vx[ok]=[-d[0]/dl*Lr,-d[1]/dl*Lr]}
+     push(l.id,{mask:l.mask})}
+   $('#hov').classList.remove('on');drawOv();
+ });
+ ov.addEventListener('pointerup',e=>{if(pen){penUp();return}if(drag){flush(drag.l.id);drag=null}});
+ ov.addEventListener('pointerleave',()=>$('#hov').classList.remove('on'));
+
+ /* mascara: caneta bezier, retangulo, elipse */
+ function hint(h){const e=$('#hint');if(h)e.innerHTML=h;e.classList.toggle('on',!!h)}
+ function startPen(l,tool){
+   select(l.id,true);pen={id:l.id,tool,verts:[],cur:null,pull:null,box:null};ov.classList.add('pen');
+   hint(tool==='pen'?`<span><b>Caneta</b> clique cria ponto</span><span>arraste = curva</span><span>1º ponto ou <kbd>Enter</kbd> fecha</span><span><kbd>Esc</kbd></span>`
+                    :`<span><b>${tool==='rect'?'Retângulo':'Elipse'}</b> clique e arraste</span><span><kbd>Shift</kbd> proporção</span><span><kbd>Esc</kbd></span>`);
+   drawOv();
+ }
+ function penDown(px,py){
+   const l=byId(pen.id);if(pen.tool!=='pen'){pen.box={x0:px,y0:py,x1:px,y1:py};return}
+   const vs=pen.verts;if(vs.length>1){const f0=vpx(l,vs[0]);if(Math.hypot(px-f0[0],py-f0[1])<10){closePen();return}}
+   vs.push({p:local(l,px,py),i:[0,0],o:[0,0]});pen.pull={i:vs.length-1};drawMask();
+ }
+ function penMove(px,py,e){
+   const l=byId(pen.id);pen.cur=[px,py];
+   if(pen.pull){const v=pen.verts[pen.pull.i],[u,w]=local(l,px,py),d=[u-v.p[0],w-v.p[1]],vp=vpx(l,v);if(Math.hypot(px-vp[0],py-vp[1])>3){v.o=d;v.i=[-d[0],-d[1]]}}
+   if(pen.box){let x1=px,y1=py;if(e.shiftKey){const s=Math.max(Math.abs(px-pen.box.x0),Math.abs(py-pen.box.y0));x1=pen.box.x0+Math.sign(px-pen.box.x0||1)*s;y1=pen.box.y0+Math.sign(py-pen.box.y0||1)*s}pen.box.x1=x1;pen.box.y1=y1}
+   drawMask();
+ }
+ function penUp(){
+   if(pen.pull){pen.pull=null;drawMask();return}
+   if(pen.box){const l=byId(pen.id),b=pen.box;
+     if(Math.abs(b.x1-b.x0)<6||Math.abs(b.y1-b.y0)<6){pen.box=null;drawMask();return}
+     const [u0,v0]=local(l,Math.min(b.x0,b.x1),Math.min(b.y0,b.y1)),[u1,v1]=local(l,Math.max(b.x0,b.x1),Math.max(b.y0,b.y1));
+     if(pen.tool==='rect')pen.verts=[[u0,v0],[u1,v0],[u1,v1],[u0,v1]].map(p=>({p,i:[0,0],o:[0,0]}));
+     else{const cx=(u0+u1)/2,cy=(v0+v1)/2,rx=(u1-u0)/2,ry=(v1-v0)/2;
+       pen.verts=[{p:[cx,cy-ry],i:[-K*rx,0],o:[K*rx,0]},{p:[cx+rx,cy],i:[0,-K*ry],o:[0,K*ry]},{p:[cx,cy+ry],i:[K*rx,0],o:[-K*rx,0]},{p:[cx-rx,cy],i:[0,K*ry],o:[0,-K*ry]}]}
+     closePen();
+   }
+ }
+ function toggleSmooth(l,i){
+   const v=l.mask[i],n=l.mask.length;
+   if(v.i[0]||v.i[1]||v.o[0]||v.o[1]){v.i=[0,0];v.o=[0,0]}
+   else{const a=l.mask[(i-1+n)%n].p,b=l.mask[(i+1)%n].p,t=[(b[0]-a[0])*.25,(b[1]-a[1])*.25];v.o=t;v.i=[-t[0],-t[1]]}
+   push(l.id,{mask:l.mask});drawOv();
+ }
+ function closePen(){const id=pen.id,vs=pen.verts;endPen();
+   if(vs.length>1){setL(id,{mask:vs});sig='';renderList();drawOv();toast('Máscara aplicada. Arraste pontos e alças · <kbd>Alt</kbd>+clique num ponto vira canto/curva.','ok',5000)}}
+ function endPen(){pen=null;ov.classList.remove('pen');hint('');drawOv()}
+
+ /* ---------- teclas ---------- */
+ function keyName(e){
+   const k=e.key;let b;
+   if(/^F\d{1,2}$/.test(k))b=k.toLowerCase();
+   else if(e.code.startsWith('Numpad')&&/\d/.test(e.code))b='num '+e.code.slice(6);
+   else if(k===' ')b='space';
+   else if(['Control','Shift','Alt','Meta'].includes(k))return null;
+   else b=k.toLowerCase();
+   const m=[];if(e.ctrlKey)m.push('ctrl');if(e.altKey)m.push('alt');if(e.shiftKey&&b.length>1)m.push('shift');
+   return [...m,b].join('+');
+ }
+ function captureKey(l,btn){capturing={l,btn};btn.classList.add('wait');btn.textContent='Aperte…';
+   hint('<span>Aperte a tecla para <b>'+esc(l.scene?l.scene.name:l.name)+'</b></span><span><kbd>Esc</kbd> cancela</span><span><kbd>Backspace</kbd> limpa</span>')}
+ addEventListener('keydown',e=>{
+   if(!active||!connected)return;
+   if(capturing){e.preventDefault();e.stopPropagation();const {l,btn}=capturing;const scn=l.scene;
+     if(e.key==='Escape'){capturing=null;hint('');btn.classList.remove('wait');if(scn)renderScenes(true);else btn.textContent=l.hotkey?keyLabel(l.hotkey):'Definir';return}
+     const k=e.key==='Backspace'?'':keyName(e);if(k===null)return;
+     const me=scn?scn.id:l.id;
+     const dup=[...S.layers,...(S.scenes||[])].find(x=>x.id!==me&&x.hotkey===k);if(dup&&k)toast('A tecla '+esc(keyLabel(k))+' já está em "'+esc(dup.name)+'"','bad');
+     capturing=null;hint('');
+     if(scn){scn.hotkey=k;api('/api/scene/'+scn.id,'POST',{hotkey:k});renderScenes(true)}else{setL(l.id,{hotkey:k});sig='';renderList()}
+     return}
+   const ae=R.activeElement,da=document.activeElement;
+   if(ae&&ae.matches&&ae.matches('input,select,[contenteditable=true]'))return;
+   if(da&&da!==host&&da.matches&&da.matches('input,textarea,select,[contenteditable=true]'))return;
+   if(pen){if(e.key==='Escape')endPen();if(e.key==='Enter'&&pen.verts.length>1)closePen();e.preventDefault();e.stopPropagation();return}
+   const l=byId(sel);
+   if(l&&['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(e.key)){e.preventDefault();e.stopPropagation();const st=e.shiftKey?10:1;
+     if(e.key==='ArrowLeft')l.x-=st/S.W;if(e.key==='ArrowRight')l.x+=st/S.W;if(e.key==='ArrowUp')l.y-=st/S.H;if(e.key==='ArrowDown')l.y+=st/S.H;
+     push(l.id,{x:l.x,y:l.y});drawOv();return}
+   if(l&&e.key==='Delete'){act('del',l,null,R.querySelector(`.item[data-id="${l.id}"]`));return}
+   if(e.key==='Escape'&&sel){select(null,false);return}
+   if(S.have_kb)return;   // atalho global ja cuida (evita disparar 2x)
+   const k=keyName(e);if(!k)return;
+   const sc=(S.scenes||[]).find(x=>x.hotkey&&x.hotkey===k);if(sc){e.preventDefault();if(sc.id!==S.scene)goScene(sc.id);return}
+   const t=S.layers.find(x=>x.hotkey&&x.hotkey===k);
+   if(t){e.preventDefault();api('/api/layer/'+t.id+'/trigger','POST')}
+ },true);
+
+ /* ---------- adicionar ---------- */
+ const menu=$('#menu');
+ $('#addBtn').onclick=e=>{e.stopPropagation();menu.classList.toggle('on')};
+ R.addEventListener('click',e=>{if(!e.target.closest('.addw')){menu.classList.remove('on');scMenu.classList.remove('on')}if(!e.target.closest('#pop')&&!e.target.closest('#setBtn'))closePop()});
+ $$('[data-add]').forEach(b=>b.onclick=async e=>{e.stopPropagation();menu.classList.remove('on');
+   if(b.dataset.add==='file'){$('#file').click();return}
+   const r=await api('/api/add_camera','POST');await poll();select(r.id,true);toast('Webcam adicionada. Ligue a câmera para ver sua imagem.')});
+ $('#file').onchange=e=>{upload([...e.target.files]);e.target.value=''};
+ async function upload(files){
+   files=files.filter(x=>/^(image|video)\//.test(x.type));if(!files.length)return;
+   toast('Adicionando '+files.length+(files.length>1?' arquivos…':' arquivo…'));
+   const fd=new FormData();files.forEach(x=>fd.append('file',x));
+   let r={};try{r=await(await fetch(BASE+'/api/upload',{method:'POST',body:fd})).json()}catch(e){toast('Não consegui enviar o arquivo pro Meikam','bad');return}
+   setTimeout(async()=>{await poll();if(r.ids&&r.ids.length)select(r.ids[r.ids.length-1],true)},500);
+ }
+ let dc=0;const isFiles=e=>e.dataTransfer&&[...e.dataTransfer.types].includes('Files');
+ addEventListener('dragenter',e=>{if(!active||!connected||!isFiles(e))return;dc++;$('#drop').classList.add('on')});
+ addEventListener('dragleave',e=>{if(!active||!connected)return;if(--dc<=0){dc=0;$('#drop').classList.remove('on')}});
+ addEventListener('dragover',e=>{if(active&&connected&&isFiles(e))e.preventDefault()});
+ addEventListener('drop',e=>{if(!active||!connected||!isFiles(e))return;e.preventDefault();dc=0;$('#drop').classList.remove('on');upload([...e.dataTransfer.files])});
+
+ /* ---------- configuracoes ---------- */
+ const pop=$('#pop');let cfMir=false;
+ function closePop(){pop.classList.remove('on');$('#setBtn').classList.remove('act')}
+ const expLabel=v=>'1/'+Math.round(Math.pow(2,-v))+' s';
+ function expUI(){$('#cfExpOn').classList.toggle('on',!!S.exp_manual);$('#cfExpRow').style.opacity=S.exp_manual?1:.35;$('#cfExp').disabled=!S.exp_manual;$('#cfExp').value=S.exp;$('#cfExpV').textContent=expLabel(S.exp)}
+ $('#setBtn').onclick=async e=>{
+   e.stopPropagation();if(pop.classList.contains('on')){closePop();return}
+   pop.classList.add('on');$('#setBtn').classList.add('act');
+   const c=$('#cfCam');c.innerHTML='';for(let i=0;i<6;i++)c.innerHTML+=`<option value="${i}">Câmera ${i}</option>`;c.value=S.cam_index;
+   $('#cfRes').value=S.W+'x'+S.H;cfMir=!!S.mirror;$('#cfMir').classList.toggle('on',cfMir);expUI();
+   $('#cfCamInfo').innerHTML=S.live?('Webcam: <b>'+((S.stats&&S.stats.cam)||0)+' fps</b>'+(S.cam_info?' · '+esc(S.cam_info):'')+(S.stats&&S.stats.seg?' · recorte '+S.stats.seg+' ms':'')):'Ligue a câmera pra ver os fps da webcam.';
+   $('#cfNote').className='note'+(S.admin?' ok':' bad');
+   $('#cfNote').innerHTML=S.admin?'Rodando como administrador: Modo OmeTV e teclas em qualquer janela funcionam.':'Sem administrador: feche o Meikam e abra de novo clicando <b>Sim</b> no aviso do Windows.';
+   const p=$('#cfPnp');p.innerHTML='<option>carregando…</option>';
+   let r={cams:[]};try{r=await api('/api/pnp')}catch(e){}
+   p.innerHTML=r.cams.length?'':'<option value="">nenhuma encontrada</option>';
+   r.cams.forEach(x=>p.innerHTML+=`<option value="${esc(x.InstanceId)}">${esc(x.FriendlyName)}${x.Status!=='OK'?' (desligada)':''}</option>`);if(r.pnp_id)p.value=r.pnp_id;
+ };
+ $('#cfExpOn').onclick=()=>{S.exp_manual=!S.exp_manual;expUI();api('/api/settings','POST',{exp_manual:S.exp_manual,exp:S.exp});
+   if(S.exp_manual)toast('Exposição manual: a imagem pode escurecer. Compense em <b>Cor e luz</b> na webcam ou com mais luz.')};
+ let expT=0;$('#cfExp').oninput=e=>{S.exp=+e.target.value;$('#cfExpV').textContent=expLabel(S.exp);clearTimeout(expT);expT=setTimeout(()=>api('/api/settings','POST',{exp_manual:true,exp:S.exp}),80)};
+ $('#cfProps').onclick=async()=>{const r=await api('/api/camprops','POST');if(!r.ok)toast(esc(r.msg||''),'bad');else toast('A janela de ajustes da webcam abriu (pode estar atrás do navegador).')};
+ $('#cfMir').onclick=()=>{cfMir=!cfMir;$('#cfMir').classList.toggle('on',cfMir)};
+ $('#cfFind').onclick=async()=>{
+   if(S.live){toast('Desligue a câmera para procurar.','bad');return}
+   $('#cfFind').textContent='…';const r=await api('/api/cameras');$('#cfFind').textContent='Procurar';
+   if(!r.found||!r.found.length){toast('Nenhuma webcam livre. Feche OBS/Discord e tente de novo.','bad');return}
+   const c=$('#cfCam');c.innerHTML='';r.found.forEach(i=>c.innerHTML+=`<option value="${i}">Câmera ${i}</option>`);c.value=r.found[0];
+   toast('Encontrei: '+r.found.map(i=>'Câmera '+i).join(', '),'ok');
+ };
+ $('#cfSave').onclick=async()=>{
+   const [W,H]=$('#cfRes').value.split('x').map(Number);$('#cfSave').textContent='Salvando…';
+   await api('/api/settings','POST',{cam_index:+$('#cfCam').value,W,H,mirror:cfMir,pnp_id:$('#cfPnp').value},30000);
+   $('#cfSave').textContent='Salvar';closePop();await poll();layout();toast('Configurações salvas','ok');
+ };
+
+ /* ---------- preview: cada quadro so aparece inteiro ---------- */
+ const cv=$('#prev'),cx=cv.getContext('2d');let lastN=-1,looping=false;
+ async function frameLoop(){
+   if(looping)return;looping=true;
+   while(active&&connected){
+     try{
+       const r=await fetch(BASE+'/api/frame?after='+lastN,{cache:'no-store'});
+       if(r.status!==200)continue;
+       lastN=+r.headers.get('X-N');
+       const bmp=await createImageBitmap(await r.blob());
+       if(cv.width!==bmp.width||cv.height!==bmp.height){cv.width=bmp.width;cv.height=bmp.height}
+       cx.drawImage(bmp,0,0);bmp.close&&bmp.close();
+     }catch(e){await sleep(700)}
+   }
+   looping=false;
+ }
+
+ let timer=null;
+ function enter(){active=true;poll();if(!timer)timer=setInterval(()=>{if(active&&!document.hidden)poll()},connected?1200:2500);
+   setTimeout(()=>{if(connected){layout();frameLoop()}},60)}
+ function leave(){active=false;if(timer){clearInterval(timer);timer=null}closePop();menu.classList.remove('on');if(pen)endPen()}
+ showView(false);
+ if(active)enter();
+ return {enter,leave};
+}
+window.Meikam = {mount};
+})();

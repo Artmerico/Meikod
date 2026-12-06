@@ -644,7 +644,9 @@ body{font-weight:400}
 
 /* =================== SITE: navegação e páginas =================== */
 .app>.page,.app>main{grid-row:2;grid-column:1;min-height:0}
-body:not([data-pg=home]) #pgHome,body:not([data-pg=links]) #pgLinks,body:not([data-pg=cine]) #pgCine{display:none!important}
+body:not([data-pg=home]) #pgHome,body:not([data-pg=links]) #pgLinks,body:not([data-pg=cine]) #pgCine,body:not([data-pg=meikam]) #pgMeikam{display:none!important}
+body[data-pg=meikam] header .chip:not(.livec),body[data-pg=meikam] #bHelp{display:none}
+#pgMeikam{min-height:0;min-width:0}
 body:not([data-pg=cine]) .tabs{display:none}
 header{flex-wrap:nowrap}body[data-pg=cine] .livec{display:none}
 .tabs .tab{padding:6px 13px;font-size:11px}.pnav button{padding:7px 14px}
@@ -1440,7 +1442,7 @@ body.bmode .toasts{z-index:9200}
 <div class="app">
   <header>
     <div class="brand"><div class="mk"><i id="mkL">C</i></div><div><h1 id="title" data-t=""></h1><small id="subt">ROLETA DE FILMES // AO VIVO</small></div></div>
-    <nav class="pnav" id="pnav"><button data-pg="home">Meikod</button><button data-pg="cine">CineMeikod</button><button data-pg="links">Links <i id="lkN"></i></button></nav>
+    <nav class="pnav" id="pnav"><button data-pg="cine">CineMeikod</button><button data-pg="links">Links <i id="lkN"></i></button><button data-pg="meikam">Meikam</button></nav>
     <a class="chip livec" id="cLive" target="_blank" rel="noopener" title="Abrir a live"><i class="dot"></i><span id="cLiveT">verificando…</span></a>
     <nav class="tabs">
       <button class="tab sm ls" data-go="lista">Lista</button>
@@ -1460,6 +1462,7 @@ body.bmode .toasts{z-index:9200}
 
     <section class="page" id="pgHome"></section>
   <section class="page" id="pgLinks"></section>
+  <section class="page" id="pgMeikam"></section>
   <main class="page" id="pgCine">
     <aside class="side" id="pList">
       <div class="ph">Filmes na roleta <span class="r"><span class="cnt" id="cnt">0</span><button class="mini" id="bBulk">Colar lista</button><button class="mini" id="bClr" title="Tirar todos os filmes da roleta">Limpar</button></span></div>
@@ -1516,6 +1519,8 @@ body.bmode .toasts{z-index:9200}
 <canvas id="fx"></canvas>
 <div class="scan"></div>
 
+<script src="meikam/web/meikam-ui.js?v=2026.12.06.1"></script>
+<script>window.__mkTab=(window.Meikam&&document.getElementById('pgMeikam'))?window.Meikam.mount(document.getElementById('pgMeikam'),{}):null;</script>
 <script>
 (()=>{'use strict';
 if(location.hash==='#tampa'){document.documentElement.className='tampaM';document.body.innerHTML='<div class="tampa"><div class="tz"></div><div class="tc"><small>CINEMEIKOD // PROTEÇÃO AUTOMÁTICA</small><b>CENA PULADA</b><span>conteúdo sensível — já volta ✦</span></div></div>';return}
@@ -2441,11 +2446,12 @@ function palPop(){let p=$('#palpop');if(p){p.remove();return}p=document.createEl
   setTimeout(()=>addEventListener('pointerdown',function f(e){if(!e.target.closest('#palpop,#bPal')){p.remove();removeEventListener('pointerdown',f,true)}},true),0)}
 
 let pg='cine',opPlayed=false,lkTab='q',lkSearch='',donPer='day';
-const PGN={home:'meikod',cine:'cinemeikod',links:'links'},PGR={inicio:'cine',meikod:'home',cinemeikod:'cine',links:'links'};
+const PGN={home:'meikod',cine:'cinemeikod',links:'links',meikam:'meikam'},PGR={inicio:'cine',meikod:'cine',cinemeikod:'cine',links:'links',meikam:'meikam'};
 /* abertura do CineMeikod: só de vez em quando (1 a cada 10 vezes que abre a aba, nunca na primeira) */
 function opDue(){if(C.opEvery)return true;let n=1;try{n=(+localStorage.getItem('cinemeikod.opn')||0)+1;localStorage.setItem('cinemeikod.opn',n)}catch(e){}return window.__opWant=n%10===0}
 function goPage(p,silent){if(!PGN[p])p='cine';const prev=pg;pg=p;document.body.dataset.pg=p;$$('#pnav button').forEach(b=>b.classList.toggle('on',b.dataset.pg===p));try{history.replaceState(null,'','#'+PGN[p])}catch(e){}closeDrawer();
-  $('#subt').textContent={home:'CINEMA AO VIVO NA TWITCH',cine:'ROLETA DE FILMES // AO VIVO',links:'LINKS DO CHAT'}[p];document.title=(C.siteName||'Meikod')+' — '+{home:'Meikod',cine:'CineMeikod',links:'Links do chat'}[p];
+  $('#subt').textContent={home:'CINEMA AO VIVO NA TWITCH',cine:'ROLETA DE FILMES // AO VIVO',links:'LINKS DO CHAT',meikam:'CÂMERA DE CENA'}[p];document.title=(C.siteName||'Meikod')+' — '+{home:'Meikod',cine:'CineMeikod',links:'Links do chat',meikam:'Meikam'}[p];
+  if(window.__mkTab){if(p==='meikam')window.__mkTab.enter();else if(prev==='meikam')window.__mkTab.leave()}
   if(p==='home')renderHome();if(p==='links')renderLinks();
   if(p==='cine'){requestAnimationFrame(drawWheel);if(!silent&&prev!=='cine'&&opDue()&&window.playOpening&&C.intro!==false){opPlayed=true;window.playOpening()}}}
 $('#bPal').onclick=()=>{SFX.click();palPop()};
@@ -2598,7 +2604,7 @@ function go(v){SFX.click();if(pg!=='cine')goPage('cine',true);if(v==='lista')ret
 $$('.tab').forEach(t=>t.onclick=()=>go(t.dataset.go));
 addEventListener('keydown',e=>{const typing=/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName);
   if(e.key==='Escape'){const m=$('.ov.mod');if(m){m.remove();m._onclose&&m._onclose()}else if($('#ov'))closeOv();else closeDrawer()}
-  else if(e.code==='Space'&&!typing&&!$('.ov')&&view==='roleta'){e.preventDefault();spin()}});
+  else if(e.code==='Space'&&!typing&&!$('.ov')&&view==='roleta'&&document.body.dataset.pg==='cine'){e.preventDefault();spin()}});
 
 /* ================= modal genérico ================= */
 function modal(title,body,foot){const o=document.createElement('div');o.className='ov mod';o.style.zIndex=50;o.innerHTML='<div class="modal"><div class="mh"><h3>'+title+'</h3><button data-x>×</button></div><div class="mb scroll">'+body+'</div>'+(foot?'<div class="mf">'+foot+'</div>':'')+'</div>';o.addEventListener('click',e=>{if(e.target===o||e.target.closest('[data-x]')){o.remove();o._onclose&&o._onclose()}});$('#layer').append(o);return o.firstChild}
@@ -2667,7 +2673,7 @@ function themeChrome(){const am=getComputedStyle(document.documentElement).getPr
   let lk=$('link[rel=icon]');if(!lk){lk=document.createElement('link');lk.rel='icon';lk.type='image/svg+xml';document.head.append(lk)}lk.href='data:image/svg+xml,'+encodeURIComponent(fav)}
 
 /* ================= atualização automática (GitHub Pages) ================= */
-const APP_V='2026.12.03.5';let updWant=null,updAsked=false;
+const APP_V='2026.12.06.1';let updWant=null,updAsked=false;
 function appIdle(){return !$('#palpop')&&!spinning&&!S.mt&&!obsCov&&!$('#op')&&!$('#ov')&&!$('#lei')&&!$('.intro')&&!$('.ov.mod')&&!(S.cd&&!S.cd.done)&&!btOn()&&!A().open&&document.activeElement?.tagName!=='INPUT'}
 function doUpdate(v){save();try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}flash('Atualizando o site','versão '+v);setTimeout(()=>location.replace(location.pathname+'?v='+encodeURIComponent(v)+location.hash),1200)}
 async function checkUpdate(){if(!/^https?:/.test(location.protocol))return;try{const r=await fetch('version.json?t='+Date.now(),{cache:'no-store'});if(!r.ok)return;const j=await r.json();if(!j.v||j.v===APP_V)return;updWant=j.v;

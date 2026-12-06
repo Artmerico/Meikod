@@ -1,0 +1,1361 @@
+# -*- coding: utf-8 -*-
+# Meikam - estudio de camera falsa para OmeTV / lives
+# designed by Matheus Americo
+#
+# Interface no navegador (web/index.html) + motor em Python.
+# Saida: camera virtual Unity Capture (registrada como "HD Pro Webcam C920").
+# Rode pelo INICIAR.bat. Abre em http://127.0.0.1:8777
+
+import os, sys, json, time, threading, uuid, hashlib, shutil, tempfile, webbrowser, re
+import subprocess, ctypes
+
+FROZEN = getattr(sys, "frozen", False)                 # rodando como Meikam.exe
+HERE = os.path.dirname(os.path.abspath(sys.executable if FROZEN else __file__))
+RES = getattr(sys, "_MEIPASS", HERE)                   # arquivos do programa (web, modelo, dlls)
+DATA = os.path.join(os.environ.get("APPDATA") or os.path.expanduser("~"), "Meikam") if FROZEN else HERE   # cena e midias do usuario
+MIDIA = os.path.join(DATA, "midia")
+SCENE = os.path.join(DATA, "cena.json")
+PORT = 8777
+SITE_URL = "https://artmerico.github.io/Meikod/#meikam"
+VCAM_NAME = "HD Pro Webcam C920"
+os.makedirs(MIDIA, exist_ok=True)
+
+def need(mod):
+    try:
+        return __import__(mod)
+    except Exception:
+        print("\n[ERRO] Falta a biblioteca '%s'. Rode o INSTALAR.bat primeiro.\n" % mod)
+        input("Enter para fechar...")
+        sys.exit(1)
+
+need("cv2"); need("numpy"); need("flask"); need("pyvirtualcam")
+import numpy as np
+import cv2
+import pyvirtualcam
+from flask import Flask, request, jsonify, send_from_directory, Response
+
+try:
+    import keyboard as kb
+    HAVE_KB = True
+except Exception:
+    HAVE_KB = False
+
+VERSION = "1.0.0"
+VIDEO_EXT = (".mp4", ".mov", ".webm", ".avi", ".mkv", ".m4v")
+
+# ---------------- arquivos (aceitam acento no caminho) --------------------------
+def imread_unicode(path):
+    try:
+        return cv2.imdecode(np.fromfile(path, dtype=np.uint8), cv2.IMREAD_UNCHANGED)
+    except Exception:
+        return None
+
+def ascii_media(path):
+    # OpenCV nao abre video com acento no caminho -> copia para pasta sem acento
+    try:
+        path.encode("ascii"); return path
+    except Exception:
+        pass
+    d = os.path.join(os.environ.get("PUBLIC") or tempfile.gettempdir(), "Meikam_media")
+    try:
+        os.makedirs(d, exist_ok=True)
+        dst = os.path.join(d, hashlib.md5(path.encode("utf-8")).hexdigest() + os.path.splitext(path)[1])
+        if not os.path.exists(dst) or os.path.getsize(dst) != os.path.getsize(path):
+            shutil.copy2(path, dst)
+        return dst
+    except Exception:
+        return path
+
+# ---------------- Windows: admin e liga/desliga da webcam real ------------------
+def is_admin():
+    try:
+        return bool(ctypes.windll.shell32.IsUserAnAdmin())
+    except Exception:
+        return False
+
+def ps(cmd, timeout=40):
+    full = "[Console]::OutputEncoding=[Text.Encoding]::UTF8; " + cmd
+    try:
+        r = subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", full],
+                           capture_output=True, timeout=timeout,
+                           creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        return r.returncode, r.stdout.decode("utf-8", "replace"), r.stderr.decode("utf-8", "replace")
+    except Exception as e:
+        return 1, "", str(e)
+
+def register_vcam():
+    # copia as dlls do Unity Capture pra uma pasta fixa e registra com nome de webcam comum
+    src = os.path.join(RES, "unitycapture")
+    dst = os.path.join(DATA, "unitycapture")
+    ok = True
+    try:
+        os.makedirs(dst, exist_ok=True)
+        for dll in ("UnityCaptureFilter32.dll", "UnityCaptureFilter64.dll"):
+            a, b = os.path.join(src, dll), os.path.join(dst, dll)
+            if not os.path.exists(a):
+                continue
+            if not os.path.exists(b) or os.path.getsize(a) != os.path.getsize(b):
+                shutil.copy2(a, b)
+            r = subprocess.run(["regsvr32", "/s", b, "/i:UnityCaptureName=" + VCAM_NAME],
+                               creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0), timeout=30)
+            ok = ok and r.returncode == 0
+    except Exception as e:
+        print("[aviso] registro da camera virtual:", e)
+        ok = False
+    print("[ok] camera virtual registrada como", VCAM_NAME) if ok else None
+    return ok
+
+def pnp_cams():
+    code, out, err = ps("Get-PnpDevice -Class Camera,Image -ErrorAction SilentlyContinue | "
+                        "Select-Object FriendlyName,InstanceId,Status | ConvertTo-Json -Compress")
+    try:
+        d = json.loads(out) if out.strip() else []
+    except Exception:
+        return []
+    if isinstance(d, dict):
+        d = [d]
+    return [x for x in d if x.get("InstanceId") and x.get("Status") in ("OK", "Error")]
+
+def pnp_set(iid, enable):
+    verb = "Enable-PnpDevice" if enable else "Disable-PnpDevice"
+    q = iid.replace("'", "''")
+    code, out, err = ps("%s -InstanceId '%s' -Confirm:$false -ErrorAction Stop" % (verb, q))
+    return code == 0, (err or out).strip()[:200]
+
+# ---------------- remover fundo da webcam -------------------------------------
+# Modelo de recorte do MediaPipe (Apache 2.0) rodando direto no OpenCV:
+# nao depende da versao do mediapipe nem do Python.
+MODEL = os.path.join(RES, "models", "selfie_segmentation_landscape.tflite")
+_seg = None
+def get_seg():
+    """devolve f(bgr 256x144) -> mascara float 144x256 (1 = pessoa), ou None"""
+    global _seg
+    if _seg is not None:
+        return _seg or None
+    try:
+        net = cv2.dnn.readNetFromTFLite(MODEL)
+        def f(small):
+            net.setInput(cv2.dnn.blobFromImage(cv2.cvtColor(small, cv2.COLOR_BGR2RGB), 1 / 255.0, (256, 144)))
+            return np.squeeze(net.forward()).astype(np.float32)
+        f(np.zeros((144, 256, 3), np.uint8))
+        _seg = f
+        print("[ok] recorte de fundo pronto")
+    except Exception as e:
+        print("[aviso] recorte pelo OpenCV falhou (%s), tentando mediapipe..." % e)
+        try:
+            import mediapipe as mp
+            ss = mp.solutions.selfie_segmentation.SelfieSegmentation(model_selection=1)
+            _seg = lambda small: ss.process(cv2.cvtColor(small, cv2.COLOR_BGR2RGB)).segmentation_mask.astype(np.float32)
+        except Exception as e2:
+            print("[aviso] sem recorte de fundo: a webcam aparece inteira.", e2)
+            _seg = False
+    return _seg or None
+
+# ---------------- player de video (thread propria: nunca trava a camera) --------
+class VideoPlayer:
+    def __init__(self, path, loop, playing):
+        self.path = path
+        self.loop = loop
+        self.playing = playing
+        self.frame = None
+        self.n = 0
+        self.thumb = None
+        self.w = self.h = None
+        self.ended = False
+        self._restart = False
+        self._stop = False
+        threading.Thread(target=self._run, daemon=True).start()
+
+    def restart(self):
+        self.ended = False
+        self._restart = True
+
+    def stop(self):
+        self._stop = True
+
+    def _run(self):
+        cap = cv2.VideoCapture(ascii_media(self.path))
+        if not cap.isOpened():
+            print("[aviso] nao abri o video:", self.path)
+            return
+        fps = cap.get(cv2.CAP_PROP_FPS) or 24.0
+        if fps < 1 or fps > 240:
+            fps = 24.0
+        ok, fr = cap.read()
+        if ok:
+            self.h, self.w = fr.shape[:2]
+            self.thumb = fr
+            self.frame = fr
+        idx = 0
+        t0 = time.time()
+        while not self._stop:
+            if self._restart:
+                self._restart = False
+                cap.set(cv2.CAP_PROP_POS_FRAMES, 0)
+                ok, fr = cap.read()
+                if ok:
+                    self.frame = fr; self.n += 1
+                idx = 1
+                t0 = time.time()
+                self.ended = False
+                continue
+            if not self.playing or self.ended:
+                t0 = time.time() - idx / fps          # pausa sem perder a posicao
+                time.sleep(0.02)
+                continue
+            target = int((time.time() - t0) * fps)
+            if idx >= target:
+                time.sleep(0.004)
+                continue
+            skip = target - idx - 1
+            while skip > 0 and cap.grab():            # atrasou: pula frames sem decodificar
+                idx += 1; skip -= 1
+            ok, fr = cap.read()
+            if not ok:
+                if self.loop:
+                    self._restart = True
+                else:
+                    self.ended = True
+                continue
+            idx += 1
+            self.frame = fr
+            self.n += 1
+        cap.release()
+
+# ---------------- camada --------------------------------------------------------
+class Layer:
+    def __init__(self, kind, name, path=None):
+        self.id = uuid.uuid4().hex[:8]
+        self.kind = kind            # 'camera' | 'image' | 'video'
+        self.name = name
+        self.path = path
+        self.x = 0.0                # centro, -0.5..0.5 da tela
+        self.y = 0.0
+        self.scale = 1.0
+        self.loop = False
+        self.trigger = "always"     # 'always' | 'hotkey'
+        self.hotkey = ""
+        self.remove_bg = (kind == "camera")
+        self.visible = True
+        self.mask = []              # pontos [u,v] 0..1 dentro da camada
+        self.feather = 0            # fade da mascara (px)
+        self.mask_inv = False
+        self.bri = 0                # brilho -100..100
+        self.con = 100              # contraste % (50..150)
+        self.sat = 100              # saturacao % (0..200)
+        self.tmp = 0                # temperatura -100 (frio) .. 100 (quente)
+        # runtime
+        self.img = None
+        self.player = None
+        self._fitc = (None, None)
+        self._vc = (None, None)
+        self._mk = None
+        self._mv = None
+        self._lutk = None
+        self._lut = None
+        self._segn = -1
+        self._sega = None
+        self.opaque = False
+
+    def setup(self):
+        if self.kind == "image" and self.path and self.img is None:
+            im = imread_unicode(self.path)
+            if im is not None:
+                if im.ndim == 2:
+                    im = cv2.cvtColor(im, cv2.COLOR_GRAY2BGR)
+                if im.shape[2] == 3:
+                    im = np.dstack([im, np.full(im.shape[:2], 255, np.uint8)])
+                self.img = im
+                self.opaque = bool(im[:, :, 3].min() == 255)
+        elif self.kind == "video" and self.path and self.player is None:
+            self.player = VideoPlayer(self.path, self.loop, self.trigger == "always" and self.visible)
+
+    def release(self):
+        if self.player:
+            self.player.stop()
+            self.player = None
+        self.img = None
+        self._fitc = (None, None)
+        self._vc = (None, None)
+
+    def src_size(self):
+        if self.kind == "image" and self.img is not None:
+            return self.img.shape[1], self.img.shape[0]
+        if self.kind == "video" and self.player and self.player.w:
+            return self.player.w, self.player.h
+        return None
+
+    def base_size(self, W, H):
+        s = self.src_size()
+        if self.kind == "camera" or not s:
+            return W, H
+        f = min(W / s[0], H / s[1])
+        return int(s[0] * f), int(s[1] * f)
+
+    def to_dict(self, W, H):
+        bw, bh = self.base_size(W, H)
+        return {"id": self.id, "kind": self.kind, "name": self.name,
+                "x": self.x, "y": self.y, "scale": self.scale, "loop": self.loop,
+                "trigger": self.trigger, "hotkey": self.hotkey, "remove_bg": self.remove_bg,
+                "visible": self.visible, "mask": self.mask, "feather": self.feather,
+                "mask_inv": self.mask_inv, "w": bw, "h": bh,
+                "bri": self.bri, "con": self.con, "sat": self.sat, "tmp": self.tmp,
+                "ended": bool(self.player and self.player.ended)}
+
+def color_key(ly):
+    return (ly.bri, ly.con, ly.sat, ly.tmp)
+
+def adjust(ly, img):
+    # brilho/contraste/temperatura via LUT (rapido) + saturacao misturando com cinza
+    if (ly.bri, ly.con, ly.sat, ly.tmp) == (0, 100, 100, 0):
+        return img
+    k = (ly.bri, ly.con, ly.tmp)
+    if ly._lutk != k:
+        x = np.arange(256, dtype=np.float32)
+        y = (x - 128) * (ly.con / 100.0) + 128 + ly.bri * 1.28
+        t = ly.tmp / 100.0
+        b, g, r = y * (1 - 0.18 * t), y * (1 + 0.02 * t), y * (1 + 0.18 * t)
+        ly._lut = np.stack([b, g, r], -1).clip(0, 255).astype(np.uint8).reshape(256, 1, 3)
+        ly._lutk = k
+    out = cv2.LUT(img, ly._lut) if k != (0, 100, 0) else img
+    if ly.sat != 100:
+        g3 = cv2.cvtColor(cv2.cvtColor(out, cv2.COLOR_BGR2GRAY), cv2.COLOR_GRAY2BGR)
+        s = ly.sat / 100.0
+        out = cv2.addWeighted(out, s, g3, 1 - s, 0)
+    return out
+
+def norm_mask(raw):
+    # mascara = lista de vertices {p:[u,v], i:[du,dv], o:[du,dv]} (bezier, coords 0..1 da camada)
+    out = []
+    for v in raw or []:
+        try:
+            if isinstance(v, dict):
+                p = [float(v["p"][0]), float(v["p"][1])]
+                i = [float(v.get("i", [0, 0])[0]), float(v.get("i", [0, 0])[1])]
+                o = [float(v.get("o", [0, 0])[0]), float(v.get("o", [0, 0])[1])]
+            else:                                   # formato antigo: [u,v]
+                p, i, o = [float(v[0]), float(v[1])], [0.0, 0.0], [0.0, 0.0]
+            out.append({"p": p, "i": i, "o": o})
+        except Exception:
+            pass
+    return out
+
+def mask_poly(mask, w, h, steps=28):
+    n = len(mask)
+    pts = []
+    for j in range(n):
+        a, b = mask[j], mask[(j + 1) % n]
+        P0 = np.array(a["p"]); P1 = P0 + a["o"]; P3 = np.array(b["p"]); P2 = P3 + b["i"]
+        straight = not any(a["o"]) and not any(b["i"])
+        ts = [0.0] if straight else np.linspace(0, 1, steps, endpoint=False)
+        for t in ts:
+            q = ((1 - t) ** 3) * P0 + 3 * ((1 - t) ** 2) * t * P1 + 3 * (1 - t) * t * t * P2 + t ** 3 * P3
+            pts.append([q[0] * w, q[1] * h])
+    return np.array(pts, np.float32)
+
+def layer_to_save(l, W, H):
+    d = l.to_dict(W, H)
+    for k in ("w", "h", "ended"):
+        d.pop(k, None)
+    p = l.path
+    if p and os.path.abspath(p).startswith(DATA):
+        p = os.path.relpath(p, DATA)
+    d["path"] = p
+    return d
+
+def layer_from(ld, new_id=False):
+    p = ld.get("path")
+    if p and not os.path.isabs(p):
+        p = os.path.join(DATA, p)
+    kind = ld.get("kind", "image")
+    if kind != "camera" and not (p and os.path.exists(p)):
+        return None
+    ly = Layer(kind, ld.get("name", ""), p)
+    if not new_id:
+        ly.id = ld.get("id", ly.id)
+    for k in ("x", "y", "scale"):
+        setattr(ly, k, float(ld.get(k, getattr(ly, k))))
+    for k in ("loop", "remove_bg", "mask_inv"):
+        setattr(ly, k, bool(ld.get(k, getattr(ly, k))))
+    ly.feather = int(ld.get("feather", 0))
+    ly.bri = int(ld.get("bri", 0)); ly.con = int(ld.get("con", 100))
+    ly.sat = int(ld.get("sat", 100)); ly.tmp = int(ld.get("tmp", 0))
+    ly.mask = norm_mask(ld.get("mask", []))
+    ly.trigger = ld.get("trigger", "always")
+    ly.hotkey = ld.get("hotkey", "")
+    ly.visible = bool(ld.get("visible", True)) if ly.trigger == "always" else False
+    return ly
+
+def new_scene(name, layers=None):
+    return {"id": uuid.uuid4().hex[:8], "name": name, "hotkey": "", "layers": layers or []}
+
+def apply_mask(ly, alpha, shape):
+    if len(ly.mask) < 2:
+        return alpha
+    h, w = shape[:2]
+    key = (w, h, json.dumps(ly.mask), int(ly.feather), ly.mask_inv)
+    if ly._mk != key:
+        m = np.zeros((h, w), np.uint8)
+        pts = np.round(mask_poly(ly.mask, w, h) * 4).astype(np.int32)   # subpixel (shift=2)
+        cv2.fillPoly(m, [pts], 255, lineType=cv2.LINE_AA, shift=2)
+        if ly.mask_inv:
+            m = 255 - m
+        if ly.feather > 0:
+            k = int(ly.feather) * 2 + 1
+            m = cv2.GaussianBlur(m, (k, k), 0)
+        ly._mk, ly._mv = key, m
+    if alpha is None:
+        return ly._mv
+    return cv2.multiply(alpha, ly._mv, scale=1 / 255.0)
+
+# ---------------- motor ---------------------------------------------------------
+class Engine:
+    def __init__(self):
+        self.scenes = [new_scene("Cena 1")]   # cada cena tem suas camadas; so uma ativa
+        self.cur = self.scenes[0]
+        self.fade_prev = None
+        self.fade_t0 = 0.0
+        self.last_canvas = None
+        self.lock = threading.Lock()
+        self.W, self.H, self.FPS = 1280, 720, 30
+        self.cam_index = 0
+        self.mirror = False
+        self.backend = "unitycapture"
+        self.want_live = False
+        self.live = False
+        self.warn = ""
+        self.cam = None
+        self.vcam = None
+        self.jpeg = None
+        self.jpeg_n = 0
+        self.cam_cmd = None
+        self.cam_frame = None
+        self.cam_mask = None
+        self.cam_n = 0
+        self.need_seg = False
+        self._pm = None
+        self._cam_run = False
+        self._cam_thread = None
+        self.cam_released = False
+        self.stats = {"out": 0, "cam": 0, "seg": 0}
+        self.cam_info = ""
+        self.exp_manual = False     # exposicao manual (trava 30fps no escuro)
+        self.exp = -6               # 2^-6 s = 1/64 s
+        self.cam_cmd2 = None        # 'exposure' -> reaplicar exposicao
+        self.kick = threading.Event()          # acorda o motor na hora que algo muda
+        self.jcond = threading.Condition()     # avisa o preview que tem quadro novo
+        self._dirty = 0.0
+        self.pnp_id = ""
+        self.ometv = False
+
+    # camadas da cena ativa (indice 0 = atras, ultimo = frente)
+    @property
+    def layers(self):
+        return self.cur["layers"]
+
+    @layers.setter
+    def layers(self, v):
+        self.cur["layers"] = v
+
+    # ---- cenas ----
+    def find_scene(self, sid):
+        for sc in self.scenes:
+            if sc["id"] == sid:
+                return sc
+        return None
+
+    def activate_scene(self, sid):
+        sc = self.find_scene(sid)
+        if not sc or sc is self.cur:
+            return
+        if self.last_canvas is not None:              # transicao suave entre cenas
+            self.fade_prev = self.last_canvas.copy()
+            self.fade_t0 = time.time()
+        old = self.cur
+        for ly in sc["layers"]:
+            ly.setup()
+        with self.lock:
+            self.cur = sc
+        for ly in old["layers"]:
+            ly.release()
+        self.rebind_hotkeys(); self.save_scene()
+
+    def add_scene(self, name=None, copy=False):
+        name = name or ("Cena %d" % (len(self.scenes) + 1))
+        layers = []
+        if copy:
+            for l in self.cur["layers"]:
+                ly = layer_from(layer_to_save(l, self.W, self.H), new_id=True)
+                if ly:
+                    layers.append(ly)
+        sc = new_scene(name, layers)
+        self.scenes.append(sc)
+        self.activate_scene(sc["id"])
+        return sc
+
+    def update_scene(self, sid, p):
+        sc = self.find_scene(sid)
+        if not sc:
+            return
+        if "name" in p: sc["name"] = str(p["name"])[:40] or sc["name"]
+        if "hotkey" in p: sc["hotkey"] = str(p["hotkey"]).lower()
+        if "order" in p:
+            order = {i: n for n, i in enumerate(p["order"])}
+            self.scenes.sort(key=lambda x: order.get(x["id"], 999))
+        self.rebind_hotkeys(); self.save_scene()
+
+    def remove_scene(self, sid):
+        sc = self.find_scene(sid)
+        if not sc or len(self.scenes) < 2:
+            return
+        if sc is self.cur:
+            other = next(x for x in self.scenes if x is not sc)
+            self.activate_scene(other["id"])
+        for ly in sc["layers"]:
+            ly.release()
+        self.scenes = [x for x in self.scenes if x is not sc]
+        self.rebind_hotkeys(); self.save_scene()
+
+    # ---- arquivo ----
+    def save_scene(self):
+        self._dirty = time.time()              # salva quando parar de mexer (saver thread)
+        self.kick.set()
+
+    def _saver(self):
+        while True:
+            time.sleep(0.3)
+            if self._dirty and time.time() - self._dirty > 0.5:
+                self._dirty = 0.0
+                self._save_now()
+
+    def _save_now(self):
+        try:
+            data = {"settings": {"W": self.W, "H": self.H, "fps": self.FPS, "cam_index": self.cam_index,
+                                 "mirror": self.mirror, "pnp_id": self.pnp_id,
+                                 "exp_manual": self.exp_manual, "exp": self.exp},
+                    "active": self.cur["id"],
+                    "scenes": [{"id": sc["id"], "name": sc["name"], "hotkey": sc["hotkey"],
+                                "layers": [layer_to_save(l, self.W, self.H) for l in sc["layers"]]}
+                               for sc in self.scenes]}
+            tmp = SCENE + ".tmp"
+            with open(tmp, "w", encoding="utf-8") as f:
+                json.dump(data, f, ensure_ascii=False, indent=1)
+            os.replace(tmp, SCENE)
+        except Exception as e:
+            print("[aviso] nao salvei a cena:", e)
+
+    def load_scene(self):
+        if not os.path.exists(SCENE):
+            return
+        try:
+            with open(SCENE, "r", encoding="utf-8") as f:
+                d = json.load(f)
+        except Exception as e:
+            print("[aviso] cena.json invalido:", e)
+            return
+        s = d.get("settings", {})
+        self.W = int(s.get("W", self.W)); self.H = int(s.get("H", self.H))
+        self.FPS = int(s.get("fps", self.FPS)); self.cam_index = int(s.get("cam_index", 0))
+        self.mirror = bool(s.get("mirror", False)); self.pnp_id = s.get("pnp_id", "")
+        self.exp_manual = bool(s.get("exp_manual", False)); self.exp = int(s.get("exp", -6))
+        raw = d.get("scenes") or [{"id": uuid.uuid4().hex[:8], "name": "Cena 1", "hotkey": "", "layers": d.get("layers", [])}]
+        scenes = []
+        for sd in raw:
+            sc = new_scene(sd.get("name") or "Cena", [x for x in (layer_from(ld) for ld in sd.get("layers", [])) if x])
+            sc["id"] = sd.get("id", sc["id"]); sc["hotkey"] = sd.get("hotkey", "")
+            scenes.append(sc)
+        if scenes:
+            self.scenes = scenes
+            self.cur = self.find_scene(d.get("active")) or scenes[0]
+            for ly in self.cur["layers"]:
+                ly.setup()
+        print("[ok] %d cenas carregadas, ativa: %s (%d camadas)" % (len(self.scenes), self.cur["name"], len(self.layers)))
+
+    # ---- camadas ----
+    def find(self, lid):
+        for ly in self.layers:
+            if ly.id == lid:
+                return ly
+        return None
+
+    def add_layer(self, kind, name, path=None):
+        ly = Layer(kind, name, path)
+        if kind == "video":
+            ly.loop = True
+        ly.setup()
+        with self.lock:
+            if kind == "camera":
+                self.layers.append(ly)                  # webcam entra na frente
+            else:
+                cams = [i for i, l in enumerate(self.layers) if l.kind == "camera"]
+                if cams:
+                    self.layers.insert(cams[0], ly)     # midia entra atras da webcam
+                else:
+                    self.layers.append(ly)
+        self.rebind_hotkeys(); self.save_scene()
+        return ly
+
+    def remove_layer(self, lid):
+        with self.lock:
+            ly = self.find(lid)
+            if ly:
+                ly.release()
+                self.layers = [x for x in self.layers if x.id != lid]
+        self.rebind_hotkeys(); self.save_scene()
+
+    def reorder(self, ids):
+        with self.lock:
+            order = {i: n for n, i in enumerate(ids)}
+            self.layers.sort(key=lambda l: order.get(l.id, 999))
+        self.save_scene()
+
+    def update_layer(self, lid, p):
+        ly = self.find(lid)
+        if not ly:
+            return
+        if "name" in p: ly.name = str(p["name"])[:60]
+        if "hotkey" in p: ly.hotkey = str(p["hotkey"]).lower()
+        for k in ("x", "y", "scale"):
+            if k in p: setattr(ly, k, float(p[k]))
+        ly.scale = max(0.02, min(ly.scale, 8.0))
+        if "remove_bg" in p: ly.remove_bg = bool(p["remove_bg"])
+        if "mask" in p: ly.mask = norm_mask(p["mask"])
+        if "feather" in p: ly.feather = max(0, min(int(p["feather"]), 300))
+        if "mask_inv" in p: ly.mask_inv = bool(p["mask_inv"])
+        if "bri" in p: ly.bri = max(-100, min(int(p["bri"]), 100))
+        if "con" in p: ly.con = max(50, min(int(p["con"]), 150))
+        if "sat" in p: ly.sat = max(0, min(int(p["sat"]), 200))
+        if "tmp" in p: ly.tmp = max(-100, min(int(p["tmp"]), 100))
+        if "loop" in p:
+            ly.loop = bool(p["loop"])
+            if ly.player:
+                ly.player.loop = ly.loop
+                if ly.loop and ly.player.ended and ly.visible:
+                    ly.player.restart()
+        if "trigger" in p and p["trigger"] != ly.trigger:
+            ly.trigger = p["trigger"]
+            ly.visible = (ly.trigger == "always")
+            if ly.player:
+                ly.player.playing = ly.visible
+                if ly.visible:
+                    ly.player.restart()
+        if "visible" in p and ly.trigger == "always":
+            ly.visible = bool(p["visible"])
+            if ly.player:
+                ly.player.playing = ly.visible
+                if ly.visible and ly.player.ended:
+                    ly.player.restart()
+        if "hotkey" in p or "trigger" in p:
+            self.rebind_hotkeys()
+        self.save_scene()
+
+    def trigger_layer(self, lid):
+        ly = self.find(lid)
+        if not ly:
+            return
+        self.kick.set()
+        if ly.trigger == "always":
+            self.update_layer(lid, {"visible": not ly.visible})
+            return
+        if ly.kind == "video" and not ly.loop:
+            ly.visible = True                       # video sem loop: cada toque toca do inicio
+            ly.player.restart(); ly.player.playing = True
+        elif ly.visible:
+            ly.visible = False
+            if ly.player: ly.player.playing = False
+        else:
+            ly.visible = True
+            if ly.player:
+                ly.player.restart(); ly.player.playing = True
+
+    # ---- teclas globais (funcionam com o OmeTV na frente; precisa admin) ----
+    def rebind_hotkeys(self):
+        if not HAVE_KB:
+            return
+        try:
+            kb.unhook_all_hotkeys()
+        except Exception:
+            pass
+        for sc in self.scenes:
+            if sc["hotkey"]:
+                try:
+                    kb.add_hotkey(sc["hotkey"], (lambda i: (lambda: self.activate_scene(i)))(sc["id"]),
+                                  suppress=False, trigger_on_release=False)
+                except Exception as e:
+                    print("[aviso] tecla '%s' invalida: %s" % (sc["hotkey"], e))
+        for ly in self.layers:
+            if ly.hotkey:
+                try:
+                    kb.add_hotkey(ly.hotkey, (lambda i: (lambda: self.trigger_layer(i)))(ly.id),
+                                  suppress=False, trigger_on_release=False)
+                except Exception as e:
+                    print("[aviso] tecla '%s' invalida: %s" % (ly.hotkey, e))
+
+    # ---- webcam ----
+    def _measure(self, c, n=14):
+        t, got = None, 0
+        for i in range(n):
+            ok, _ = c.read()
+            if not ok:
+                return 0.0
+            if i == 3:
+                t = time.time()                    # ignora os primeiros (camera acordando)
+            elif i > 3:
+                got += 1
+        dt = time.time() - t
+        return got / dt if dt > 0 else 0.0
+
+    def _try_open(self, be, order):
+        c = cv2.VideoCapture(self.cam_index, be)
+        if not c.isOpened():
+            return None, 0.0
+        mj = cv2.VideoWriter_fourcc(*"MJPG")
+        if order == "mjpg_first":
+            c.set(cv2.CAP_PROP_FOURCC, mj)
+        c.set(cv2.CAP_PROP_FRAME_WIDTH, self.W)
+        c.set(cv2.CAP_PROP_FRAME_HEIGHT, self.H)
+        if order == "size_first":
+            c.set(cv2.CAP_PROP_FOURCC, mj)
+        c.set(cv2.CAP_PROP_FPS, 30)
+        try:
+            c.set(cv2.CAP_PROP_BUFFERSIZE, 1)
+        except Exception:
+            pass
+        self._apply_exposure(c)
+        fps = self._measure(c)
+        if fps <= 0:
+            c.release()
+            return None, 0.0
+        return c, fps
+
+    def _apply_exposure(self, c):
+        try:
+            if self.exp_manual:
+                c.set(cv2.CAP_PROP_AUTO_EXPOSURE, 0.25)
+                c.set(cv2.CAP_PROP_EXPOSURE, float(self.exp))
+            else:
+                c.set(cv2.CAP_PROP_AUTO_EXPOSURE, 0.75)
+        except Exception:
+            pass
+
+    def _open_cam(self):
+        # testa jeitos diferentes de abrir e fica com o que der mais fps
+        tries = [(cv2.CAP_DSHOW, "mjpg_first"), (cv2.CAP_DSHOW, "size_first"),
+                 (cv2.CAP_MSMF, "mjpg_first"), (cv2.CAP_DSHOW, "plain")]
+        best, best_fps, info = None, 0.0, ""
+        for be, order in tries:
+            try:
+                c, fps = self._try_open(be, order)
+            except Exception:
+                c, fps = None, 0.0
+            if c is None:
+                continue
+            fc = int(c.get(cv2.CAP_PROP_FOURCC))
+            fcs = "".join(chr((fc >> 8 * i) & 0xFF) for i in range(4)).strip("\x00 ") or "?"
+            name = {cv2.CAP_DSHOW: "DSHOW", cv2.CAP_MSMF: "MSMF"}.get(be, str(be))
+            desc = "%s %s %dx%d %.0ffps" % (name, fcs, c.get(cv2.CAP_PROP_FRAME_WIDTH), c.get(cv2.CAP_PROP_FRAME_HEIGHT), fps)
+            print("[webcam] teste:", desc)
+            if fps > best_fps:
+                if best is not None:
+                    best.release()
+                best, best_fps, info = c, fps, desc
+            else:
+                c.release()
+            if best_fps >= 24:
+                break
+        self.cam_info = info
+        if best is not None:
+            print("[webcam] usando:", info)
+        return best
+
+    def _grab_worker(self):
+        for _ in range(24):
+            c = self._open_cam()
+            if c is not None:
+                self.cam = c
+                self.cam_released = False
+                return
+            time.sleep(0.5)
+        self.warn = "nao consegui pegar a webcam de volta"
+
+    def _cam_loop(self):
+        # so le a webcam (o recorte roda em outra thread e nao segura a camera)
+        t0, k = time.time(), 0
+        while self._cam_run:
+            if self.cam_cmd == "release":
+                self.cam_cmd = None
+                c, self.cam = self.cam, None
+                if c is not None:
+                    c.release()
+                self.cam_released = True          # cam_frame fica congelado no ultimo quadro
+            cam = self.cam
+            if cam is None:
+                time.sleep(0.03); continue
+            if self.cam_cmd2 == "exposure":
+                self.cam_cmd2 = None
+                self._apply_exposure(cam)
+            ok, fr = cam.read()
+            if not ok:
+                time.sleep(0.01); continue
+            W, H = self.W, self.H
+            if fr.shape[1] != W or fr.shape[0] != H:
+                fr = cv2.resize(fr, (W, H))
+            if self.mirror:
+                fr = cv2.flip(fr, 1)
+            self.cam_frame = fr
+            self.cam_n += 1
+            self.kick.set()                       # quadro novo: motor desenha na hora
+            k += 1
+            if time.time() - t0 >= 1:
+                self.stats["cam"] = k; k = 0; t0 = time.time()
+        c, self.cam = self.cam, None
+        if c is not None:
+            c.release()
+
+    def _seg_loop(self):
+        # recorte do fundo sempre no quadro mais novo
+        done = -1
+        while self._cam_run:
+            fr, n = self.cam_frame, self.cam_n
+            if not self.need_seg or fr is None or n == done:
+                time.sleep(0.004); continue
+            f = get_seg()
+            if f is None:
+                time.sleep(0.2); continue
+            t = time.time()
+            H, W = fr.shape[:2]
+            m = f(cv2.resize(fr, (256, 144), interpolation=cv2.INTER_AREA))
+            if self._pm is not None and self._pm.shape == m.shape:
+                m = m * 0.65 + self._pm * 0.35   # suaviza entre quadros (borda nao treme)
+            self._pm = m
+            m = cv2.resize(cv2.GaussianBlur(m, (3, 3), 0), (W, H), interpolation=cv2.INTER_LINEAR)
+            self.cam_mask = (np.clip(m, 0, 1) * 255).astype(np.uint8)
+            done = n
+            self.stats["seg"] = int((time.time() - t) * 1000)
+            self.kick.set()
+
+    def _sync_live(self):
+        if self.want_live and not self.live:
+            self.warn = ""
+            self.cam = self._open_cam()
+            if self.cam is None:
+                self.warn = "webcam nao abriu: troque a camera nas configuracoes"
+            self.vcam = None
+            for attempt in (1, 2):
+                try:
+                    self.vcam = pyvirtualcam.Camera(width=self.W, height=self.H, fps=self.FPS,
+                                                    backend=self.backend, fmt=pyvirtualcam.PixelFormat.BGR)
+                    break
+                except Exception as e:
+                    print("[aviso] camera virtual:", e)
+                    if attempt == 1 and is_admin() and register_vcam():
+                        continue                      # registrou agora: tenta de novo
+                    self.warn = ("camera virtual desligada: abra o Meikam como administrador"
+                                 if not is_admin() else "camera virtual desligada")
+            self.cam_released = False
+            self.cam_frame = None
+            self._cam_run = True
+            self._cam_thread = threading.Thread(target=self._cam_loop, daemon=True)
+            self._cam_thread.start()
+            threading.Thread(target=self._seg_loop, daemon=True).start()
+            self.live = True
+        elif not self.want_live and self.live:
+            if self.vcam is not None:
+                try: self.vcam.close()
+                except Exception: pass
+            self.vcam = None
+            self._cam_run = False
+            if self._cam_thread:
+                self._cam_thread.join(2)
+            self.cam_frame = None
+            self.live = False
+            self.warn = ""
+            self.stats = {"out": 0, "cam": 0, "seg": 0}
+            self.cam_mask = None
+
+    # ---- render ----
+    @staticmethod
+    def _fit(rgb, alpha, W, H):
+        h, w = rgb.shape[:2]
+        f = min(W / w, H / h)
+        if abs(f - 1.0) > 0.005:
+            sz = (max(1, int(w * f)), max(1, int(h * f)))
+            rgb = cv2.resize(rgb, sz, interpolation=cv2.INTER_AREA if f < 1 else cv2.INTER_LINEAR)
+            alpha = cv2.resize(alpha, sz)
+        return rgb, alpha
+
+    @staticmethod
+    def _place(canvas, rgb, alpha, cx, cy, scale):
+        H, W = canvas.shape[:2]
+        if abs(scale - 1.0) > 0.002:
+            nw, nh = max(1, int(rgb.shape[1] * scale)), max(1, int(rgb.shape[0] * scale))
+            it = cv2.INTER_AREA if scale < 1 else cv2.INTER_LINEAR
+            rgb = cv2.resize(rgb, (nw, nh), interpolation=it)
+            if alpha is not None:
+                alpha = cv2.resize(alpha, (nw, nh), interpolation=it)
+        h, w = rgb.shape[:2]
+        x0 = int(round((cx + 0.5) * W - w / 2)); y0 = int(round((cy + 0.5) * H - h / 2))
+        xa, ya, xb, yb = max(0, x0), max(0, y0), min(W, x0 + w), min(H, y0 + h)
+        if xa >= xb or ya >= yb:
+            return
+        sx, sy = xa - x0, ya - y0
+        src = rgb[sy:sy + yb - ya, sx:sx + xb - xa]
+        if alpha is None:                                   # camada opaca: copia direto
+            canvas[ya:yb, xa:xb] = src
+            return
+        wgt = alpha[sy:sy + yb - ya, sx:sx + xb - xa].astype(np.float32) * (1 / 255.0)
+        roi = canvas[ya:yb, xa:xb]
+        canvas[ya:yb, xa:xb] = cv2.blendLinear(np.ascontiguousarray(src), np.ascontiguousarray(roi), wgt, 1.0 - wgt)
+
+    def _render_layer(self, ly, cam_frame, W, H):
+        if ly.kind == "camera":
+            if cam_frame is None:
+                if self.live:
+                    return None, None
+                ph = np.full((H, W, 3), 60, np.uint8)       # marcador da webcam (so no preview)
+                sc = W / 1280
+                cv2.putText(ph, "WEBCAM", (int(W / 2 - 120 * sc), int(H / 2 + 16 * sc)), cv2.FONT_HERSHEY_SIMPLEX,
+                            1.7 * sc, (200, 200, 210), max(1, int(3 * sc)), cv2.LINE_AA)
+                return ph, np.full((H, W), 70, np.uint8)
+            cf = adjust(ly, cam_frame)
+            if not ly.remove_bg:
+                return cf, None
+            m = self.cam_mask
+            if m is None or m.shape[:2] != cam_frame.shape[:2]:
+                return cf, None
+            return cf, m
+        if ly.kind == "image":
+            if ly.img is None:
+                return None, None
+            fk = (W, H, color_key(ly))
+            if ly._fitc[0] != fk:
+                rgb, a = self._fit(ly.img[:, :, :3].copy(), ly.img[:, :, 3].copy(), W, H)
+                ly._fitc = (fk, (adjust(ly, rgb), None if ly.opaque else a))
+            return ly._fitc[1]
+        if ly.kind == "video":
+            p = ly.player
+            if p is None or p.frame is None:
+                return None, None
+            if p.ended and not ly.loop and ly.trigger == "hotkey":
+                ly.visible = False
+                return None, None
+            key = (p.n, W, H, color_key(ly))
+            if ly._vc[0] != key:
+                fr = p.frame
+                h, w = fr.shape[:2]
+                f = min(W / w, H / h)
+                if abs(f - 1) > 0.005:
+                    fr = cv2.resize(fr, (max(1, int(w * f)), max(1, int(h * f))),
+                                    interpolation=cv2.INTER_AREA if f < 1 else cv2.INTER_LINEAR)
+                ly._vc = (key, adjust(ly, fr))
+            return ly._vc[1], None
+        return None, None
+
+    def compose(self, cam_frame, W, H):
+        canvas = np.zeros((H, W, 3), np.uint8)
+        with self.lock:
+            order = list(self.layers)
+        for ly in order:
+            if not ly.visible:
+                continue
+            rgb, alpha = self._render_layer(ly, cam_frame, W, H)
+            if rgb is None:
+                continue
+            alpha = apply_mask(ly, alpha, rgb.shape)
+            self._place(canvas, rgb, alpha, ly.x, ly.y, ly.scale)
+        return canvas
+
+    def loop(self):
+        nxt = time.time()
+        last_pv = 0.0
+        kicked = False
+        t0, k = time.time(), 0
+        while True:
+            try:
+                self._sync_live()
+                W, H = self.W, self.H
+                self.need_seg = any(l.kind == "camera" and l.remove_bg and l.visible for l in self.layers)
+                cam_frame = self.cam_frame if self.live else None
+                if cam_frame is not None and cam_frame.shape[:2] != (H, W):
+                    cam_frame = cv2.resize(cam_frame, (W, H))
+                canvas = self.compose(cam_frame, W, H)
+                if self.fade_prev is not None:          # transicao entre cenas (0.35s)
+                    a = (time.time() - self.fade_t0) / 0.35
+                    if a >= 1 or self.fade_prev.shape != canvas.shape:
+                        self.fade_prev = None
+                    else:
+                        canvas = cv2.addWeighted(canvas, a, self.fade_prev, 1 - a, 0)
+                        self.kick.set()
+                self.last_canvas = canvas
+                if self.vcam is not None:
+                    try:
+                        self.vcam.send(canvas)
+                    except Exception as e:
+                        self.warn = "erro na camera virtual"
+                        print("[aviso]", e)
+                now = time.time()
+                if kicked or now - last_pv >= 1 / 30:       # preview na hora quando algo muda
+                    last_pv = now
+                    pv = canvas if W <= 960 else cv2.resize(canvas, (960, int(960 * H / W)), interpolation=cv2.INTER_AREA)
+                    ok, buf = cv2.imencode(".jpg", pv, [cv2.IMWRITE_JPEG_QUALITY, 72])
+                    if ok:
+                        with self.jcond:
+                            self.jpeg = buf.tobytes(); self.jpeg_n += 1
+                            self.jcond.notify_all()
+                k += 1
+                if now - t0 >= 1:
+                    self.stats["out"] = k; k = 0; t0 = now
+            except Exception as e:
+                print("[erro motor]", e)
+                time.sleep(0.2)
+            step = 1.0 / (self.FPS if self.live else 24)
+            nxt += step
+            d = nxt - time.time()
+            if d <= 0:
+                nxt = time.time()                           # atrasou: nao acumula atraso
+                d = 0
+            kicked = self.kick.wait(d)
+            if kicked:
+                self.kick.clear()
+
+    def wait(self, cond, secs):
+        end = time.time() + secs
+        while time.time() < end and not cond():
+            time.sleep(0.05)
+        return cond()
+
+ENG = Engine()
+
+# ---------------- app web -------------------------------------------------------
+app = Flask(__name__, static_folder=None)
+
+def L(lid):
+    return ENG.find(lid)
+
+ALLOWED = {"https://artmerico.github.io"}
+def origin_ok(o):
+    return o in ALLOWED or bool(re.match(r"^https?://(127\.0\.0\.1|localhost)(:\d+)?$", o or ""))
+
+@app.before_request
+def guard():
+    o = request.headers.get("Origin")
+    if request.method == "OPTIONS":
+        return Response(status=204)
+    if request.method == "POST" and o and not origin_ok(o):
+        return Response("origem bloqueada", status=403)
+
+@app.after_request
+def cors(r):
+    o = request.headers.get("Origin")
+    if o and origin_ok(o):
+        r.headers["Access-Control-Allow-Origin"] = o
+        r.headers["Vary"] = "Origin"
+        r.headers["Access-Control-Allow-Methods"] = "GET, POST, OPTIONS"
+        r.headers["Access-Control-Allow-Headers"] = "Content-Type"
+        r.headers["Access-Control-Allow-Private-Network"] = "true"
+        r.headers["Access-Control-Expose-Headers"] = "X-N"
+        r.headers["Access-Control-Max-Age"] = "600"
+    return r
+
+@app.route("/")
+def index():
+    return send_from_directory(os.path.join(RES, "web"), "index.html")
+
+@app.route("/favicon.ico")
+def favicon():
+    return Response(status=204)
+
+@app.route("/meikam-ui.js")
+def ui_js():
+    return send_from_directory(os.path.join(RES, "web"), "meikam-ui.js")
+
+@app.route("/api/state")
+def state():
+    status = ("ao vivo" if ENG.live else "desligado")
+    return jsonify({"layers": [l.to_dict(ENG.W, ENG.H) for l in ENG.layers],
+                    "scenes": [{"id": sc["id"], "name": sc["name"], "hotkey": sc["hotkey"], "n": len(sc["layers"])} for sc in ENG.scenes],
+                    "scene": ENG.cur["id"],
+                    "live": ENG.live, "status": status, "warn": ENG.warn,
+                    "W": ENG.W, "H": ENG.H, "fps": ENG.FPS, "cam_index": ENG.cam_index,
+                    "mirror": ENG.mirror, "have_kb": HAVE_KB, "admin": is_admin(),
+                    "pnp_id": ENG.pnp_id, "ometv": ENG.ometv, "port": PORT, "stats": ENG.stats,
+                    "cam_info": ENG.cam_info, "exp_manual": ENG.exp_manual, "exp": ENG.exp,
+                    "engine": "meikam", "version": VERSION, "vcam": VCAM_NAME})
+
+@app.route("/api/live", methods=["POST"])
+def live():
+    on = bool((request.json or {}).get("on"))
+    if not on and ENG.ometv:
+        ometv_off()
+    ENG.want_live = on
+    ENG.wait(lambda: ENG.live == on, 20)
+    return jsonify(ok=True, live=ENG.live, warn=ENG.warn)
+
+@app.route("/api/settings", methods=["POST"])
+def settings():
+    d = request.json or {}
+    new = dict(W=int(d.get("W", ENG.W)), H=int(d.get("H", ENG.H)), FPS=int(d.get("fps", ENG.FPS)),
+               cam_index=int(d.get("cam_index", ENG.cam_index)))
+    restart = ENG.live and any(getattr(ENG, k) != v for k, v in new.items())
+    if restart:
+        ENG.want_live = False
+        ENG.wait(lambda: not ENG.live, 5)
+    for k, v in new.items():
+        setattr(ENG, k, v)
+    ENG.mirror = bool(d.get("mirror", ENG.mirror))
+    if "exp_manual" in d or "exp" in d:
+        ENG.exp_manual = bool(d.get("exp_manual", ENG.exp_manual))
+        ENG.exp = int(d.get("exp", ENG.exp))
+        ENG.cam_cmd2 = "exposure"
+    if "pnp_id" in d:
+        ENG.pnp_id = d["pnp_id"] or ""
+    ENG.save_scene()
+    if restart:
+        ENG.want_live = True
+        ENG.wait(lambda: ENG.live, 8)
+    return jsonify(ok=True)
+
+@app.route("/api/upload", methods=["POST"])
+def upload():
+    ids = []
+    for f in request.files.getlist("file"):
+        name = os.path.basename(f.filename or "arquivo")
+        base, ext = os.path.splitext(name)
+        dst = os.path.join(MIDIA, name); n = 2
+        while os.path.exists(dst):
+            dst = os.path.join(MIDIA, "%s_%d%s" % (base, n, ext)); n += 1
+        f.save(dst)
+        kind = "video" if ext.lower() in VIDEO_EXT else "image"
+        ids.append(ENG.add_layer(kind, base, dst).id)
+    return jsonify(ok=True, ids=ids)
+
+@app.route("/api/add_camera", methods=["POST"])
+def add_camera():
+    return jsonify(ok=True, id=ENG.add_layer("camera", "Webcam").id)
+
+@app.route("/api/layer/<lid>", methods=["POST"])
+def layer_update(lid):
+    ENG.update_layer(lid, request.json or {})
+    return jsonify(ok=True)
+
+@app.route("/api/layer/<lid>/delete", methods=["POST"])
+def layer_delete(lid):
+    ENG.remove_layer(lid)
+    return jsonify(ok=True)
+
+@app.route("/api/layer/<lid>/trigger", methods=["POST"])
+def layer_trigger(lid):
+    ENG.trigger_layer(lid)
+    return jsonify(ok=True)
+
+@app.route("/api/scene/new", methods=["POST"])
+def scene_new():
+    d = request.json or {}
+    sc = ENG.add_scene(d.get("name"), bool(d.get("copy")))
+    return jsonify(ok=True, id=sc["id"])
+
+@app.route("/api/scene/<sid>/activate", methods=["POST"])
+def scene_activate(sid):
+    ENG.activate_scene(sid)
+    return jsonify(ok=True)
+
+@app.route("/api/scene/<sid>", methods=["POST"])
+def scene_update(sid):
+    ENG.update_scene(sid, request.json or {})
+    return jsonify(ok=True)
+
+@app.route("/api/scene/<sid>/delete", methods=["POST"])
+def scene_delete(sid):
+    ENG.remove_scene(sid)
+    return jsonify(ok=True)
+
+@app.route("/api/reorder", methods=["POST"])
+def reorder():
+    ENG.reorder((request.json or {}).get("ids", []))
+    return jsonify(ok=True)
+
+@app.route("/api/thumb/<lid>")
+def thumb(lid):
+    ly = L(lid)
+    img = None
+    if ly and ly.kind == "image" and ly.img is not None:
+        a = ly.img[:, :, 3:4].astype(np.float32) / 255
+        img = (ly.img[:, :, :3] * a + 30 * (1 - a)).astype(np.uint8)
+    elif ly and ly.player is not None:
+        for _ in range(30):                    # video ainda abrindo: espera a 1a imagem
+            if ly.player.thumb is not None:
+                break
+            time.sleep(0.05)
+        img = ly.player.thumb
+    if img is None:
+        return Response(status=404)
+    h, w = img.shape[:2]
+    s = 160 / max(w, h)
+    ok, buf = cv2.imencode(".jpg", cv2.resize(img, (max(1, int(w * s)), max(1, int(h * s))), interpolation=cv2.INTER_AREA))
+    return Response(buf.tobytes(), mimetype="image/jpeg", headers={"Cache-Control": "max-age=3600"})
+
+@app.route("/api/cameras")
+def cameras():
+    if ENG.live:
+        return jsonify(found=[], busy=True)
+    found = []
+    for i in range(6):
+        c = cv2.VideoCapture(i, cv2.CAP_DSHOW)
+        if c.isOpened():
+            ok, _ = c.read()
+            if ok:
+                found.append(i)
+        c.release()
+    return jsonify(found=found, busy=False)
+
+@app.route("/api/pnp")
+def pnp_list():
+    cams = pnp_cams()
+    if not ENG.pnp_id and cams:
+        ENG.pnp_id = cams[0]["InstanceId"]; ENG.save_scene()
+    return jsonify(cams=cams, admin=is_admin(), pnp_id=ENG.pnp_id)
+
+def ometv_off():
+    ok, msg = (True, "")
+    if ENG.pnp_id:
+        ok, msg = pnp_set(ENG.pnp_id, True)
+    ENG.ometv = False
+    if ENG.live:
+        time.sleep(1.0)
+        threading.Thread(target=ENG._grab_worker, daemon=True).start()
+    else:
+        ENG.cam_released = False
+    return ok, msg
+
+@app.route("/api/ometv", methods=["POST"])
+def ometv():
+    on = bool((request.json or {}).get("on"))
+    if not on:
+        ok, msg = ometv_off()
+        return jsonify(ok=ok, msg=("" if ok else "O Windows nao religou a webcam: " + msg))
+    if not is_admin():
+        return jsonify(ok=False, msg="Abra o Meikam pelo INICIAR.bat e clique SIM no aviso do Windows.")
+    if not ENG.pnp_id:
+        cams = pnp_cams()
+        if not cams:
+            return jsonify(ok=False, msg="Nao achei sua webcam real.")
+        ENG.pnp_id = cams[0]["InstanceId"]
+    if not ENG.live:
+        ENG.want_live = True
+        ENG.wait(lambda: ENG.live, 8)
+    ENG.cam_cmd = "release"
+    ENG.wait(lambda: ENG.cam_released, 3)
+    time.sleep(0.4)
+    ok, msg = pnp_set(ENG.pnp_id, False)
+    if not ok:
+        threading.Thread(target=ENG._grab_worker, daemon=True).start()
+        return jsonify(ok=False, msg="O Windows nao desligou a webcam: " + msg)
+    ENG.ometv = True
+    return jsonify(ok=True)
+
+# ---- links pro Stream Deck (GET simples) ----
+@app.route("/go/<key>")
+def go(key):
+    k = key.lower()
+    if k == "live":
+        ENG.want_live = not ENG.want_live
+        return "ok"
+    for sc in ENG.scenes:
+        if sc["id"] == key or sc["name"].lower() == k:
+            ENG.activate_scene(sc["id"])
+            return "ok"
+    for ly in ENG.layers:
+        if ly.id == key or ly.name.lower() == k:
+            ENG.trigger_layer(ly.id)
+            return "ok"
+    return Response("camada nao encontrada", status=404)
+
+@app.route("/api/frame")
+def frame():
+    # devolve o proximo quadro inteiro (o navegador so mostra quando terminou de chegar)
+    after = int(request.args.get("after", -1))
+    with ENG.jcond:
+        if ENG.jpeg_n <= after:
+            ENG.jcond.wait(1.0)
+        data, n = ENG.jpeg, ENG.jpeg_n
+    if not data or n <= after:
+        return Response(status=204)
+    return Response(data, mimetype="image/jpeg", headers={"X-N": str(n), "Cache-Control": "no-store"})
+
+@app.route("/api/camprops", methods=["POST"])
+def camprops():
+    cam = ENG.cam
+    if cam is None:
+        return jsonify(ok=False, msg="Ligue a camera primeiro.")
+    def _open():
+        try:
+            cam.set(cv2.CAP_PROP_SETTINGS, 1)      # janela de ajustes do proprio driver da webcam
+        except Exception as e:
+            print("[aviso] ajustes da webcam:", e)
+    threading.Thread(target=_open, daemon=True).start()
+    return jsonify(ok=True)
+
+@app.route("/api/preview.mjpg")
+def preview():
+    def gen():
+        last = -1
+        while True:
+            with ENG.jcond:
+                if ENG.jpeg_n == last:
+                    ENG.jcond.wait(1.0)
+                data, last = ENG.jpeg, ENG.jpeg_n
+            if data:
+                yield b"--frame\r\nContent-Type: image/jpeg\r\nContent-Length: " + str(len(data)).encode() + b"\r\n\r\n" + data + b"\r\n"
+    return Response(gen(), mimetype="multipart/x-mixed-replace; boundary=frame")
+
+def selftest():
+    # usado pelo GitHub pra conferir o Meikam.exe antes de publicar
+    ok = True
+    def chk(name, cond):
+        nonlocal ok
+        print(("[ok]  " if cond else "[ERRO] ") + name)
+        ok = ok and bool(cond)
+    chk("opencv %s" % cv2.__version__, True)
+    chk("pyvirtualcam", pyvirtualcam is not None)
+    chk("painel web", os.path.exists(os.path.join(RES, "web", "index.html")) and os.path.exists(os.path.join(RES, "web", "meikam-ui.js")))
+    chk("modelo de recorte", get_seg() is not None)
+    chk("dlls da camera virtual", all(os.path.exists(os.path.join(RES, "unitycapture", d)) for d in ("UnityCaptureFilter32.dll", "UnityCaptureFilter64.dll")))
+    e = Engine(); e.compose(None, 640, 360)
+    chk("motor", True)
+    print("SELFTEST", "OK" if ok else "FALHOU")
+    sys.exit(0 if ok else 1)
+
+def main():
+    if "--selftest" in sys.argv:
+        selftest()
+    local = "http://127.0.0.1:%d" % PORT
+    url = local if ("--local" in sys.argv or os.environ.get("MEIKAM_LOCAL")) else SITE_URL
+    try:
+        ctypes.windll.kernel32.SetConsoleTitleW("Meikam - nao feche esta janela")
+    except Exception:
+        pass
+    print("\n==== Meikam %s ====  designed by Matheus Americo" % VERSION)
+    print("Painel: " + url)
+    print("Painel offline: " + local)
+    print("Deixe esta janela aberta enquanto usa a camera.")
+    ENG.load_scene()
+    ENG.rebind_hotkeys()
+    threading.Thread(target=ENG.loop, daemon=True).start()
+    threading.Thread(target=ENG._saver, daemon=True).start()
+    if not is_admin():
+        print("[aviso] sem administrador: Modo OmeTV e teclas fora do Meikam nao funcionam.")
+    def _open():
+        try:
+            if is_admin():
+                subprocess.Popen(["explorer.exe", url])   # abre o navegador como usuario normal
+            else:
+                webbrowser.open(url)
+        except Exception:
+            pass
+    threading.Timer(1.0, _open).start()
+    import logging
+    logging.getLogger("werkzeug").setLevel(logging.ERROR)
+    app.run(host="127.0.0.1", port=PORT, threaded=True)
+
+if __name__ == "__main__":
+    main()

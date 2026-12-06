@@ -1,0 +1,21 @@
+MEIKAM - camera de cena para lives e OmeTV
+==========================================
+
+COMO USAR
+1. Dois cliques no Meikam.exe.
+   - Se o Windows avisar ("O Windows protegeu o computador"):
+     clique em "Mais informacoes" e depois "Executar assim mesmo".
+   - Clique SIM no pedido de administrador (precisa pra criar a camera
+     virtual, ligar/desligar a webcam no Modo OmeTV e ler as teclas).
+2. Abre sozinho o painel no site: https://artmerico.github.io/Meikod/#meikam
+   (Se o navegador perguntar sobre "dispositivos da rede local", clique Permitir.)
+   Sem internet, use o painel offline: http://127.0.0.1:8777
+3. Deixe a janela preta aberta enquanto usa.
+4. No OmeTV / OBS / Discord, escolha a camera "HD Pro Webcam C920".
+
+ONDE FICAM AS COISAS
+- Cenas e midias que voce sobe: %APPDATA%\Meikam
+  (atualizar o Meikam nao apaga suas cenas)
+
+ATUALIZAR
+- Baixe de novo pelo botao do site e substitua a pasta.

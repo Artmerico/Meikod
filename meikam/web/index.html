@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Meikam — câmera de cena</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Ubuntu:wght@300;400;500;700&family=Ubuntu+Mono:wght@400;700&family=Ubuntu+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* mesma identidade do site MeikodRJ */
+:root{--amr:195,240,43;--am:#c3f02b;--line:#2a2a2a;--line2:#4a4a4a;--steel:#a0a0a0;--dim:#666;--tx:#f1f1f1;--red:#ff3b47;--ok:#63e0a3;
+  --fd:'Ubuntu','Ubuntu Sans',system-ui,sans-serif;--fb:'Ubuntu','Ubuntu Sans',system-ui,sans-serif;--fm:'Ubuntu Mono',ui-monospace,monospace}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;overflow:hidden;background:#060606;color:var(--tx);font-family:var(--fb)}
+body{background:
+  linear-gradient(rgba(255,255,255,.025) 1px,transparent 1px) 0 0/48px 48px,
+  linear-gradient(90deg,rgba(255,255,255,.025) 1px,transparent 1px) 0 0/48px 48px,
+  radial-gradient(ellipse at 50% 40%,#0d0d0d,#040404 75%)}
+.shell{position:fixed;inset:0;display:grid;grid-template-rows:auto 1fr;gap:8px;padding:8px}
+header{display:flex;align-items:center;gap:12px;min-height:50px;padding:0 4px}
+.mk{width:34px;height:34px;display:grid;place-items:center;background:var(--am);color:#0a0a0a;font:700 17px var(--fd);clip-path:polygon(8px 0,100% 0,100% calc(100% - 8px),calc(100% - 8px) 100%,0 100%,0 8px)}
+.bt b{display:block;font:500 22px var(--fd);letter-spacing:-.3px;line-height:1}
+.bt small{font:9.5px var(--fm);letter-spacing:.24em;color:var(--dim);text-transform:uppercase}
+.sp{flex:1}
+a.site{font:10.5px var(--fm);letter-spacing:.1em;text-transform:uppercase;color:var(--steel);text-decoration:none;border:1px solid var(--line);border-radius:999px;padding:8px 14px;transition:.2s}
+a.site:hover{border-color:var(--am);color:var(--am)}
+#mk{min-height:0}
+</style>
+</head>
+<body>
+<div class="shell">
+  <header><div class="mk">M</div><div class="bt"><b>Meikam</b><small>painel offline</small></div><div class="sp"></div>
+    <span style="font:9.5px var(--fm);letter-spacing:.2em;color:var(--dim);text-transform:uppercase;margin-right:10px">designed by <b style="color:var(--tx)">Artmerico</b></span><a class="site" href="https://artmerico.github.io/Meikod/#meikam" target="_blank" rel="noopener">Abrir no site MeikodRJ ↗</a></header>
+  <div id="mk"></div>
+</div>
+<script src="/meikam-ui.js"></script>
+<script>Meikam.mount(document.getElementById('mk'),{base:location.origin,standalone:true,local:true});</script>
+</body>
+</html>
