@@ -558,7 +558,7 @@ function mount(host, opt) {
    const sl=(k,lab,mn,mx,u)=>`<div class="f"><span>${lab}</span><div class="rng"><input type="range" min="${mn}" max="${mx}" value="${l[k]}" data-k="${k}" data-u="${u}"><em>${l[k]}${u}</em></div></div>`;
    h+=`<div class="f"><span>Cor e luz</span><div class="r"><button class="mini ${cc?'dot':''}" data-a="color">${colorOpen.has(l.id)?'Fechar':'Ajustar'}</button>${cc?`<button class="mini" data-a="creset">Zerar</button>`:''}</div></div>
      <div class="cbox ${colorOpen.has(l.id)?'on':''}"><div>${sl('bri','Brilho',-100,100,'')}${sl('con','Contraste',50,150,'%')}${sl('sat','Saturação',0,200,'%')}${sl('tmp','Temperatura',-100,100,'')}</div></div>`;
-   h+=`<div class="foot"><button class="mini" data-a="fit">${ico('fit',11)}Ajustar</button>${l.kind!=='camera'?`<button class="mini" data-a="deck">${ico('deck',11)}Deck</button>`:''}<span class="grow"></span><button class="ibs" data-a="del" title="Apagar">${ico('trash',14)}</button></div>`;
+   h+=`<div class="foot"><button class="mini" data-a="fit">${ico('fit',11)}Ajustar</button>${l.kind!=='camera'&&l.sw?`<button class="mini" data-a="one" title="Tamanho real do arquivo: qualidade original, pixel por pixel">1:1</button>`:''}${l.kind!=='camera'?`<button class="mini" data-a="deck">${ico('deck',11)}Deck</button>`:''}<span class="grow"></span><button class="ibs" data-a="del" title="Apagar">${ico('trash',14)}</button></div>`;
    return h;
  }
  function renderList(force){
@@ -610,6 +610,7 @@ function mount(host, opt) {
      setTimeout(()=>{S.layers=S.layers.filter(x=>x.id!==l.id);sig='';renderList();drawOv();topbar()},300);
    }
    else if(a==='fit'){setL(l.id,{x:0,y:0,scale:1});drawOv()}
+   else if(a==='one'){const s=l.sw/l.w;setL(l.id,{scale:s});drawOv();toast('Tamanho real do arquivo ('+l.sw+'×'+l.sh+'): qualidade original, pixel por pixel.','ok')}
    else if(a==='pen'||a==='rect'||a==='ell'){startPen(l,a)}
    else if(a==='unmask'){setL(l.id,{mask:[]});sig='';renderList();drawOv()}
    else if(a==='key'){captureKey(l,b)}
@@ -678,7 +679,7 @@ function mount(host, opt) {
    const r=rect(l);selEl.className='selbox'+(l.visible?'':' hid');
    if(selShown!==l.id){selShown=l.id;selEl.classList.add('pop');setTimeout(()=>selEl&&selEl.classList.remove('pop'),300)}
    Object.assign(selEl.style,{left:r.x+'px',top:r.y+'px',width:r.w+'px',height:r.h+'px'});
-   const tg=selEl.querySelector('.tag');tg.className='tag'+(r.y<30?' below':'');tg.textContent=l.name+' · '+Math.round(l.scale*100)+'%';
+   const tg=selEl.querySelector('.tag');tg.className='tag'+(r.y<30?' below':'');const nat=l.sw&&Math.abs(l.w*l.scale-l.sw)<=1.5;tg.textContent=l.name+' · '+(nat?'1:1 original':Math.round(l.scale*100)+'%');
    drawMask();
  }
  const local=(l,px,py)=>{const r=rect(l);return[(px-r.x)/r.w,(py-r.y)/r.h]};

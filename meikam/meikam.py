@@ -40,7 +40,7 @@ try:
 except Exception:
     HAVE_KB = False
 
-VERSION = "1.0.1"
+VERSION = "1.1.0"
 VIDEO_EXT = (".mp4", ".mov", ".webm", ".avi", ".mkv", ".m4v")
 
 # ---------------- arquivos (aceitam acento no caminho) --------------------------
@@ -249,6 +249,8 @@ class Layer:
         self.player = None
         self._fitc = (None, None)
         self._vc = (None, None)
+        self._pc = (None, None)
+        self._pc = (None, None)
         self._mk = None
         self._mv = None
         self._lutk = None
@@ -299,6 +301,7 @@ class Layer:
                 "trigger": self.trigger, "hotkey": self.hotkey, "remove_bg": self.remove_bg,
                 "visible": self.visible, "mask": self.mask, "feather": self.feather,
                 "mask_inv": self.mask_inv, "w": bw, "h": bh,
+                "sw": (self.src_size() or (bw, bh))[0], "sh": (self.src_size() or (bw, bh))[1],
                 "bri": self.bri, "con": self.con, "sat": self.sat, "tmp": self.tmp,
                 "ended": bool(self.player and self.player.ended)}
 
@@ -355,7 +358,7 @@ def mask_poly(mask, w, h, steps=28):
 
 def layer_to_save(l, W, H):
     d = l.to_dict(W, H)
-    for k in ("w", "h", "ended"):
+    for k in ("w", "h", "ended", "sw", "sh"):
         d.pop(k, None)
     p = l.path
     if p and os.path.abspath(p).startswith(DATA):
@@ -417,7 +420,7 @@ class Engine:
         self.fade_t0 = 0.0
         self.last_canvas = None
         self.lock = threading.Lock()
-        self.W, self.H, self.FPS = 1280, 720, 30
+        self.W, self.H, self.FPS = 1920, 1080, 30
         self.cam_index = 0
         self.mirror = False
         self.backend = "unitycapture"
@@ -530,7 +533,7 @@ class Engine:
 
     def _save_now(self):
         try:
-            data = {"settings": {"W": self.W, "H": self.H, "fps": self.FPS, "cam_index": self.cam_index,
+            data = {"settings": {"W": self.W, "H": self.H, "fps": self.FPS, "cam_index": self.cam_index, "qv": 2,
                                  "mirror": self.mirror, "pnp_id": self.pnp_id,
                                  "exp_manual": self.exp_manual, "exp": self.exp},
                     "active": self.cur["id"],
@@ -555,6 +558,8 @@ class Engine:
             return
         s = d.get("settings", {})
         self.W = int(s.get("W", self.W)); self.H = int(s.get("H", self.H))
+        if s.get("qv", 0) < 2 and (self.W, self.H) == (1280, 720):   # cenas antigas: sobe pra 1080p
+            self.W, self.H = 1920, 1080
         self.FPS = int(s.get("fps", self.FPS)); self.cam_index = int(s.get("cam_index", 0))
         self.mirror = bool(s.get("mirror", False)); self.pnp_id = s.get("pnp_id", "")
         self.exp_manual = bool(s.get("exp_manual", False)); self.exp = int(s.get("exp", -6))
@@ -705,15 +710,16 @@ class Engine:
         dt = time.time() - t
         return got / dt if dt > 0 else 0.0
 
-    def _try_open(self, be, order):
+    def _try_open(self, be, order, size=None):
         c = cv2.VideoCapture(self.cam_index, be)
         if not c.isOpened():
             return None, 0.0
+        cw, ch = size or (self.W, self.H)
         mj = cv2.VideoWriter_fourcc(*"MJPG")
         if order == "mjpg_first":
             c.set(cv2.CAP_PROP_FOURCC, mj)
-        c.set(cv2.CAP_PROP_FRAME_WIDTH, self.W)
-        c.set(cv2.CAP_PROP_FRAME_HEIGHT, self.H)
+        c.set(cv2.CAP_PROP_FRAME_WIDTH, cw)
+        c.set(cv2.CAP_PROP_FRAME_HEIGHT, ch)
         if order == "size_first":
             c.set(cv2.CAP_PROP_FOURCC, mj)
         c.set(cv2.CAP_PROP_FPS, 30)
@@ -740,12 +746,16 @@ class Engine:
 
     def _open_cam(self):
         # testa jeitos diferentes de abrir e fica com o que der mais fps
-        tries = [(cv2.CAP_DSHOW, "mjpg_first"), (cv2.CAP_DSHOW, "size_first"),
-                 (cv2.CAP_MSMF, "mjpg_first"), (cv2.CAP_DSHOW, "plain")]
+        tries = [(cv2.CAP_DSHOW, "mjpg_first", None), (cv2.CAP_DSHOW, "size_first", None),
+                 (cv2.CAP_MSMF, "mjpg_first", None), (cv2.CAP_DSHOW, "plain", None)]
+        if self.W > 1280:   # se a webcam nao aguentar 1080p rapido, captura em 720p (a cena continua 1080p)
+            tries += [(cv2.CAP_DSHOW, "mjpg_first", (1280, 720)), (cv2.CAP_MSMF, "mjpg_first", (1280, 720))]
         best, best_fps, info = None, 0.0, ""
-        for be, order in tries:
+        for be, order, size in tries:
+            if best_fps >= 24:
+                break
             try:
-                c, fps = self._try_open(be, order)
+                c, fps = self._try_open(be, order, size)
             except Exception:
                 c, fps = None, 0.0
             if c is None:
@@ -761,8 +771,6 @@ class Engine:
                 best, best_fps, info = c, fps, desc
             else:
                 c.release()
-            if best_fps >= 24:
-                break
         self.cam_info = info
         if best is not None:
             print("[webcam] usando:", info)
@@ -799,7 +807,7 @@ class Engine:
                 time.sleep(0.01); continue
             W, H = self.W, self.H
             if fr.shape[1] != W or fr.shape[0] != H:
-                fr = cv2.resize(fr, (W, H))
+                fr = cv2.resize(fr, (W, H), interpolation=cv2.INTER_AREA if fr.shape[1] > W else cv2.INTER_CUBIC)
             if self.mirror:
                 fr = cv2.flip(fr, 1)
             self.cam_frame = fr
@@ -874,82 +882,92 @@ class Engine:
             self.cam_mask = None
 
     # ---- render ----
+    # Qualidade original: cada camada e redimensionada UMA vez, direto do arquivo original
+    # pro tamanho final. Se o tamanho final for igual ao original, vai pixel por pixel.
     @staticmethod
-    def _fit(rgb, alpha, W, H):
-        h, w = rgb.shape[:2]
-        f = min(W / w, H / h)
-        if abs(f - 1.0) > 0.005:
-            sz = (max(1, int(w * f)), max(1, int(h * f)))
-            rgb = cv2.resize(rgb, sz, interpolation=cv2.INTER_AREA if f < 1 else cv2.INTER_LINEAR)
-            alpha = cv2.resize(alpha, sz)
-        return rgb, alpha
+    def _resize(img, nw, nh, up_quality):
+        h, w = img.shape[:2]
+        if (nw, nh) == (w, h):
+            return img
+        if nw < w:
+            it = cv2.INTER_AREA                      # reduzir: sem serrilhado
+        else:
+            it = cv2.INTER_LANCZOS4 if up_quality else cv2.INTER_CUBIC
+        return cv2.resize(img, (nw, nh), interpolation=it)
 
-    @staticmethod
-    def _place(canvas, rgb, alpha, cx, cy, scale):
+    def _place(self, canvas, ly, rgb, alpha, fit, post_adjust):
         H, W = canvas.shape[:2]
-        if abs(scale - 1.0) > 0.002:
-            nw, nh = max(1, int(rgb.shape[1] * scale)), max(1, int(rgb.shape[0] * scale))
-            it = cv2.INTER_AREA if scale < 1 else cv2.INTER_LINEAR
-            rgb = cv2.resize(rgb, (nw, nh), interpolation=it)
-            if alpha is not None:
-                alpha = cv2.resize(alpha, (nw, nh), interpolation=it)
         h, w = rgb.shape[:2]
-        x0 = int(round((cx + 0.5) * W - w / 2)); y0 = int(round((cy + 0.5) * H - h / 2))
-        xa, ya, xb, yb = max(0, x0), max(0, y0), min(W, x0 + w), min(H, y0 + h)
+        f = fit * ly.scale
+        nw, nh = max(1, int(round(w * f))), max(1, int(round(h * f)))
+        if abs(nw - w) <= 1 and abs(nh - h) <= 1:   # praticamente 1:1 -> original, sem reamostrar
+            nw, nh = w, h
+        if ly.kind == "camera":
+            r = self._resize(rgb, nw, nh, False)
+            a = self._resize(alpha, nw, nh, False) if alpha is not None else None
+            a = apply_mask(ly, a, (nh, nw))
+        else:
+            key = (id(rgb), nw, nh, color_key(ly) if post_adjust else None,
+                   json.dumps(ly.mask) if len(ly.mask) > 1 else "", ly.feather, ly.mask_inv)
+            if ly._pc[0] == key:
+                r, a = ly._pc[1]
+            else:
+                r = self._resize(rgb, nw, nh, ly.kind == "image")
+                if post_adjust:
+                    r = adjust(ly, r)
+                a = self._resize(alpha, nw, nh, True) if alpha is not None else None
+                a = apply_mask(ly, a, (nh, nw))
+                ly._pc = (key, (r, a))
+        x0 = int(round((ly.x + 0.5) * W - nw / 2)); y0 = int(round((ly.y + 0.5) * H - nh / 2))
+        xa, ya, xb, yb = max(0, x0), max(0, y0), min(W, x0 + nw), min(H, y0 + nh)
         if xa >= xb or ya >= yb:
             return
         sx, sy = xa - x0, ya - y0
-        src = rgb[sy:sy + yb - ya, sx:sx + xb - xa]
-        if alpha is None:                                   # camada opaca: copia direto
+        src = r[sy:sy + yb - ya, sx:sx + xb - xa]
+        if a is None:                                       # camada opaca: copia direto
             canvas[ya:yb, xa:xb] = src
             return
-        wgt = alpha[sy:sy + yb - ya, sx:sx + xb - xa].astype(np.float32) * (1 / 255.0)
+        wgt = a[sy:sy + yb - ya, sx:sx + xb - xa].astype(np.float32) * (1 / 255.0)
         roi = canvas[ya:yb, xa:xb]
         canvas[ya:yb, xa:xb] = cv2.blendLinear(np.ascontiguousarray(src), np.ascontiguousarray(roi), wgt, 1.0 - wgt)
 
     def _render_layer(self, ly, cam_frame, W, H):
+        """devolve (imagem original, alpha ou None, fator pra caber na tela, ajustar cor depois?)"""
         if ly.kind == "camera":
             if cam_frame is None:
                 if self.live:
-                    return None, None
+                    return None, None, 1, False
                 ph = np.full((H, W, 3), 60, np.uint8)       # marcador da webcam (so no preview)
                 sc = W / 1280
                 cv2.putText(ph, "WEBCAM", (int(W / 2 - 120 * sc), int(H / 2 + 16 * sc)), cv2.FONT_HERSHEY_SIMPLEX,
                             1.7 * sc, (200, 200, 210), max(1, int(3 * sc)), cv2.LINE_AA)
-                return ph, np.full((H, W), 70, np.uint8)
+                return ph, np.full((H, W), 70, np.uint8), 1.0, False
             cf = adjust(ly, cam_frame)
-            if not ly.remove_bg:
-                return cf, None
-            m = self.cam_mask
-            if m is None or m.shape[:2] != cam_frame.shape[:2]:
-                return cf, None
-            return cf, m
+            m = self.cam_mask if ly.remove_bg else None
+            if m is not None and m.shape[:2] != cam_frame.shape[:2]:
+                m = None
+            return cf, m, 1.0, False
         if ly.kind == "image":
             if ly.img is None:
-                return None, None
-            fk = (W, H, color_key(ly))
-            if ly._fitc[0] != fk:
-                rgb, a = self._fit(ly.img[:, :, :3].copy(), ly.img[:, :, 3].copy(), W, H)
-                ly._fitc = (fk, (adjust(ly, rgb), None if ly.opaque else a))
-            return ly._fitc[1]
+                return None, None, 1, False
+            ck = color_key(ly)
+            if ly._fitc[0] != ck:                      # cor aplicada no original (uma vez)
+                ly._fitc = (ck, (adjust(ly, np.ascontiguousarray(ly.img[:, :, :3])),
+                                 None if ly.opaque else np.ascontiguousarray(ly.img[:, :, 3])))
+            rgb, a = ly._fitc[1]
+            h, w = rgb.shape[:2]
+            return rgb, a, min(W / w, H / h), False
         if ly.kind == "video":
             p = ly.player
             if p is None or p.frame is None:
-                return None, None
+                return None, None, 1, False
             if p.ended and not ly.loop and ly.trigger == "hotkey":
                 ly.visible = False
-                return None, None
-            key = (p.n, W, H, color_key(ly))
-            if ly._vc[0] != key:
-                fr = p.frame
-                h, w = fr.shape[:2]
-                f = min(W / w, H / h)
-                if abs(f - 1) > 0.005:
-                    fr = cv2.resize(fr, (max(1, int(w * f)), max(1, int(h * f))),
-                                    interpolation=cv2.INTER_AREA if f < 1 else cv2.INTER_LINEAR)
-                ly._vc = (key, adjust(ly, fr))
-            return ly._vc[1], None
-        return None, None
+                return None, None, 1, False
+            fr = p.frame
+            h, w = fr.shape[:2]
+            return fr, None, min(W / w, H / h), True   # cor ajustada depois de redimensionar (mais leve)
+        return None, None, 1, False
 
     def compose(self, cam_frame, W, H):
         canvas = np.zeros((H, W, 3), np.uint8)
@@ -958,11 +976,10 @@ class Engine:
         for ly in order:
             if not ly.visible:
                 continue
-            rgb, alpha = self._render_layer(ly, cam_frame, W, H)
+            rgb, alpha, fit, post = self._render_layer(ly, cam_frame, W, H)
             if rgb is None:
                 continue
-            alpha = apply_mask(ly, alpha, rgb.shape)
-            self._place(canvas, rgb, alpha, ly.x, ly.y, ly.scale)
+            self._place(canvas, ly, rgb, alpha, fit, post)
         return canvas
 
     def loop(self):
@@ -996,8 +1013,8 @@ class Engine:
                 now = time.time()
                 if kicked or now - last_pv >= 1 / 30:       # preview na hora quando algo muda
                     last_pv = now
-                    pv = canvas if W <= 960 else cv2.resize(canvas, (960, int(960 * H / W)), interpolation=cv2.INTER_AREA)
-                    ok, buf = cv2.imencode(".jpg", pv, [cv2.IMWRITE_JPEG_QUALITY, 72])
+                    pv = canvas if W <= 1600 else cv2.resize(canvas, (1600, int(1600 * H / W)), interpolation=cv2.INTER_AREA)
+                    ok, buf = cv2.imencode(".jpg", pv, [cv2.IMWRITE_JPEG_QUALITY, 90])
                     if ok:
                         with self.jcond:
                             self.jpeg = buf.tobytes(); self.jpeg_n += 1
