@@ -40,7 +40,7 @@ try:
 except Exception:
     HAVE_KB = False
 
-VERSION = "1.0.0"
+VERSION = "1.0.1"
 VIDEO_EXT = (".mp4", ".mov", ".webm", ".avi", ".mkv", ".m4v")
 
 # ---------------- arquivos (aceitam acento no caminho) --------------------------
@@ -1329,6 +1329,26 @@ def main():
     if "--selftest" in sys.argv:
         selftest()
     local = "http://127.0.0.1:%d" % PORT
+    # ja tem um Meikam aberto? (o Windows deixa 2 programas na mesma porta e o antigo continua respondendo)
+    try:
+        import urllib.request
+        with urllib.request.urlopen(local + "/api/state", timeout=1.5) as r:
+            other = json.loads(r.read().decode("utf-8", "replace"))
+        ver = other.get("version", "antiga")
+        print("\n[!] Ja tem um Meikam aberto neste PC (versao %s)." % ver)
+        if ver == VERSION:
+            print("    Usando o que ja esta aberto.")
+            webbrowser.open(SITE_URL)
+            time.sleep(2)
+            return
+        print("    Feche a outra janela preta do Meikam (ou finalize python.exe / Meikam.exe")
+        print("    no Gerenciador de Tarefas) e abra o Meikam de novo.")
+        input("\nEnter para fechar...")
+        return
+    except SystemExit:
+        raise
+    except Exception:
+        pass
     url = local if ("--local" in sys.argv or os.environ.get("MEIKAM_LOCAL")) else SITE_URL
     try:
         ctypes.windll.kernel32.SetConsoleTitleW("Meikam - nao feche esta janela")
