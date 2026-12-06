@@ -252,6 +252,10 @@ input[type=range]:disabled{opacity:.35}
 .seek .rad::after{content:"";position:absolute;inset:-6px;border-radius:50%;border:1px solid var(--a);animation:ping 1.6s infinite}
 @keyframes ping{from{transform:scale(.5);opacity:1}to{transform:scale(1.8);opacity:0}}
 .sacts{display:flex;align-items:center;gap:14px;flex-wrap:wrap;justify-content:space-between}
+.perm{display:none;margin:-6px 0 20px;padding:14px 16px;border:1px solid var(--a);background:rgba(var(--amr,195,240,43),.06);line-height:1.6;color:var(--tx)}
+.perm.on{display:block;animation:itemIn .45s var(--ez)}
+.perm b{color:var(--a);font-weight:500}
+.perm .lbl{margin-bottom:6px}
 .small{font:10px var(--mono);color:var(--dm);letter-spacing:.06em;line-height:1.6;margin-top:16px}
 @media (max-width:1100px){.app{grid-template-columns:minmax(0,1fr) 300px}.pop{right:316px}.sgrid{grid-template-columns:1fr}}
 `;
@@ -267,8 +271,10 @@ const HTML = `
      <div class="sstep"><i>02</i><b>Abra o Meikam.exe</b><small>Extraia o zip e dê dois cliques. Se o Windows avisar, clique em <b>Mais informações → Executar assim mesmo</b>, e depois <b>Sim</b>.</small></div>
      <div class="sstep"><i>03</i><b>Volte pra cá</b><small>O painel conecta sozinho. Se o navegador perguntar sobre <b>dispositivos da rede local</b>, clique em <b>Permitir</b>.</small></div>
    </div>
+   <div class="perm" id="suPerm"></div>
    <div class="sacts">
-     <a class="btn" id="suDl" target="_blank" rel="noopener">Baixar Meikam para Windows</a>
+     <div style="display:flex;gap:8px;flex-wrap:wrap"><a class="btn" id="suDl" target="_blank" rel="noopener">Baixar Meikam para Windows</a>
+     <a class="btn ghost" id="suOff" href="http://127.0.0.1:8777" target="_blank" rel="noopener" title="Funciona sempre que o Meikam estiver aberto">Abrir painel offline</a></div>
      <div class="seek"><span class="rad"></span><span id="suSeek">procurando o Meikam neste PC…</span></div>
    </div>
    <div class="small">Sua webcam e seus arquivos ficam só no seu PC: nada é enviado pra internet.</div>
@@ -408,13 +414,33 @@ function mount(host, opt) {
 
  /* ---------- conexao com o programa ---------- */
  function showView(conn){$('#vSetup').classList.toggle('on',!conn);$('#vApp').classList.toggle('on',conn)}
- let polling=false;
+ let polling=false,probing=false;
+ async function lna(){
+   if(opt.standalone)return 'granted';
+   for(const n of ['loopback-network','local-network-access','local-network']){try{return (await navigator.permissions.query({name:n})).state}catch(e){}}
+   return 'granted';
+ }
+ function permBox(st){
+   const b=$('#suPerm');
+   if(st==='prompt'){b.innerHTML='<div class="lbl">Falta uma permissão</div>O navegador está perguntando se este site pode acessar <b>dispositivos da rede local</b> (é o Meikam no seu PC). Clique em <b>Permitir</b> no aviso perto da barra de endereço. Se não aparecer, clique no ícone à esquerda do endereço e libere <b>Rede local</b>.';b.classList.add('on')}
+   else if(st==='denied'){b.innerHTML='<div class="lbl">Acesso bloqueado</div>O navegador está bloqueando o site de falar com o Meikam. Clique no ícone à esquerda do endereço (cadeado / ajustes) → <b>Configurações do site</b> → <b>Acesso à rede local</b> (ou <b>Dispositivos da rede local</b>) → <b>Permitir</b>, e recarregue a página. Ou use o <b>painel offline</b>.';b.classList.add('on')}
+   else b.classList.remove('on');
+ }
  async function poll(){
    if(polling)return;polling=true;
    try{
-     const s=await api('/api/state',null,undefined,1800);
+     let ms=1800;
+     if(!connected){
+       const st=await lna();permBox(st);
+       if(st==='denied')throw 0;
+       if(st==='prompt'){                         // espera a pessoa responder o aviso: sem tempo limite
+         if(probing)throw 0;probing=true;$('#suSeek').textContent='aguardando sua permissão…';
+         ms=600000;
+       }
+     }
+     let s;try{s=await api('/api/state',null,undefined,ms)}finally{probing=false}
      if(!s||s.engine!=='meikam')throw 0;
-     if(!connected){connected=true;showView(true);frameLoop();setTimeout(layout,30);if(firstConn&&!opt.standalone)toast('Meikam conectado','ok');firstConn=false}
+     if(!connected){connected=true;permBox('granted');showView(true);frameLoop();setTimeout(layout,30);if(firstConn&&!opt.standalone)toast('Meikam conectado','ok');firstConn=false}
      if(Date.now()<busyUntil||drag||ldrag){S.live=s.live;S.warn=s.warn;S.ometv=s.ometv;S.stats=s.stats;topbar();return}
      const sz=(s.W!==S.W||s.H!==S.H),chg=s.scene!==S.scene;S=s;
      if(chg){sel=null;openId=null;sig=''}
@@ -422,7 +448,7 @@ function mount(host, opt) {
    }catch(e){
      if(connected){connected=false;toast('O Meikam foi fechado','bad')}
      showView(false);
-     $('#suSeek').textContent='procurando o Meikam neste PC…';
+     if(!probing)$('#suSeek').textContent='procurando o Meikam neste PC…';
    }finally{polling=false}
  }
  function signature(){return JSON.stringify(S.layers.map(l=>[l.id,l.name,l.visible,l.trigger,l.hotkey,l.loop,l.remove_bg,l.mask.length,l.feather,l.mask_inv,l.kind,!!(l.bri||l.con!==100||l.sat!==100||l.tmp)]))}
