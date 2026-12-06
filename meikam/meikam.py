@@ -40,7 +40,7 @@ try:
 except Exception:
     HAVE_KB = False
 
-VERSION = "1.2.0"
+VERSION = "1.2.1"
 VIDEO_EXT = (".mp4", ".mov", ".webm", ".avi", ".mkv", ".m4v")
 
 # ---------------- arquivos (aceitam acento no caminho) --------------------------
@@ -162,6 +162,8 @@ class VideoPlayer:
         self.thumb = None
         self.w = self.h = None
         self.ended = False
+        self.pos = 0.0              # segundos tocados
+        self.dur = 0.0              # duracao do video
         self._restart = False
         self._stop = False
         threading.Thread(target=self._run, daemon=True).start()
@@ -181,6 +183,8 @@ class VideoPlayer:
         fps = cap.get(cv2.CAP_PROP_FPS) or 24.0
         if fps < 1 or fps > 240:
             fps = 24.0
+        tot = cap.get(cv2.CAP_PROP_FRAME_COUNT) or 0
+        self.dur = tot / fps if tot > 0 else 0.0
         ok, fr = cap.read()
         if ok:
             self.h, self.w = fr.shape[:2]
@@ -196,6 +200,7 @@ class VideoPlayer:
                 if ok:
                     self.frame = fr; self.n += 1
                 idx = 1
+                self.pos = idx / fps
                 t0 = time.time()
                 self.ended = False
                 continue
@@ -218,6 +223,7 @@ class VideoPlayer:
                     self.ended = True
                 continue
             idx += 1
+            self.pos = idx / fps
             self.frame = fr
             self.n += 1
         cap.release()
@@ -274,9 +280,16 @@ class Layer:
     def opacity(self, now):
         """opacidade agora (fades). None = nao desenhar."""
         if self.visible:
+            op = 1.0
             if self.fin > 0 and now - self._vt < self.fin:
-                return max(0.0, (now - self._vt) / self.fin)
-            return 1.0
+                op = max(0.0, (now - self._vt) / self.fin)
+            p = self.player
+            if self.kind == "video" and not self.loop and p is not None and self.fout > 0:
+                if p.ended:
+                    return 0.0                        # ja terminou de sumir
+                if p.dur > 0:                         # some aos poucos nos ultimos segundos do video
+                    op = min(op, max(0.0, (p.dur - p.pos) / min(self.fout, p.dur)))
+            return op
         if self.fout > 0 and self._ht and now - self._ht < self.fout:
             return max(0.0, 1 - (now - self._ht) / self.fout)
         return None
@@ -990,9 +1003,9 @@ class Engine:
             if p is None or p.frame is None:
                 return None, None, 1, False
             if p.ended and not ly.loop and ly.trigger == "hotkey" and ly.visible:
-                ly.set_visible(False)                  # terminou: some (com fade de saida, se tiver)
-                if ly.fout <= 0:
-                    return None, None, 1, False
+                ly.set_visible(False)                  # terminou (o fade de saida ja aconteceu no fim do video)
+                ly._ht = 0
+                return None, None, 1, False
             fr = p.frame
             h, w = fr.shape[:2]
             return fr, None, min(W / w, H / h), True   # cor ajustada depois de redimensionar (mais leve)

@@ -502,6 +502,8 @@ function mount(host, opt) {
    $('#stage').classList.toggle('live',!!S.live);
    const o=$('#omeBtn');if(!o.dataset.busy)o.classList.toggle('on',!!S.ometv);
    $('#guide').classList.toggle('on',!!S.ometv);
+   $('.sfoot b').textContent='v'+(S.version||'1');
+   if(S.version&&!oldWarned&&verLt(S.version,'1.2.1')){oldWarned=true;toast('Seu Meikam está desatualizado (v'+esc(S.version)+'). Fades e biblioteca precisam da versão nova: <a href="'+(opt.download||DL_URL)+'" style="color:var(--a)">baixar Meikam</a>, feche o antigo e abra o novo.','bad',14000)}
    $('#kbinfo').innerHTML=S.have_kb&&S.admin?'<b style="color:var(--ok2)">teclas globais</b>':'teclas: só aqui';
    $('#cnt').textContent=S.layers.length?String(S.layers.length).padStart(2,'0'):'';
    $('#empty').classList.toggle('on',!S.layers.length);
@@ -523,11 +525,13 @@ function mount(host, opt) {
  };
  $('#omeDone').onclick=()=>{if(S.ometv)$('#omeBtn').click()};
 
+ const pendName={};let oldWarned=false;const verLt=(a,b)=>{const x=a.split('.').map(Number),y=b.split('.').map(Number);for(let i=0;i<3;i++){if((x[i]||0)!==(y[i]||0))return (x[i]||0)<(y[i]||0)}return false};
  /* ---------- cenas ---------- */
  let scSig='';
  function renderScenes(force){
-   const sc=S.scenes||[],cur=sc.find(x=>x.id===S.scene);
    if($('#scl .sc[contenteditable=true]'))return;
+   (S.scenes||[]).forEach(x=>{const p=pendName[x.id];if(!p)return;if(p.t>Date.now())x.name=p.v;else delete pendName[x.id]});
+   const sc=S.scenes||[],cur=sc.find(x=>x.id===S.scene);
    const g=JSON.stringify([sc.map(x=>[x.id,x.name,x.hotkey]),S.scene]);if(!force&&g===scSig)return;
    const first=!scSig;scSig=g;
    $('#scn').textContent=sc.length>1?String(sc.length).padStart(2,'0'):'';
@@ -549,7 +553,7 @@ function mount(host, opt) {
  }
  function renameScene(b,x){
    b.textContent=x.name;b.contentEditable=true;b.focus();const r=document.createRange();r.selectNodeContents(b);const sl=window.getSelection();sl.removeAllRanges();sl.addRange(r);
-   const done=()=>{b.contentEditable=false;b.onblur=null;const v=b.textContent.trim()||x.name;x.name=v;api('/api/scene/'+x.id,'POST',{name:v});renderScenes(true)};
+   const done=()=>{b.contentEditable=false;b.onblur=null;const v=b.textContent.trim()||x.name;x.name=v;pendName[x.id]={v,t:Date.now()+2500};api('/api/scene/'+x.id,'POST',{name:v});renderScenes(true)};
    b.onkeydown=e=>{e.stopPropagation();if(e.key===' '){e.preventDefault();document.execCommand('insertText',false,' ');return}if(e.key==='Enter'){e.preventDefault();b.blur()}if(e.key==='Escape'){b.textContent=x.name;b.blur()}};
    b.onblur=done;
  }
