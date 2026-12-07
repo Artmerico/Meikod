@@ -503,7 +503,7 @@ function mount(host, opt) {
    const o=$('#omeBtn');if(!o.dataset.busy)o.classList.toggle('on',!!S.ometv);
    $('#guide').classList.toggle('on',!!S.ometv);
    $('.sfoot b').textContent='v'+(S.version||'1');
-   if(S.version&&!oldWarned&&verLt(S.version,'1.2.1')){oldWarned=true;toast('Seu Meikam está desatualizado (v'+esc(S.version)+'). Fades e biblioteca precisam da versão nova: <a href="'+(opt.download||DL_URL)+'" style="color:var(--a)">baixar Meikam</a>, feche o antigo e abra o novo.','bad',14000)}
+   if(S.version&&!oldWarned&&verLt(S.version,'1.3.0')){oldWarned=true;toast('Seu Meikam está desatualizado (v'+esc(S.version)+'). Fades e biblioteca precisam da versão nova: <a href="'+(opt.download||DL_URL)+'" style="color:var(--a)">baixar Meikam</a>, feche o antigo e abra o novo.','bad',14000)}
    $('#kbinfo').innerHTML=S.have_kb&&S.admin?'<b style="color:var(--ok2)">teclas globais</b>':'teclas: só aqui';
    $('#cnt').textContent=S.layers.length?String(S.layers.length).padStart(2,'0'):'';
    $('#empty').classList.toggle('on',!S.layers.length);
@@ -590,6 +590,7 @@ function mount(host, opt) {
      h+=`<div class="f"><span>Aparecer</span><div class="seg" data-k="trigger"><i></i><b data-v="always" class="${l.trigger==='always'?'on':''}">Sempre</b><b data-v="hotkey" class="${l.trigger==='hotkey'?'on':''}">Na tecla</b></div></div>`;
      if(l.trigger==='hotkey')h+=`<div class="f"><span>Tecla</span><div class="r"><button class="mini key" data-a="key">${l.hotkey?esc(keyLabel(l.hotkey)):'Definir'}</button><button class="mini" data-a="test">${ico('play',10)}Testar</button></div></div>`;
    }
+   h+=`<div class="f"><span>Opacidade</span><div class="rng"><input type="range" min="0" max="100" value="${l.op??100}" data-k="op" data-u="%"><em>${l.op??100}%</em></div></div>`;
    if(l.kind!=='camera'){
      const fs=(k,lab)=>`<div class="f"><span>${lab}</span><div class="rng"><input type="range" min="0" max="5" step="0.1" value="${l[k]||0}" data-k="${k}" data-u="s"><em>${(+(l[k]||0)).toFixed(1)}s</em></div></div>`;
      h+=fs('fin','Fade de entrada')+fs('fout','Fade de saída');
@@ -647,7 +648,7 @@ function mount(host, opt) {
        c.querySelectorAll('b').forEach(x=>x.classList.toggle('on',x===b));posSeg();setTimeout(()=>{sig='';renderList()},260)});
      else if(c.type==='range'){const u=c.dataset.u||'';
        c.oninput=()=>{l[k]=+c.value;c.nextElementSibling.textContent=(u==='s'?(+c.value).toFixed(1):c.value)+u;push(l.id,{[k]:+c.value})};
-       c.ondblclick=()=>{c.value={bri:0,con:100,sat:100,tmp:0,feather:0,fin:0,fout:0}[k];c.oninput()}}
+       c.ondblclick=()=>{c.value={bri:0,con:100,sat:100,tmp:0,feather:0,fin:0,fout:0,op:100}[k];c.oninput()}}
    });
    el.querySelectorAll('[data-a]').forEach(b=>b.onclick=e=>{e.stopPropagation();act(b.dataset.a,l,b,el)});
  }

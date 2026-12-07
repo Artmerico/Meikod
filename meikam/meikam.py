@@ -40,7 +40,7 @@ try:
 except Exception:
     HAVE_KB = False
 
-VERSION = "1.2.1"
+VERSION = "1.3.0"
 VIDEO_EXT = (".mp4", ".mov", ".webm", ".avi", ".mkv", ".m4v")
 
 # ---------------- arquivos (aceitam acento no caminho) --------------------------
@@ -245,6 +245,7 @@ class Layer:
         self.visible = True
         self.fin = 0.0              # fade de entrada (s)
         self.fout = 0.0             # fade de saida (s)
+        self.alpha = 100            # transparencia: 0..100 (100 = solida)
         self._vt = 0.0              # quando ficou visivel
         self._ht = 0.0              # quando sumiu
         self.mask = []              # pontos [u,v] 0..1 dentro da camada
@@ -338,7 +339,7 @@ class Layer:
                 "mask_inv": self.mask_inv, "w": bw, "h": bh,
                 "sw": (self.src_size() or (bw, bh))[0], "sh": (self.src_size() or (bw, bh))[1],
                 "bri": self.bri, "con": self.con, "sat": self.sat, "tmp": self.tmp,
-                "fin": self.fin, "fout": self.fout,
+                "fin": self.fin, "fout": self.fout, "op": self.alpha,
                 "ended": bool(self.player and self.player.ended)}
 
 def color_key(ly):
@@ -417,7 +418,7 @@ def layer_from(ld, new_id=False):
     for k in ("loop", "remove_bg", "mask_inv"):
         setattr(ly, k, bool(ld.get(k, getattr(ly, k))))
     ly.feather = int(ld.get("feather", 0))
-    ly.fin = float(ld.get("fin", 0)); ly.fout = float(ld.get("fout", 0))
+    ly.fin = float(ld.get("fin", 0)); ly.fout = float(ld.get("fout", 0)); ly.alpha = int(ld.get("op", 100))
     ly.bri = int(ld.get("bri", 0)); ly.con = int(ld.get("con", 100))
     ly.sat = int(ld.get("sat", 100)); ly.tmp = int(ld.get("tmp", 0))
     ly.mask = norm_mask(ld.get("mask", []))
@@ -670,6 +671,7 @@ class Engine:
         if "tmp" in p: ly.tmp = max(-100, min(int(p["tmp"]), 100))
         if "fin" in p: ly.fin = max(0.0, min(float(p["fin"]), 10.0))
         if "fout" in p: ly.fout = max(0.0, min(float(p["fout"]), 10.0))
+        if "op" in p: ly.alpha = max(0, min(int(p["op"]), 100))
         if "loop" in p:
             ly.loop = bool(p["loop"])
             if ly.player:
@@ -1024,6 +1026,8 @@ class Engine:
             if rgb is None:
                 continue
             op2 = ly.opacity(now)                          # pode ter mudado (video terminou)
+            if op2 is not None:
+                op2 *= ly.alpha / 100.0                    # transparencia da camada
             if op2 is None or op2 <= 0.003:
                 continue
             self._place(canvas, ly, rgb, alpha, fit, post, op2)
@@ -1225,7 +1229,7 @@ def lib_add():
             return jsonify(ok=False, msg="nao consegui baixar: %s" % str(e)[:80])
     kind = "video" if os.path.splitext(fn)[1].lower() in VIDEO_EXT else "image"
     ly = ENG.add_layer(kind, name, dst)
-    props = {k: v for k, v in (d.get("props") or {}).items() if k in ("trigger", "loop", "fin", "fout", "hotkey")}
+    props = {k: v for k, v in (d.get("props") or {}).items() if k in ("trigger", "loop", "fin", "fout", "hotkey", "op")}
     if props:
         ENG.update_layer(ly.id, props)
     if d.get("bottom"):                                  # fundo: vai pra tras de tudo
