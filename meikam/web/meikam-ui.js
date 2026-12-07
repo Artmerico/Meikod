@@ -5,7 +5,7 @@
 (function () {
 'use strict';
 const DL_URL = 'https://github.com/Artmerico/Meikod/releases/download/meikam/Meikam.zip';
-const LATEST = '1.12.0';            // versao mais nova do Meikam.exe (atualize junto com o VERSION do meikam.py)
+const LATEST = '1.13.0';            // versao mais nova do Meikam.exe (atualize junto com o VERSION do meikam.py)
 
 const CSS = `
 :host{display:block;height:100%;min-height:0;min-width:0;color:var(--tx,#f1f1f1);font-family:var(--fb,'Ubuntu',system-ui,sans-serif);font-size:13px;
@@ -452,6 +452,9 @@ const HTML = `
   <div class="pf"><label>Webcam real (Modo OmeTV)</label><div class="r"><select class="sel2" id="cfPnp"></select></div></div>
   <div class="pf"><label>Resolução</label><div class="r"><select class="sel2" id="cfRes">
     <option value="1920x1080">1920 × 1080</option><option value="1280x720">1280 × 720</option><option value="960x540">960 × 540</option></select></div></div>
+  <div class="pf"><label>Quadros por segundo</label><div class="r"><select class="sel2" id="cfFps">
+    <option value="30">30 fps</option><option value="60">60 fps (webcam de 60 e PC forte)</option></select></div>
+    <div class="note">60 fps fica mais liso, mas pesa o dobro. Se travar, volte pra 30 ou use 1280 × 720.</div></div>
   <div class="pf"><div class="f" style="border:0;min-height:26px"><span>Espelhar webcam</span><span class="sw" id="cfMir"></span></div></div>
   <div class="pf"><div class="note" id="cfNote"></div></div>
   <div class="pf" style="flex-direction:row;justify-content:flex-end"><button class="btn" id="cfSave">Salvar</button></div>
@@ -1274,7 +1277,7 @@ function mount(host, opt) {
    e.stopPropagation();if(pop.classList.contains('on')){closePop();return}
    pop.classList.add('on');$('#setBtn').classList.add('act');
    const c=$('#cfCam'),nm=S.cam_names||[];c.innerHTML='';const n=nm.length||6;for(let i=0;i<n;i++)c.innerHTML+=`<option value="${i}">${nm[i]?esc(nm[i])+(nm[i]===S.vcam?' (Meikam)':''):'Câmera '+i}</option>`;c.value=S.cam_index;
-   $('#cfRes').value=S.W+'x'+S.H;cfMir=!!S.mirror;$('#cfMir').classList.toggle('on',cfMir);expUI();
+   $('#cfRes').value=S.W+'x'+S.H;$('#cfFps').value=String(S.fps>=50?60:30);cfMir=!!S.mirror;$('#cfMir').classList.toggle('on',cfMir);expUI();
    $('#cfCamInfo').innerHTML=S.live?('Webcam: <b>'+((S.stats&&S.stats.cam)||0)+' fps</b>'+(S.cam_info?' · '+esc(S.cam_info):'')+(S.stats&&S.stats.seg?' · recorte '+S.stats.seg+' ms':'')):'Ligue a câmera pra ver os fps da webcam.';
    $('#cfNote').className='note'+(S.admin?' ok':' bad');
    $('#cfNote').innerHTML=S.admin?'Rodando como administrador: Modo OmeTV e teclas em qualquer janela funcionam.':'Sem administrador: feche o Meikam e abra de novo clicando <b>Sim</b> no aviso do Windows.';
@@ -1297,7 +1300,7 @@ function mount(host, opt) {
  };
  $('#cfSave').onclick=async()=>{
    const [W,H]=$('#cfRes').value.split('x').map(Number);$('#cfSave').textContent='Salvando…';
-   await api('/api/settings','POST',{cam_index:+$('#cfCam').value,W,H,mirror:cfMir,pnp_id:$('#cfPnp').value},30000);
+   await api('/api/settings','POST',{cam_index:+$('#cfCam').value,W,H,fps:+$('#cfFps').value,mirror:cfMir,pnp_id:$('#cfPnp').value},30000);
    $('#cfSave').textContent='Salvar';closePop();await poll();layout();toast('Configurações salvas','ok');
  };
 

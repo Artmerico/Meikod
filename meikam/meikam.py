@@ -40,7 +40,7 @@ try:
 except Exception:
     HAVE_KB = False
 
-VERSION = "1.12.0"
+VERSION = "1.13.0"
 VIDEO_EXT = (".mp4", ".mov", ".webm", ".avi", ".mkv", ".m4v")
 
 # ---------------- arquivos (aceitam acento no caminho) --------------------------
@@ -661,6 +661,8 @@ class Engine:
         self.ometv = False
         self.ometv_until = 0
         self.rec = None              # gravacao da webcam em andamento
+        self.pv_canvas = None
+        self.pv_evt = threading.Event()
         self.hist = {}               # desfazer/refazer por cena: id -> {"u": [...], "r": [...]}
         self._hist_t = 0.0
         self._hist_k = None
@@ -775,7 +777,7 @@ class Engine:
         self.W = int(s.get("W", self.W)); self.H = int(s.get("H", self.H))
         if s.get("qv", 0) < 2 and (self.W, self.H) == (1280, 720):   # cenas antigas: sobe pra 1080p
             self.W, self.H = 1920, 1080
-        self.FPS = int(s.get("fps", self.FPS)); self.cam_index = int(s.get("cam_index", 0)); self.cam_name = s.get("cam_name", "")
+        self.FPS = 60 if int(s.get("fps", self.FPS)) >= 45 else 30; self.cam_index = int(s.get("cam_index", 0)); self.cam_name = s.get("cam_name", "")
         self.mirror = bool(s.get("mirror", False)); self.pnp_id = s.get("pnp_id", "")
         self.exp_manual = bool(s.get("exp_manual", False)); self.exp = int(s.get("exp", -6))
         raw = d.get("scenes") or [{"id": uuid.uuid4().hex[:8], "name": "Cena 1", "hotkey": "", "layers": d.get("layers", [])}]
@@ -1115,7 +1117,7 @@ class Engine:
         c.set(cv2.CAP_PROP_FRAME_HEIGHT, ch)
         if order == "size_first":
             c.set(cv2.CAP_PROP_FOURCC, mj)
-        c.set(cv2.CAP_PROP_FPS, 30)
+        c.set(cv2.CAP_PROP_FPS, self.FPS)
         try:
             c.set(cv2.CAP_PROP_BUFFERSIZE, 1)
         except Exception:
@@ -1167,8 +1169,9 @@ class Engine:
         if self.W > 1280:   # se a webcam nao aguentar 1080p rapido, captura em 720p (a cena continua 1080p)
             tries += [(cv2.CAP_DSHOW, "mjpg_first", (1280, 720)), (cv2.CAP_MSMF, "mjpg_first", (1280, 720))]
         best, best_fps, info = None, 0.0, ""
+        good = self.FPS * 0.85                              # 30 -> 25,5 · 60 -> 51
         for be, order, size in tries:
-            if best_fps >= 24:
+            if best_fps >= good:
                 break
             try:
                 c, fps = self._try_open(be, order, size)
@@ -1257,7 +1260,7 @@ class Engine:
                 self.warn = ""
             W, H = self.W, self.H
             if fr.shape[1] != W or fr.shape[0] != H:
-                fr = cv2.resize(fr, (W, H), interpolation=cv2.INTER_AREA if fr.shape[1] > W else cv2.INTER_CUBIC)
+                fr = cv2.resize(fr, (W, H), interpolation=cv2.INTER_AREA if fr.shape[1] > W else cv2.INTER_LINEAR)
             if self.mirror:
                 fr = cv2.flip(fr, 1)
             self.cam_frame = fr
@@ -1482,14 +1485,8 @@ class Engine:
                         self.warn = "erro na camera virtual"
                         print("[aviso]", e)
                 now = time.time()
-                if kicked or now - last_pv >= 1 / 30:       # preview na hora quando algo muda
-                    last_pv = now
-                    pv = canvas if W <= 1600 else cv2.resize(canvas, (1600, int(1600 * H / W)), interpolation=cv2.INTER_AREA)
-                    ok, buf = cv2.imencode(".jpg", pv, [cv2.IMWRITE_JPEG_QUALITY, 90])
-                    if ok:
-                        with self.jcond:
-                            self.jpeg = buf.tobytes(); self.jpeg_n += 1
-                            self.jcond.notify_all()
+                self.pv_canvas = canvas                     # o preview do painel e feito em outra thread (nao segura a camera)
+                self.pv_evt.set()
                 k += 1
                 if now - t0 >= 1:
                     self.stats["out"] = k; k = 0; t0 = now
@@ -1505,6 +1502,32 @@ class Engine:
             kicked = self.kick.wait(d)
             if kicked:
                 self.kick.clear()
+
+    def _preview_loop(self):
+        """JPEG do painel: menor e no maximo 20 fps quando ao vivo, pra sobrar processador pra camera"""
+        last = 0.0
+        while True:
+            self.pv_evt.wait(); self.pv_evt.clear()
+            c = self.pv_canvas
+            if c is None:
+                continue
+            gap = (1 / 20) if self.live else (1 / 30)
+            d = gap - (time.time() - last)
+            if d > 0:
+                time.sleep(d)
+                c = self.pv_canvas
+            last = time.time()
+            try:
+                H, W = c.shape[:2]
+                mw = 1280 if self.live else 1600
+                pv = c if W <= mw else cv2.resize(c, (mw, int(mw * H / W)), interpolation=cv2.INTER_AREA)
+                ok, buf = cv2.imencode(".jpg", pv, [cv2.IMWRITE_JPEG_QUALITY, 82 if self.live else 90])
+                if ok:
+                    with self.jcond:
+                        self.jpeg = buf.tobytes(); self.jpeg_n += 1
+                        self.jcond.notify_all()
+            except Exception as e:
+                print("[preview]", e)
 
     def wait(self, cond, secs):
         end = time.time() + secs
@@ -1582,7 +1605,7 @@ def live():
 @app.route("/api/settings", methods=["POST"])
 def settings():
     d = request.json or {}
-    new = dict(W=int(d.get("W", ENG.W)), H=int(d.get("H", ENG.H)), FPS=int(d.get("fps", ENG.FPS)),
+    new = dict(W=int(d.get("W", ENG.W)), H=int(d.get("H", ENG.H)), FPS=60 if int(d.get("fps", ENG.FPS)) >= 45 else 30,
                cam_index=int(d.get("cam_index", ENG.cam_index)))
     restart = ENG.live and any(getattr(ENG, k) != v for k, v in new.items())
     if restart:
@@ -2141,6 +2164,7 @@ def main():
     ENG.rebind_hotkeys()
     threading.Thread(target=_ometv_timer, daemon=True).start()
     threading.Thread(target=ENG.loop, daemon=True).start()
+    threading.Thread(target=ENG._preview_loop, daemon=True).start()
     threading.Thread(target=ENG._saver, daemon=True).start()
     if not is_admin():
         print("[aviso] sem administrador: Modo OmeTV e teclas fora do Meikam nao funcionam.")
