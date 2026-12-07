@@ -40,7 +40,7 @@ try:
 except Exception:
     HAVE_KB = False
 
-VERSION = "1.4.0"
+VERSION = "1.5.0"
 VIDEO_EXT = (".mp4", ".mov", ".webm", ".avi", ".mkv", ".m4v")
 
 # ---------------- arquivos (aceitam acento no caminho) --------------------------
@@ -577,6 +577,7 @@ class Engine:
         self._dirty = 0.0
         self.pnp_id = ""
         self.ometv = False
+        self.ometv_until = 0
 
     # camadas da cena ativa (indice 0 = atras, ultimo = frente)
     @property
@@ -1288,7 +1289,7 @@ def state():
                     "live": ENG.live, "status": status, "warn": ENG.warn,
                     "W": ENG.W, "H": ENG.H, "fps": ENG.FPS, "cam_index": ENG.cam_index, "cam_name": ENG.cam_name, "cam_names": ENG.cam_names,
                     "mirror": ENG.mirror, "have_kb": HAVE_KB, "admin": is_admin(),
-                    "pnp_id": ENG.pnp_id, "ometv": ENG.ometv, "port": PORT, "stats": ENG.stats,
+                    "pnp_id": ENG.pnp_id, "ometv": ENG.ometv, "ometv_left": max(0, round(ENG.ometv_until - time.time())) if ENG.ometv_until else 0, "port": PORT, "stats": ENG.stats,
                     "cam_info": ENG.cam_info, "exp_manual": ENG.exp_manual, "exp": ENG.exp,
                     "engine": "meikam", "version": VERSION, "vcam": VCAM_NAME})
 
@@ -1482,10 +1483,27 @@ def ometv_off():
         ENG.cam_released = False
     return ok, msg
 
+def _ometv_timer():
+    # modo automatico: devolve a webcam sozinho quando o tempo acaba
+    while True:
+        time.sleep(0.5)
+        u = ENG.ometv_until
+        if u and ENG.ometv and time.time() >= u:
+            ENG.ometv_until = 0
+            print("[ometv] tempo acabou: devolvendo a webcam")
+            ometv_off()
+
 @app.route("/api/ometv", methods=["POST"])
 def ometv():
-    on = bool((request.json or {}).get("on"))
+    d = request.json or {}
+    if "extend" in d:                                   # "mais tempo"
+        if ENG.ometv and ENG.ometv_until:
+            ENG.ometv_until = max(ENG.ometv_until, time.time()) + float(d["extend"])
+        return jsonify(ok=True)
+    on = bool(d.get("on"))
+    auto = float(d.get("auto") or 0)
     if not on:
+        ENG.ometv_until = 0
         ok, msg = ometv_off()
         return jsonify(ok=ok, msg=("" if ok else "O Windows nao religou a webcam: " + msg))
     if not is_admin():
@@ -1506,6 +1524,7 @@ def ometv():
         threading.Thread(target=ENG._grab_worker, daemon=True).start()
         return jsonify(ok=False, msg="O Windows nao desligou a webcam: " + msg)
     ENG.ometv = True
+    ENG.ometv_until = time.time() + auto if auto > 0 else 0
     return jsonify(ok=True)
 
 # ---- links pro Stream Deck (GET simples) ----
@@ -1617,6 +1636,7 @@ def main():
     print("Deixe esta janela aberta enquanto usa a camera.")
     ENG.load_scene()
     ENG.rebind_hotkeys()
+    threading.Thread(target=_ometv_timer, daemon=True).start()
     threading.Thread(target=ENG.loop, daemon=True).start()
     threading.Thread(target=ENG._saver, daemon=True).start()
     if not is_admin():

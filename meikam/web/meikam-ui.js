@@ -318,7 +318,7 @@ const HTML = `
     <div class="brand"><b>Meikam</b><small>câmera de cena</small></div>
     <span class="chip" id="pill"><i class="dot"></i><span>desligado</span></span>
     <span class="grow"></span>
-    <button class="tog" id="omeBtn" title="Faz o OmeTV aceitar a câmera do Meikam">Modo OmeTV<span class="sw"></span></button>
+    <button class="tog" id="omeBtn" title="Desliga a webcam real, abre o OmeTV e devolve a webcam sozinho">Abrir OmeTV<span class="sw"></span></button>
     <button class="btn live" id="liveBtn"><i></i><span class="a1">Ligar câmera</span><span class="a2">Desligar</span></button>
     <button class="ib" id="setBtn" title="Configurações"></button>
    </div>
@@ -339,11 +339,11 @@ const HTML = `
     <div class="guide" id="guide">
       <div class="lbl">Modo OmeTV ativo</div>
       <div class="steps">
-        <div class="step done"><span>✓</span><div>Sua webcam real foi desligada. Sua imagem fica congelada por alguns segundos.</div></div>
-        <div class="step"><span>2</span><div>No <b>ome.tv</b>, aperte <kbd>F5</kbd> e escolha a câmera <b>HD Pro Webcam C920</b>.</div></div>
-        <div class="step"><span>3</span><div>Quando sua imagem aparecer no OmeTV, clique em <b>Concluir</b>. Só depois clique em Iniciar no OmeTV.</div></div>
+        <div class="step done"><span>✓</span><div>Sua webcam real foi desligada e o <b>OmeTV</b> abriu numa aba nova. Sua imagem fica congelada por alguns segundos.</div></div>
+        <div class="step"><span>2</span><div>No OmeTV, permita a câmera. Se perguntar qual, escolha <b>HD Pro Webcam C920</b>.</div></div>
+        <div class="step"><span>3</span><div>Sua webcam volta sozinha em <b id="omeLeft">20</b>s. Se a imagem já apareceu no OmeTV, clique em <b>Concluir</b>.</div></div>
       </div>
-      <div class="row-end"><button class="btn" id="omeDone">Concluir</button></div>
+      <div class="row-end"><button class="btn ghost" id="omeMore">+15s</button><button class="btn" id="omeDone">Concluir</button></div>
     </div>
    </div>
   </section>
@@ -431,6 +431,7 @@ function mount(host, opt) {
  if(opt.local){$('#suT').innerHTML='Conectando ao <em>Meikam</em>…';$('#suP').textContent='O programa Meikam precisa estar aberto neste PC. Se você fechou a janela preta, abra o Meikam de novo.';}
 
  let active=!!opt.standalone, connected=false, firstConn=true;
+ let omeWas=false;
  let S={layers:[],W:1280,H:720,live:false};
  let sel=null, openId=null, busyUntil=0, sig='';const colorOpen=new Set();
  let pen=null, drag=null, ldrag=null, f=1, capturing=null;
@@ -501,9 +502,10 @@ function mount(host, opt) {
    const b=$('#liveBtn');if(!b.classList.contains('busy'))b.classList.toggle('on',!!S.live);
    $('#stage').classList.toggle('live',!!S.live);
    const o=$('#omeBtn');if(!o.dataset.busy)o.classList.toggle('on',!!S.ometv);
-   $('#guide').classList.toggle('on',!!S.ometv);
+   $('#guide').classList.toggle('on',!!S.ometv);if(S.ometv&&S.ometv_left)$('#omeLeft').textContent=S.ometv_left;
+   if(omeWas&&!S.ometv)toast('Webcam de volta, ao vivo. Pode clicar em Iniciar no OmeTV.','ok',4500);omeWas=!!S.ometv;
    $('.sfoot b').textContent='v'+(S.version||'1');
-   if(S.version&&!oldWarned&&verLt(S.version,'1.4.0')){oldWarned=true;toast('Seu Meikam está desatualizado (v'+esc(S.version)+'). Fades e biblioteca precisam da versão nova: <a href="'+(opt.download||DL_URL)+'" style="color:var(--a)">baixar Meikam</a>, feche o antigo e abra o novo.','bad',14000)}
+   if(S.version&&!oldWarned&&verLt(S.version,'1.5.0')){oldWarned=true;toast('Seu Meikam está desatualizado (v'+esc(S.version)+'). Fades e biblioteca precisam da versão nova: <a href="'+(opt.download||DL_URL)+'" style="color:var(--a)">baixar Meikam</a>, feche o antigo e abra o novo.','bad',14000)}
    $('#kbinfo').innerHTML=S.have_kb&&S.admin?'<b style="color:var(--ok2)">teclas globais</b>':'teclas: só aqui';
    $('#cnt').textContent=S.layers.length?String(S.layers.length).padStart(2,'0'):'';
    $('#empty').classList.toggle('on',!S.layers.length);
@@ -517,13 +519,16 @@ function mount(host, opt) {
  };
  $('#omeBtn').onclick=async()=>{
    const o=$('#omeBtn'),on=!S.ometv;o.dataset.busy=1;o.classList.toggle('on',on);
-   if(on)toast('Desligando sua webcam real…');
-   let r={};try{r=await api('/api/ometv','POST',{on},40000)}catch(e){}
+   let w=null;
+   if(on){toast('Desligando sua webcam real e abrindo o OmeTV…');try{w=window.open('about:blank','_blank')}catch(e){}}
+   let r={};try{r=await api('/api/ometv','POST',on?{on,auto:20}:{on},40000)}catch(e){}
    delete o.dataset.busy;
-   if(!r.ok){toast(esc(r.msg||'Não deu certo'),'bad',6500);o.classList.toggle('on',!on);return}
-   S.ometv=on;if(on)S.live=true;topbar();if(!on)toast('Webcam de volta, ao vivo. Pode clicar em Iniciar no OmeTV.','ok',4500);
+   if(!r.ok){try{w&&w.close()}catch(e){}toast(esc(r.msg||'Não deu certo'),'bad',6500);o.classList.toggle('on',!on);return}
+   if(on){if(w)try{w.location.href='https://ome.tv/'}catch(e){}else toast('Abra o <b>ome.tv</b> agora (o navegador bloqueou a aba nova).','bad',6000)}
+   S.ometv=on;omeWas=on;if(on){S.live=true;S.ometv_left=20}topbar();if(!on)toast('Webcam de volta, ao vivo. Pode clicar em Iniciar no OmeTV.','ok',4500);
  };
  $('#omeDone').onclick=()=>{if(S.ometv)$('#omeBtn').click()};
+ $('#omeMore').onclick=()=>{api('/api/ometv','POST',{extend:15});S.ometv_left=(S.ometv_left||0)+15;$('#omeLeft').textContent=S.ometv_left};
 
  const pendName={};let oldWarned=false;const verLt=(a,b)=>{const x=a.split('.').map(Number),y=b.split('.').map(Number);for(let i=0;i<3;i++){if((x[i]||0)!==(y[i]||0))return (x[i]||0)<(y[i]||0)}return false};
  /* ---------- cenas ---------- */
