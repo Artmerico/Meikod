@@ -503,7 +503,7 @@ function mount(host, opt) {
    const o=$('#omeBtn');if(!o.dataset.busy)o.classList.toggle('on',!!S.ometv);
    $('#guide').classList.toggle('on',!!S.ometv);
    $('.sfoot b').textContent='v'+(S.version||'1');
-   if(S.version&&!oldWarned&&verLt(S.version,'1.3.0')){oldWarned=true;toast('Seu Meikam está desatualizado (v'+esc(S.version)+'). Fades e biblioteca precisam da versão nova: <a href="'+(opt.download||DL_URL)+'" style="color:var(--a)">baixar Meikam</a>, feche o antigo e abra o novo.','bad',14000)}
+   if(S.version&&!oldWarned&&verLt(S.version,'1.4.0')){oldWarned=true;toast('Seu Meikam está desatualizado (v'+esc(S.version)+'). Fades e biblioteca precisam da versão nova: <a href="'+(opt.download||DL_URL)+'" style="color:var(--a)">baixar Meikam</a>, feche o antigo e abra o novo.','bad',14000)}
    $('#kbinfo').innerHTML=S.have_kb&&S.admin?'<b style="color:var(--ok2)">teclas globais</b>':'teclas: só aqui';
    $('#cnt').textContent=S.layers.length?String(S.layers.length).padStart(2,'0'):'';
    $('#empty').classList.toggle('on',!S.layers.length);
@@ -946,7 +946,7 @@ function mount(host, opt) {
  $('#setBtn').onclick=async e=>{
    e.stopPropagation();if(pop.classList.contains('on')){closePop();return}
    pop.classList.add('on');$('#setBtn').classList.add('act');
-   const c=$('#cfCam');c.innerHTML='';for(let i=0;i<6;i++)c.innerHTML+=`<option value="${i}">Câmera ${i}</option>`;c.value=S.cam_index;
+   const c=$('#cfCam'),nm=S.cam_names||[];c.innerHTML='';const n=nm.length||6;for(let i=0;i<n;i++)c.innerHTML+=`<option value="${i}">${nm[i]?esc(nm[i])+(nm[i]===S.vcam?' (Meikam)':''):'Câmera '+i}</option>`;c.value=S.cam_index;
    $('#cfRes').value=S.W+'x'+S.H;cfMir=!!S.mirror;$('#cfMir').classList.toggle('on',cfMir);expUI();
    $('#cfCamInfo').innerHTML=S.live?('Webcam: <b>'+((S.stats&&S.stats.cam)||0)+' fps</b>'+(S.cam_info?' · '+esc(S.cam_info):'')+(S.stats&&S.stats.seg?' · recorte '+S.stats.seg+' ms':'')):'Ligue a câmera pra ver os fps da webcam.';
    $('#cfNote').className='note'+(S.admin?' ok':' bad');
@@ -965,8 +965,8 @@ function mount(host, opt) {
    if(S.live){toast('Desligue a câmera para procurar.','bad');return}
    $('#cfFind').textContent='…';const r=await api('/api/cameras');$('#cfFind').textContent='Procurar';
    if(!r.found||!r.found.length){toast('Nenhuma webcam livre. Feche OBS/Discord e tente de novo.','bad');return}
-   const c=$('#cfCam');c.innerHTML='';r.found.forEach(i=>c.innerHTML+=`<option value="${i}">Câmera ${i}</option>`);c.value=r.found[0];
-   toast('Encontrei: '+r.found.map(i=>'Câmera '+i).join(', '),'ok');
+   const nm=r.names||[],lb=i=>nm[i]?esc(nm[i]):'Câmera '+i;const c=$('#cfCam');c.innerHTML='';r.found.forEach(i=>c.innerHTML+=`<option value="${i}">${lb(i)}</option>`);c.value=r.found.find(i=>nm[i]!==S.vcam)??r.found[0];
+   toast('Encontrei: '+r.found.map(lb).join(', '),'ok');
  };
  $('#cfSave').onclick=async()=>{
    const [W,H]=$('#cfRes').value.split('x').map(Number);$('#cfSave').textContent='Salvando…';

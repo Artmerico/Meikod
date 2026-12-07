@@ -40,7 +40,7 @@ try:
 except Exception:
     HAVE_KB = False
 
-VERSION = "1.3.1"
+VERSION = "1.4.0"
 VIDEO_EXT = (".mp4", ".mov", ".webm", ".avi", ".mkv", ".m4v")
 
 # ---------------- arquivos (aceitam acento no caminho) --------------------------
@@ -115,6 +115,93 @@ def pnp_cams():
     if isinstance(d, dict):
         d = [d]
     return [x for x in d if x.get("InstanceId") and x.get("Status") in ("OK", "Error")]
+
+# ---------------- achar a webcam certa pelo NOME (a posicao 0/1/2 muda) ---------
+VIRTUAL_HINTS = ("virtual", "unity", "obs", "droidcam", "snap camera", "xsplit", "manycam", "nvidia broadcast", "camo")
+
+def _dshow_enum():
+    # lista os aparelhos de video do DirectShow (mesma ordem dos numeros do OpenCV)
+    import comtypes
+    from comtypes import GUID, COMMETHOD, HRESULT, IUnknown, IPersist
+    from comtypes.persist import IPropertyBag
+    from ctypes import POINTER, c_ulong, c_int
+    comtypes.CoInitialize()
+    try:
+        class IPersistStream(IPersist):
+            _iid_ = GUID("{00000109-0000-0000-C000-000000000046}")
+            _methods_ = [COMMETHOD([], HRESULT, "IsDirty"),
+                         COMMETHOD([], HRESULT, "Load", (["in"], POINTER(IUnknown), "pstm")),
+                         COMMETHOD([], HRESULT, "Save", (["in"], POINTER(IUnknown), "pstm"), (["in"], c_int, "fClearDirty")),
+                         COMMETHOD([], HRESULT, "GetSizeMax", (["out"], POINTER(c_ulong * 2), "pcbSize"))]
+        class IMoniker(IPersistStream):
+            _iid_ = GUID("{0000000F-0000-0000-C000-000000000046}")
+        IMoniker._methods_ = [
+            COMMETHOD([], HRESULT, "BindToObject", (["in"], POINTER(IUnknown), "pbc"), (["in"], POINTER(IMoniker), "pmkToLeft"),
+                      (["in"], POINTER(GUID), "riid"), (["out"], POINTER(POINTER(IUnknown)), "ppv")),
+            COMMETHOD([], HRESULT, "BindToStorage", (["in"], POINTER(IUnknown), "pbc"), (["in"], POINTER(IMoniker), "pmkToLeft"),
+                      (["in"], POINTER(GUID), "riid"), (["out"], POINTER(POINTER(IUnknown)), "ppv"))]
+        class IEnumMoniker(IUnknown):
+            _iid_ = GUID("{00000102-0000-0000-C000-000000000046}")
+        IEnumMoniker._methods_ = [
+            COMMETHOD([], HRESULT, "Next", (["in"], c_ulong, "celt"), (["out"], POINTER(POINTER(IMoniker)), "rgelt"),
+                      (["out"], POINTER(c_ulong), "pceltFetched"))]
+        class ICreateDevEnum(IUnknown):
+            _iid_ = GUID("{29840822-5B84-11D0-BD3B-00A0C911CE86}")
+            _methods_ = [COMMETHOD([], HRESULT, "CreateClassEnumerator", (["in"], POINTER(GUID), "clsidDeviceClass"),
+                                   (["out"], POINTER(POINTER(IEnumMoniker)), "ppEnumMoniker"), (["in"], c_int, "dwFlags"))]
+        dev = comtypes.CoCreateInstance(GUID("{62BE5D10-60EB-11d0-BD3B-00A0C911CE86}"), interface=ICreateDevEnum)
+        en = dev.CreateClassEnumerator(GUID("{860BB310-5D01-11D0-BD3B-00A0C911CE86}"), 0)
+        names = []
+        if not en:
+            return names
+        while True:
+            try:
+                mon, n = en.Next(1)
+            except Exception:
+                break
+            if not n or not mon:
+                break
+            try:
+                bag = mon.BindToStorage(None, None, IPropertyBag._iid_).QueryInterface(IPropertyBag)
+                names.append(str(bag.Read("FriendlyName", pErrorLog=None)))
+            except Exception:
+                names.append("?")
+        return names
+    finally:
+        try:
+            comtypes.CoUninitialize()
+        except Exception:
+            pass
+
+def dshow_names():
+    """nomes das cameras na MESMA ordem que o OpenCV (DirectShow) usa. None se nao der."""
+    if os.name != "nt":
+        return None
+    box = {}
+    def run():
+        try:
+            box["v"] = _dshow_enum()
+        except Exception as e:
+            box["e"] = e
+    t = threading.Thread(target=run, daemon=True); t.start(); t.join(6)
+    if "e" in box:
+        print("[aviso] nao consegui listar os nomes das cameras:", box["e"])
+    return box.get("v")
+
+def real_cam_indices(names, pnp_names):
+    """indices que sao webcams de verdade (nao a nossa camera virtual nem outras virtuais)."""
+    out, seen = [], {}
+    for i, n in enumerate(names):
+        low = n.lower()
+        if any(h in low for h in VIRTUAL_HINTS):
+            continue
+        if n == VCAM_NAME:
+            # so e real se o Windows tiver um aparelho com esse nome (ex.: uma Logitech C920 de verdade)
+            seen[n] = seen.get(n, 0) + 1
+            if seen[n] > pnp_names.count(n):
+                continue
+        out.append(i)
+    return out
 
 def pnp_set(iid, enable):
     verb = "Enable-PnpDevice" if enable else "Disable-PnpDevice"
@@ -460,6 +547,8 @@ class Engine:
         self.lock = threading.Lock()
         self.W, self.H, self.FPS = 1920, 1080, 30
         self.cam_index = 0
+        self.cam_name = ""           # nome da webcam escolhida (vale mais que o numero)
+        self.cam_names = []
         self.mirror = False
         self.backend = "unitycapture"
         self.want_live = False
@@ -571,7 +660,7 @@ class Engine:
 
     def _save_now(self):
         try:
-            data = {"settings": {"W": self.W, "H": self.H, "fps": self.FPS, "cam_index": self.cam_index, "qv": 2,
+            data = {"settings": {"W": self.W, "H": self.H, "fps": self.FPS, "cam_index": self.cam_index, "cam_name": self.cam_name, "qv": 2,
                                  "mirror": self.mirror, "pnp_id": self.pnp_id,
                                  "exp_manual": self.exp_manual, "exp": self.exp},
                     "active": self.cur["id"],
@@ -598,7 +687,7 @@ class Engine:
         self.W = int(s.get("W", self.W)); self.H = int(s.get("H", self.H))
         if s.get("qv", 0) < 2 and (self.W, self.H) == (1280, 720):   # cenas antigas: sobe pra 1080p
             self.W, self.H = 1920, 1080
-        self.FPS = int(s.get("fps", self.FPS)); self.cam_index = int(s.get("cam_index", 0))
+        self.FPS = int(s.get("fps", self.FPS)); self.cam_index = int(s.get("cam_index", 0)); self.cam_name = s.get("cam_name", "")
         self.mirror = bool(s.get("mirror", False)); self.pnp_id = s.get("pnp_id", "")
         self.exp_manual = bool(s.get("exp_manual", False)); self.exp = int(s.get("exp", -6))
         raw = d.get("scenes") or [{"id": uuid.uuid4().hex[:8], "name": "Cena 1", "hotkey": "", "layers": d.get("layers", [])}]
@@ -785,6 +874,28 @@ class Engine:
         except Exception:
             pass
 
+    def pick_cam(self, avoid=None):
+        """acha o numero certo da webcam pelo nome. Retorna True se conseguiu identificar."""
+        names = dshow_names()
+        if not names:
+            return False
+        self.cam_names = names
+        try:
+            pn = [x.get("FriendlyName", "") for x in pnp_cams()]
+        except Exception:
+            pn = []
+        real = [i for i in real_cam_indices(names, pn) if i != avoid] or [i for i in range(len(names)) if i != avoid]
+        if not real:
+            return False
+        idx = next((i for i in real if names[i] == self.cam_name), None)   # a que o usuario escolheu
+        if idx is None:
+            idx = self.cam_index if self.cam_index in real else real[0]
+        if idx != self.cam_index or names[idx] != self.cam_name:
+            print("[webcam] usando '%s' (camera %d)" % (names[idx], idx))
+            self.cam_index, self.cam_name = idx, names[idx]
+            self.save_scene()
+        return True
+
     def _open_cam(self):
         # testa jeitos diferentes de abrir e fica com o que der mais fps
         tries = [(cv2.CAP_DSHOW, "mjpg_first", None), (cv2.CAP_DSHOW, "size_first", None),
@@ -818,6 +929,7 @@ class Engine:
         return best
 
     def _grab_worker(self):
+        self.pick_cam()                                # depois do Modo OmeTV a ordem das cameras pode mudar
         for _ in range(24):
             c = self._open_cam()
             if c is not None:
@@ -853,8 +965,14 @@ class Engine:
                     if self.warn != BUSY:
                         self.warn = BUSY
                     if now - last_try > 6 and not self.ometv:
+                        if last_try:                      # ja reabriu essa e nao veio imagem: tenta outra webcam
+                            bad = self.cam_index
+                            self.cam_name = ""
+                            if not self.pick_cam(avoid=bad):
+                                self.cam_index = (bad + 1) % 4
+                                self.save_scene()
                         last_try = now
-                        print("[webcam] sem imagem, reabrindo...")
+                        print("[webcam] sem imagem, tentando a camera", self.cam_index)
                         try:
                             cam.release()
                         except Exception:
@@ -866,8 +984,8 @@ class Engine:
                         elif nc is not None:
                             nc.release()
                 time.sleep(0.01); continue
-            last_ok = time.time()
-            if self.warn == BUSY:
+            last_ok = time.time(); last_try = 0.0
+            if self.warn == BUSY or self.warn.startswith("webcam nao abriu"):
                 self.warn = ""
             W, H = self.W, self.H
             if fr.shape[1] != W or fr.shape[0] != H:
@@ -909,6 +1027,7 @@ class Engine:
     def _sync_live(self):
         if self.want_live and not self.live:
             self.warn = ""
+            self.pick_cam()
             self.cam = self._open_cam()
             if self.cam is None:
                 self.warn = "webcam nao abriu: troque a camera nas configuracoes"
@@ -1167,7 +1286,7 @@ def state():
                     "scenes": [{"id": sc["id"], "name": sc["name"], "hotkey": sc["hotkey"], "n": len(sc["layers"])} for sc in ENG.scenes],
                     "scene": ENG.cur["id"],
                     "live": ENG.live, "status": status, "warn": ENG.warn,
-                    "W": ENG.W, "H": ENG.H, "fps": ENG.FPS, "cam_index": ENG.cam_index,
+                    "W": ENG.W, "H": ENG.H, "fps": ENG.FPS, "cam_index": ENG.cam_index, "cam_name": ENG.cam_name, "cam_names": ENG.cam_names,
                     "mirror": ENG.mirror, "have_kb": HAVE_KB, "admin": is_admin(),
                     "pnp_id": ENG.pnp_id, "ometv": ENG.ometv, "port": PORT, "stats": ENG.stats,
                     "cam_info": ENG.cam_info, "exp_manual": ENG.exp_manual, "exp": ENG.exp,
@@ -1191,6 +1310,9 @@ def settings():
     if restart:
         ENG.want_live = False
         ENG.wait(lambda: not ENG.live, 5)
+    if new["cam_index"] != ENG.cam_index or "cam_index" in d:
+        nm = ENG.cam_names[new["cam_index"]] if new["cam_index"] < len(ENG.cam_names) else ""
+        ENG.cam_name = nm
     for k, v in new.items():
         setattr(ENG, k, v)
     ENG.mirror = bool(d.get("mirror", ENG.mirror))
@@ -1336,7 +1458,10 @@ def cameras():
             if ok:
                 found.append(i)
         c.release()
-    return jsonify(found=found, busy=False)
+    names = dshow_names() or []
+    if names:
+        ENG.cam_names = names
+    return jsonify(found=found, busy=False, names=names)
 
 @app.route("/api/pnp")
 def pnp_list():
@@ -1452,6 +1577,8 @@ def selftest():
     chk("dlls da camera virtual", all(os.path.exists(os.path.join(RES, "unitycapture", d)) for d in ("UnityCaptureFilter32.dll", "UnityCaptureFilter64.dll")))
     e = Engine(); e.compose(None, 640, 360)
     chk("motor", True)
+    nm = dshow_names()
+    chk("lista de cameras (%s)" % (", ".join(nm) if nm else "nenhuma"), nm is not None or os.name != "nt")
     print("SELFTEST", "OK" if ok else "FALHOU")
     sys.exit(0 if ok else 1)
 
