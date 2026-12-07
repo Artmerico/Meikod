@@ -17,6 +17,15 @@ ATALHOS
 - Ctrl+Z desfaz, Ctrl+Shift+Z (ou Ctrl+Y) refaz.
 - Segure Shift enquanto arrasta: a camada anda reto (so horizontal ou so vertical).
 
+PACKS PRONTOS (biblioteca)
+- "Pack pronto" coloca o personagem inteiro ja configurado. Cachorro: Z sorri (e fica sorrindo), X levanta e sai.
+  Senhora: A e S mostram ela virada; apertar de novo some com fade.
+- "Quando acabar, mostra": video de 1 vez que emenda sozinho em outra camada.
+
+PASTAS
+- Camadas > + > Nova pasta (com uma camada selecionada), ou o campo "Pasta" de cada camada.
+- Cada pasta tem uma cor. O olho da pasta liga/desliga todas: desligada, nada dela aparece, nem pela tecla.
+
 GRUPO DE TROCA
 - Camadas com o mesmo "Grupo de troca" se revezam: quando uma aparece, as outras somem.
 - Os itens da biblioteca do mesmo personagem ja vem no mesmo grupo (ex: cachorro).

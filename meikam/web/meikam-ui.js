@@ -5,7 +5,7 @@
 (function () {
 'use strict';
 const DL_URL = 'https://github.com/Artmerico/Meikod/releases/download/meikam/Meikam.zip';
-const LATEST = '1.10.0';            // versao mais nova do Meikam.exe (atualize junto com o VERSION do meikam.py)
+const LATEST = '1.12.0';            // versao mais nova do Meikam.exe (atualize junto com o VERSION do meikam.py)
 
 const CSS = `
 :host{display:block;height:100%;min-height:0;min-width:0;color:var(--tx,#f1f1f1);font-family:var(--fb,'Ubuntu',system-ui,sans-serif);font-size:13px;
@@ -138,6 +138,19 @@ kbd{display:inline-block;min-width:18px;padding:0 5px;border:1px solid var(--ln2
 .menu .ic{width:30px;height:30px;display:grid;place-items:center;border:1px solid var(--ln);color:var(--a);flex:none}
 .list{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;padding:2px 10px 10px;scrollbar-width:none;position:relative}
 .list::-webkit-scrollbar{display:none}
+.fold{--fc:var(--a);display:flex;align-items:center;gap:7px;height:36px;margin:10px 0 6px;padding:0 4px 0 6px;background:#111;border:1px solid var(--ln);border-left:3px solid var(--fc);cursor:pointer;user-select:none}
+.fold .fc{width:20px;height:20px;display:grid;place-items:center;color:var(--st);transition:transform .25s var(--ez);transform:rotate(90deg)}
+.fold.shut .fc{transform:none}
+.fold .fi{color:var(--fc);display:grid}
+.fold .fn{flex:1;min-width:0;font:700 11px var(--mono);letter-spacing:.12em;text-transform:uppercase;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;outline:none}
+.fold .fn[contenteditable=true]{background:#000;padding:2px 4px;text-transform:none;letter-spacing:0}
+.fold .fk{font:9px var(--mono);color:var(--dm);padding:1px 6px;border:1px solid var(--ln2)}
+.fold .ibs{opacity:0;transition:.2s}.fold:hover .ibs{opacity:1}
+.fold.off{opacity:.55}.fold.off .fn{text-decoration:line-through}
+.item.inf{margin-left:12px;border-left:2px solid var(--fc)}
+.item.inf.sel::before{display:none}
+.item.shut{display:none}
+.item.lo{opacity:.45}
 .item{position:relative;margin-bottom:6px;border:1px solid transparent;background:transparent;transition:background .25s,border-color .25s,transform .32s var(--ez),box-shadow .3s;will-change:transform}
 .item.in{animation:itemIn .55s var(--ez) both}
 @keyframes itemIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
@@ -177,6 +190,13 @@ kbd{display:inline-block;min-width:18px;padding:0 5px;border:1px solid var(--ln2
 .gx{font:700 9px var(--mono);letter-spacing:.08em;color:var(--a);text-transform:lowercase}
 .gxi{width:120px;height:26px;padding:0 8px;background:#0c0c0c;border:1px solid var(--ln2);color:var(--tx);font:11px var(--mono);outline:none}
 .gxi:focus{border-color:var(--a)}
+select.gxi{width:150px;padding:0 4px}
+.lc.pk{border-color:var(--a)}.lc.pk .ty{background:var(--a);color:#0a0a0a}
+.pkv{width:100%;height:100%;overflow:auto;display:flex;flex-direction:column;gap:8px;padding:14px;background:#0a0a0a}
+.pkl{display:flex;gap:12px;align-items:center;border:1px solid var(--ln);padding:8px;background:#101010}
+.pkl .im{flex:none;width:160px;aspect-ratio:16/9;background:#000 center/cover no-repeat}
+.pkl b{display:block;font-size:14px;color:#fff;margin-bottom:4px}.pkl small{font:10px var(--mono);letter-spacing:.06em;color:var(--st)}
+.pkl kbd{background:var(--a);color:#0a0a0a;padding:0 5px;font:700 10px var(--mono)}
 .mkh{font-size:10.5px;line-height:1.45;color:var(--dm)}
 .f:first-child{border-top:0}
 .f>span{font:10.5px var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--st)}
@@ -411,6 +431,8 @@ const HTML = `
      <div class="menu" id="menu">
       <button data-add="cam"><span class="ic" data-ico="cam"></span><span>Webcam<small>sua câmera ao vivo</small></span></button>
       <button data-add="file"><span class="ic" data-ico="img"></span><span>Imagem ou vídeo<small>png, jpg, mp4, webm…</small></span></button>
+      <div class="msep"></div>
+      <button data-fold="new"><span class="ic" data-ico="folder"></span><span>Nova pasta<small>coloca a camada selecionada nela</small></span></button>
      </div></div>
    </div>
    <div class="list" id="list"></div>
@@ -458,6 +480,8 @@ const I = {
  lib:'<rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/>',
  x:'<path d="M18 6 6 18M6 6l12 12"/>',
  pause:'<path d="M8 5v14M16 5v14"/>',
+ folder:'<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
+ caret:'<path d="m9 6 6 6-6 6"/>',
  save:'<path d="M12 3v12m0 0-4-4m4 4 4-4M5 17v2a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-2"/>',
  open:'<path d="M12 21V9m0 0-4 4m4-4 4 4M5 7V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v2"/>',
  bez:'<path d="M4 18C8 6 16 18 20 6"/><circle cx="4" cy="18" r="1.6"/><circle cx="20" cy="6" r="1.6"/>',
@@ -572,7 +596,7 @@ function mount(host, opt) {
      if(!probing)$('#suSeek').textContent='procurando o Meikam neste PC…';
    }finally{polling=false}
  }
- function signature(){return JSON.stringify(S.layers.map(l=>[l.id,l.name,l.visible,l.trigger,l.hotkey,l.loop,l.remove_bg,l.mask.length,(l.mask_keys||[]).length,l.excl,l.feather,l.mask_inv,l.kind,!!(l.bri||l.con!==100||l.sat!==100||l.tmp)]))}
+ function signature(){return JSON.stringify(S.layers.map(l=>[l.id,l.name,l.visible,l.trigger,l.hotkey,l.loop,l.remove_bg,l.mask.length,(l.mask_keys||[]).length,l.excl,l.folder,l.off,l.then,l.feather,l.mask_inv,l.kind,!!(l.bri||l.con!==100||l.sat!==100||l.tmp)]))}
 
  /* ---------- topo ---------- */
  function topbar(){
@@ -725,6 +749,10 @@ function mount(host, opt) {
      h+=`<div class="f"><span>Aparecer</span><div class="seg" data-k="trigger"><i></i><b data-v="always" class="${l.trigger==='always'?'on':''}">Sempre</b><b data-v="hotkey" class="${l.trigger==='hotkey'?'on':''}">Na tecla</b></div></div>`;
      if(l.trigger==='hotkey')h+=`<div class="f"><span>Tecla</span><div class="r"><button class="mini key" data-a="key">${l.hotkey?esc(keyLabel(l.hotkey)):'Definir'}</button><button class="mini" data-a="test">${ico('play',10)}Testar</button></div></div>`;
    }
+   if(l.kind==='video'&&!l.loop){const os=S.layers.filter(x=>x.id!==l.id&&x.kind!=='camera');
+     h+=`<div class="f" title="Quando este vídeo acabar, a camada escolhida aparece na hora (ex: começa a sorrir → sorriso em loop)"><span>Quando acabar, mostra</span><div class="r"><select class="gxi" data-x="then"><option value="">nada</option>${os.map(x=>`<option value="${x.id}" ${x.id===l.then?'selected':''}>${esc(x.name)}</option>`).join('')}</select></div></div>`}
+   const fs=[...new Set(S.layers.map(x=>x.folder).filter(Boolean))];
+   h+=`<div class="f" title="Pasta pra organizar a lista. O olho da pasta liga e desliga todas de uma vez."><span>Pasta</span><div class="r"><input class="gxi" data-x="folder" list="fdl" value="${esc(l.folder||'')}" placeholder="nenhuma" maxlength="40"><datalist id="fdl">${fs.map(g=>`<option value="${esc(g)}">`).join('')}</datalist></div></div>`;
    const gs=[...new Set(S.layers.map(x=>x.excl).filter(Boolean))];
    h+=`<div class="f" title="Camadas com o mesmo grupo se trocam: quando uma aparece, as outras do grupo somem sozinhas. Use pra sequências (ex: cachorro sentado → careta → levanta)."><span>Grupo de troca</span><div class="r"><input class="gxi" data-x="excl" list="gxl" value="${esc(l.excl||'')}" placeholder="nenhum" maxlength="30"><datalist id="gxl">${gs.map(g=>`<option value="${esc(g)}">`).join('')}</datalist></div></div>`;
    h+=`<div class="f"><span>Opacidade</span><div class="rng"><input type="range" min="0" max="100" value="${l.op??100}" data-k="op" data-u="%"><em>${l.op??100}%</em></div></div>`;
@@ -758,9 +786,13 @@ function mount(host, opt) {
  function renderList(force){
    const s=signature();if(!force&&s===sig)return;
    const first=!sig;sig=s;
-   const box=$('#list');box.innerHTML='';
+   const box=$('#list');box.innerHTML='';let prevF=null;
    front().forEach((l,n)=>{
-     const el=document.createElement('div');el.className='item'+(first?' in':'')+(l.id===sel?' sel':'')+(l.id===openId?' open':'');
+     const fo=l.folder||'';
+     if(fo&&fo!==prevF)box.appendChild(folderHead(fo));
+     prevF=fo;
+     const el=document.createElement('div');el.className='item'+(first?' in':'')+(l.id===sel?' sel':'')+(l.id===openId?' open':'')+(fo?' inf':'')+(l.off?' lo':'')+(fo&&foldShut.has(fo)?' shut':'');
+     if(fo)el.style.setProperty('--fc',fcol(fo));
      if(first){el.style.animationDelay=(n*45)+'ms';el.addEventListener('animationend',()=>el.classList.remove('in'),{once:true})}
      el.dataset.id=l.id;
      const th=l.kind==='camera'?ico('cam',15):`<img src="${BASE}/api/thumb/${l.id}" alt="">`;
@@ -775,6 +807,34 @@ function mount(host, opt) {
    });
    posSeg();
  }
+ /* pastas de camadas */
+ const FCOL=['#c8ff2e','#4fc3ff','#ff6b9a','#ffb340','#a98bff','#3fe0b5','#ff7a45','#e4e45a'];
+ function fcol(n){   // cada pasta uma cor diferente (pela ordem em que aparecem)
+   const fs=[];[...S.layers].reverse().forEach(x=>{if(x.folder&&!fs.includes(x.folder))fs.push(x.folder)});
+   const i=fs.indexOf(n);if(i>=0)return FCOL[i%FCOL.length];let h=0;for(const c of n)h=(h*31+c.charCodeAt(0))>>>0;return FCOL[h%FCOL.length]}
+ let foldShut=new Set();try{foldShut=new Set(JSON.parse(LS.get('mk_shut')||'[]'))}catch(e){}
+ function folderHead(fo){
+   const ls=S.layers.filter(x=>x.folder===fo),off=ls.length&&ls.every(x=>x.off),shut=foldShut.has(fo);
+   const h=document.createElement('div');h.className='fold'+(off?' off':'')+(shut?' shut':'');h.style.setProperty('--fc',fcol(fo));
+   h.innerHTML=`<button class="fc" data-f="shut" title="Abrir / fechar">${ico('caret',12,2.4)}</button><span class="fi">${ico('folder',14)}</span><span class="fn" title="Duplo clique: renomear">${esc(fo)}</span><span class="fk">${ls.length}</span>
+     <button class="ibs" data-f="ungroup" title="Desfazer pasta (as camadas continuam)">${ico('x',12)}</button><button class="eye ${off?'off':''}" data-f="off" title="Ligar / desligar a pasta inteira">${ico(off?'eyeoff':'eye',15)}</button>`;
+   h.querySelector('[data-f=shut]').onclick=e=>{e.stopPropagation();shut?foldShut.delete(fo):foldShut.add(fo);LS.set('mk_shut',JSON.stringify([...foldShut]));sig='';renderList()};
+   h.querySelector('[data-f=off]').onclick=e=>{e.stopPropagation();const v=!off;ls.forEach(x=>x.off=v);api('/api/folder','POST',{name:fo,off:v});busyUntil=Date.now()+800;sig='';renderList();drawOv();toast(v?'Pasta <b>'+esc(fo)+'</b> desligada: nada dela aparece, nem pela tecla.':'Pasta <b>'+esc(fo)+'</b> ligada.','',2500)};
+   h.querySelector('[data-f=ungroup]').onclick=e=>{e.stopPropagation();ls.forEach(x=>{x.folder='';x.off=false});api('/api/folder','POST',{name:fo,ungroup:true,off:false});busyUntil=Date.now()+800;sig='';renderList()};
+   const fn=h.querySelector('.fn');
+   fn.ondblclick=()=>{fn.contentEditable=true;fn.focus();const r=document.createRange();r.selectNodeContents(fn);const sl=getSelection();sl.removeAllRanges();sl.addRange(r)};
+   fn.onkeydown=e=>{e.stopPropagation();if(e.key==='Enter'){e.preventDefault();fn.blur()}if(e.key==='Escape'){fn.textContent=fo;fn.blur()}};
+   fn.onblur=()=>{if(fn.contentEditable!=='true')return;fn.contentEditable=false;const v=fn.textContent.trim().slice(0,40);
+     if(v&&v!==fo){ls.forEach(x=>x.folder=v);if(foldShut.has(fo)){foldShut.delete(fo);foldShut.add(v)}api('/api/folder','POST',{name:fo,rename:v});busyUntil=Date.now()+800}sig='';renderList()};
+   h.onclick=e=>{if(e.target.closest('button')||fn.contentEditable==='true')return;h.querySelector('[data-f=shut]').click()};
+   return h;
+ }
+ $$('[data-fold]').forEach(b=>b.onclick=e=>{e.stopPropagation();menu.classList.remove('on');
+   const l=byId(sel);if(!l){toast('Selecione uma camada primeiro: ela entra na pasta nova.','',3500);return}
+   const ex=new Set(S.layers.map(x=>x.folder).filter(Boolean));let n=1;while(ex.has('Pasta '+n))n++;
+   setL(l.id,{folder:'Pasta '+n});sig='';renderList();
+   setTimeout(()=>{const f=[...R.querySelectorAll('.fold .fn')].find(x=>x.textContent==='Pasta '+n);if(f)f.dispatchEvent(new MouseEvent('dblclick'))},60);
+   toast('Pasta criada. Digite o nome e aperte <kbd>Enter</kbd>. Pra pôr outras camadas nela, use o campo <b>Pasta</b> de cada camada.','ok',6000)});
  function posSeg(){$$('.seg').forEach(s=>{const on=s.querySelector('b.on'),i=s.querySelector('i');if(on){i.style.left=on.offsetLeft+'px';i.style.width=on.offsetWidth+'px'}})}
  function wireItem(el,l){
    const row=el.querySelector('.row');
@@ -783,6 +843,11 @@ function mount(host, opt) {
    nm.addEventListener('dblclick',()=>{nm.contentEditable=true;nm.focus();const r=document.createRange();r.selectNodeContents(nm);const sl=window.getSelection();sl.removeAllRanges();sl.addRange(r)});
    nm.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();nm.blur()}e.stopPropagation()});
    nm.addEventListener('blur',()=>{if(nm.contentEditable!=='true')return;nm.contentEditable=false;const v=nm.textContent.trim()||l.name;nm.textContent=v;if(v!==l.name){setL(l.id,{name:v});sig=''}});
+   const tx=el.querySelector('[data-x=then]');
+   if(tx)tx.onchange=()=>{setL(l.id,{then:tx.value});sig='';renderList()};
+   const fx=el.querySelector('[data-x=folder]');
+   if(fx){const save=()=>{const v=fx.value.trim();if(v===(l.folder||''))return;setL(l.id,{folder:v});setTimeout(()=>{sig='';poll()},250)};
+     fx.onchange=save;fx.onkeydown=e=>{e.stopPropagation();if(e.key==='Enter')fx.blur()};fx.onblur=save}
    const gx=el.querySelector('[data-x=excl]');
    if(gx){const save=()=>{const v=gx.value.trim().toLowerCase();if(v===(l.excl||''))return;setL(l.id,{excl:v});sig='';renderList()};
      gx.onchange=save;gx.onkeydown=e=>{e.stopPropagation();if(e.key==='Enter')gx.blur()};gx.onblur=save}
@@ -920,7 +985,7 @@ function mount(host, opt) {
  }
  async function loadLib(force){
    if((libItems&&!force)||libLoading)return;libLoading=true;const w=$('#libw');
-   try{const r=await fetch(LIB+'biblioteca.json?t='+Date.now(),{cache:'no-store'});const j=await r.json();libItems=(j.items||j||[]).filter(x=>x&&x.file)}
+   try{const r=await fetch(LIB+'biblioteca.json?t='+Date.now(),{cache:'no-store'});const j=await r.json();libItems=(j.items||j||[]).filter(x=>x&&(x.file||x.type==='pack'))}
    catch(e){libLoading=false;w.innerHTML='<div class="lmsg">Não consegui abrir a biblioteca. Confira a internet.<br><button class="mini" id="libRe" style="margin-top:10px">Tentar de novo</button></div>';$('#libRe').onclick=()=>loadLib(true);return}
    libLoading=false;
    if(!libItems.length){w.innerHTML='<div class="lmsg">A biblioteca ainda está vazia.</div>';return}
@@ -935,14 +1000,20 @@ function mount(host, opt) {
    let k=0;
    groups.forEach(g=>{const gi=its.filter(o=>(o.x.group||'')===g);
      h+='<section class="lgs">'+(g?`<div class="lgh"><b>${esc(g)}</b><span>${gi.length} ${gi.length>1?'itens':'item'}</span></div>`:'');
-     h+='<div class="lgrid">'+gi.map(({x,n})=>`<div class="lc" data-n="${n}" style="animation-delay:${(k++)*35}ms"><div class="im" style="background-image:url('${LIB+esc(x.thumb||x.file)}')"><span class="ty">${x.type==='video'?((x.props&&x.props.loop)?'loop':'1 vez'):'imagem'}${x.dur?' · '+Math.round(x.dur)+'s':''}</span><button class="ad" data-add title="Adicionar à cena">${ico('plus',13,2.4)}</button></div><div class="nm">${esc(x.name)}</div></div>`).join('')+'</div></section>'});
+     h+='<div class="lgrid">'+gi.map(({x,n})=>`<div class="lc${x.type==='pack'?' pk':''}" data-n="${n}" style="animation-delay:${(k++)*35}ms"><div class="im" style="background-image:url('${LIB+esc(x.thumb||x.file)}')"><span class="ty">${x.type==='pack'?'pack · '+(x.layers||[]).length+' camadas':x.type==='video'?((x.props&&x.props.loop)?'loop':'1 vez'):'imagem'}${x.dur?' · '+Math.round(x.dur)+'s':''}</span><button class="ad" data-add title="Adicionar à cena">${ico('plus',13,2.4)}</button></div><div class="nm">${esc(x.name)}</div></div>`).join('')+'</div></section>'});
    w.innerHTML=h;
    w.querySelectorAll('[data-cat]').forEach(b=>b.onclick=()=>{libCat=b.dataset.cat;closeLpv();renderLib()});
    w.querySelectorAll('.lc').forEach(c=>{const it=libItems[+c.dataset.n];
      c.onclick=e=>{if(e.target.closest('[data-add]')){e.stopPropagation();libAdd(it,e.target.closest('[data-add]'));return}openLpv(it)}});
  }
  function openLpv(it){
-   lpvItem=it;const m=$('#lpvM'),u=LIB+it.file;
+   lpvItem=it;const m=$('#lpvM'),u=LIB+(it.file||'');
+   if(it.type==='pack'){
+     const ls=packLayers(it);
+     m.innerHTML='<div class="pkv">'+ls.map(o=>`<div class="pkl"><div class="im" style="background-image:url('${LIB+esc(o.it.thumb||o.it.file)}')"></div><div class="tx"><b>${esc(o.it.name)}</b><small>${o.props.trigger==='always'?'aparece sempre':(o.props.hotkey?'tecla <kbd>'+esc(keyLabel(o.props.hotkey))+'</kbd>':'aparece sozinho')}${o.props.loop?' · loop':''}${o.then?' · quando acaba → '+esc(o.then.name):''}</small></div></div>`).join('')+'</div>';
+     $('#lpvT').innerHTML=esc(it.group)+' · '+esc(it.name)+`<small>${esc(it.desc||'')}</small>`;
+     $('#lpvA').innerHTML=ico('plus',13,2.4)+'Usar na cena';$('#lpvO').innerHTML='<div class="mkh">Já vem tudo configurado. Dá pra trocar as teclas depois em cada camada.</div>';lpvOpt=null;
+     $$('#libw .lc').forEach(c=>c.classList.toggle('on',libItems[+c.dataset.n]===it));$('#lpv').classList.add('on');return}
    m.innerHTML=it.type==='video'?`<video src="${esc(u)}" autoplay muted loop playsinline></video>`:`<img src="${esc(u)}" alt="">`;
    $('#lpvT').innerHTML=(it.group?esc(it.group)+' · ':'')+esc(it.name)+`<small>${it.type==='video'?'vídeo':'imagem'}${it.dur?' · '+it.dur.toFixed(1)+'s':''}${it.w?' · '+it.w+'×'+it.h:''}${it.desc?' · '+esc(it.desc):''}</small>`;
    $('#lpvA').innerHTML=ico('plus',13,2.4)+'Usar na cena';
@@ -964,11 +1035,33 @@ function mount(host, opt) {
  $('#lpvX').onclick=closeLpv;
  $('#lpv').addEventListener('pointerdown',e=>{if(e.target.id==='lpv')closeLpv()});
  $('#lpvA').onclick=()=>{if(lpvItem)libAdd(lpvItem,$('#lpvA'))};
+ const libById=id=>libItems.find(x=>x.id===id);
+ function packLayers(pk){   // [{it,props,then}] de tras pra frente
+   return (pk.layers||[]).map(L=>{const it=libById(L.item);if(!it)return null;
+     const props=Object.assign({excl:(it.group||'').toLowerCase(),folder:it.group||''},it.props||{},L.props||{});
+     return {it,props,then:L.then?libById(L.then):null,thenId:L.then||''}}).filter(Boolean);
+ }
+ async function libPack(list,btn,label){
+   if(btn.classList.contains('busy'))return;btn.classList.add('busy');toast('Baixando <b>'+esc(label)+'</b>…');
+   const items=list.map(o=>({ref:o.it.id,url:LIB+o.it.file,name:(o.it.group?o.it.group+' · ':'')+o.it.name,props:o.props,then:o.thenId||''}));
+   let r={};try{r=await api('/api/lib_pack','POST',{items},300000)}catch(e){}
+   btn.classList.remove('busy');
+   if(!r.ok){toast(esc(r.msg||'Não deu pra adicionar'),'bad',5000);return}
+   closeLpv();sig='';await poll();setTab('lay');
+   const keys=list.filter(o=>o.props.hotkey&&!(r.clash||[]).includes(o.props.hotkey)).map(o=>'<kbd>'+esc(keyLabel(o.props.hotkey))+'</kbd> '+esc(o.it.name)).join(' · ');
+   toast('<b>'+esc(label)+'</b> na cena.'+(keys?' '+keys:'')+((r.clash||[]).length?'<br>Tecla já usada, ficou sem: '+r.clash.map(k=>esc(keyLabel(k))).join(', '):''),'ok',8000);
+ }
  async function libAdd(it,btn){
+   if(it.type==='pack'){libPack(packLayers(it),btn,(it.group?it.group+' · ':'')+it.name);return}
+   if(it.then&&libById(it.then)){const nx=libById(it.then),o=(lpvItem===it&&lpvOpt)?lpvOpt:null;
+     const p1=Object.assign({excl:(it.group||'').toLowerCase(),folder:it.group||''},it.props||{});if(o){p1.trigger=o.trigger}
+     const p2=Object.assign({excl:(nx.group||'').toLowerCase(),folder:nx.group||''},nx.props||{},{trigger:'hotkey'});
+     libPack([{it:nx,props:p2},{it,props:p1,thenId:nx.id}],btn,(it.group?it.group+' · ':'')+it.name+' (+ '+nx.name+')');return}
    if(btn.classList.contains('busy'))return;btn.classList.add('busy');
    const big=it.type==='video';if(big)toast('Baixando <b>'+esc(it.name)+'</b>…');
    const opt2=(lpvItem===it&&lpvOpt)?lpvOpt:null,props=Object.assign({},it.props||{});
    if(props.excl===undefined&&it.group)props.excl=it.group.toLowerCase();   // mesma divisao = se trocam
+   if(props.folder===undefined&&it.group)props.folder=it.group;                // e ficam na mesma pasta
    if(opt2){props.trigger=opt2.trigger;if(it.type==='video')props.loop=opt2.loop}
    const nm=(it.group?it.group+' · ':'')+it.name;
    let r={};try{r=await api('/api/lib_add','POST',{url:LIB+it.file,name:nm,props,bottom:opt2?opt2.bottom:!!it.bottom},180000)}catch(e){}

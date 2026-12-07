@@ -40,7 +40,7 @@ try:
 except Exception:
     HAVE_KB = False
 
-VERSION = "1.10.0"
+VERSION = "1.12.0"
 VIDEO_EXT = (".mp4", ".mov", ".webm", ".avi", ".mkv", ".m4v")
 
 # ---------------- arquivos (aceitam acento no caminho) --------------------------
@@ -371,6 +371,9 @@ class Layer:
         self.mask = []              # pontos [u,v] 0..1 dentro da camada
         self.feather = 0            # fade da mascara (px)
         self.mask_inv = False
+        self.folder = ""            # pasta na lista de camadas (so organizacao + ligar/desligar tudo)
+        self.off = False            # desligada pela pasta: nao aparece nem pela tecla
+        self.then = ""              # video de 1 vez: quando acaba, mostra esta camada (id)
         self.excl = ""              # grupo de troca: so uma camada do grupo aparece por vez
         self.mask_keys = []         # mascara animada: [{"t": segundos do video, "mask": [...]}]
         self.bri = 0                # brilho -100..100
@@ -424,6 +427,8 @@ class Layer:
         """opacidade agora (fades). None = nao desenhar."""
         if self.player is not None and self.player.hold:
             return 1.0                                  # editando a mascara: aparece mesmo escondida
+        if self.off:
+            return None
         if self.visible:
             op = 1.0
             if self.fin > 0 and now - self._vt < self.fin:
@@ -483,7 +488,7 @@ class Layer:
                 "mask_inv": self.mask_inv, "mask_keys": self.mask_keys, "w": bw, "h": bh,
                 "sw": (self.src_size() or (bw, bh))[0], "sh": (self.src_size() or (bw, bh))[1],
                 "bri": self.bri, "con": self.con, "sat": self.sat, "tmp": self.tmp,
-                "fin": self.fin, "fout": self.fout, "op": self.alpha, "flip": self.flip, "excl": self.excl,
+                "fin": self.fin, "fout": self.fout, "op": self.alpha, "flip": self.flip, "excl": self.excl, "folder": self.folder, "off": self.off, "then": self.then,
                 "ended": bool(self.player and self.player.ended),
                 "pos": round(self.player.pos, 3) if self.player else 0, "dur": round(self.player.dur, 3) if self.player else 0,
                 "hold": bool(self.player and self.player.hold)}
@@ -582,6 +587,9 @@ def layer_from(ld, new_id=False):
     ly.mask = norm_mask(ld.get("mask", []))
     ly.mask_keys = norm_keys(ld.get("mask_keys", []))
     ly.excl = str(ld.get("excl", ""))[:30]
+    ly.folder = str(ld.get("folder", ""))[:40]
+    ly.off = bool(ld.get("off", False))
+    ly.then = str(ld.get("then", ""))[:16]
     ly.trigger = ld.get("trigger", "always")
     ly.hotkey = ld.get("hotkey", "")
     ly.visible = bool(ld.get("visible", True)) if ly.trigger == "always" else False
@@ -949,6 +957,19 @@ class Engine:
             if "seek" in p: ly.player.seek(p["seek"])
         if "mask_keys" in p: ly.mask_keys = norm_keys(p["mask_keys"])
         if "excl" in p: ly.excl = str(p["excl"]).strip().lower()[:30]
+        if "off" in p: ly.off = bool(p["off"])
+        if "then" in p: ly.then = str(p["then"] or "")[:16]
+        if "folder" in p:
+            f = str(p["folder"]).strip()[:40]
+            if f != ly.folder:
+                ly.folder = f
+                if f:                                   # junta com as outras da pasta (logo acima da mais da frente)
+                    with self.lock:
+                        mates = [i for i, o in enumerate(self.layers) if o.folder == f and o is not ly]
+                        if mates:
+                            self.layers.remove(ly)
+                            mates = [i for i, o in enumerate(self.layers) if o.folder == f]
+                            self.layers.insert(mates[-1] + 1, ly)
         if "name" in p: ly.name = str(p["name"])[:60]
         if "hotkey" in p: ly.hotkey = str(p["hotkey"]).lower()
         for k in ("x", "y", "scale"):
@@ -995,7 +1016,7 @@ class Engine:
 
     def trigger_layer(self, lid):
         ly = self.find(lid)
-        if not ly:
+        if not ly or ly.off:                        # pasta desligada: tecla nao faz nada
             return
         self.kick.set()
         if ly.trigger == "always":
@@ -1013,6 +1034,27 @@ class Engine:
             if ly.player:
                 ly.player.restart(); ly.player.playing = True
             self.solo(ly)
+
+    def chain_to(self, nxt):
+        nxt.set_visible(True)
+        nxt._vt = time.time() - 60                     # ja entra inteira (sem fade de entrada)
+        if nxt.player:
+            nxt.player.restart(); nxt.player.playing = True
+        self.solo(nxt)
+        self.kick.set()
+
+    def folder_op(self, name, p):
+        """liga/desliga, renomeia ou desfaz uma pasta inteira (um passo de desfazer)"""
+        self.remember()
+        self._hold += 1
+        try:
+            for ly in [l for l in self.layers if l.folder == name]:
+                if "off" in p: ly.off = bool(p["off"])
+                if "rename" in p: ly.folder = str(p["rename"]).strip()[:40]
+                if p.get("ungroup"): ly.folder = ""
+        finally:
+            self._hold -= 1
+        self.kick.set(); self.save_scene()
 
     def solo(self, ly):
         """grupo de troca: quando esta aparece, as outras do mesmo grupo somem (com o fade de saida delas)"""
@@ -1380,8 +1422,11 @@ class Engine:
             if p is None or p.frame is None:
                 return None, None, 1, False
             if p.ended and not ly.loop and ly.trigger == "hotkey" and ly.visible:
+                nxt = self.find(ly.then) if ly.then else None
                 ly.set_visible(False)                  # terminou (o fade de saida ja aconteceu no fim do video)
                 ly._ht = 0
+                if nxt is not None and nxt is not ly and not nxt.off:
+                    self.chain_to(nxt)                 # emenda: mostra a proxima na hora, sem fade
                 return None, None, 1, False
             fr = p.frame
             h, w = fr.shape[:2]
@@ -1577,13 +1622,10 @@ def upload():
 
 LIB_PREFIX = os.environ.get("MEIKAM_LIB_PREFIX") or "https://artmerico.github.io/Meikod/meikam/lib/"
 
-@app.route("/api/lib_add", methods=["POST"])
-def lib_add():
-    d = request.json or {}
-    url = str(d.get("url", ""))
+def lib_fetch(url):
+    """baixa um arquivo da biblioteca (uma vez so). devolve (caminho, erro)"""
     if not url.startswith(LIB_PREFIX) or ".." in url:
-        return jsonify(ok=False, msg="endereco da biblioteca invalido"), 400
-    name = str(d.get("name") or os.path.basename(url))[:60]
+        return None, "endereco da biblioteca invalido"
     fn = re.sub(r"[^A-Za-z0-9._-]", "_", url[len(LIB_PREFIX):])
     libdir = os.path.join(MIDIA, "biblioteca")
     os.makedirs(libdir, exist_ok=True)
@@ -1604,15 +1646,72 @@ def lib_add():
                     f.write(b)
             os.replace(tmp, dst)
         except Exception as e:
-            return jsonify(ok=False, msg="nao consegui baixar: %s" % str(e)[:80])
-    kind = "video" if os.path.splitext(fn)[1].lower() in VIDEO_EXT else "image"
+            return None, "nao consegui baixar: %s" % str(e)[:80]
+    return dst, None
+
+LIB_PROPS = ("trigger", "loop", "fin", "fout", "hotkey", "op", "excl", "folder")
+
+@app.route("/api/lib_pack", methods=["POST"])
+def lib_pack():
+    """adiciona varias camadas de uma vez, ja configuradas (teclas, grupos, emendas). lista: de tras pra frente"""
+    d = request.json or {}
+    its = d.get("items") or []
+    paths = []
+    for it in its:
+        dst, err = lib_fetch(str(it.get("url", "")))
+        if err:
+            return jsonify(ok=False, msg=err)
+        paths.append(dst)
+    if not paths:
+        return jsonify(ok=False, msg="pacote vazio")
+    ENG.remember()
+    ENG._hold += 1
+    used = {l.hotkey for l in ENG.layers if l.hotkey} | {sc["hotkey"] for sc in ENG.scenes if sc["hotkey"]}
+    refs, new, clash = {}, [], []
+    try:
+        for it, dst in zip(its, paths):
+            kind = "video" if os.path.splitext(dst)[1].lower() in VIDEO_EXT else "image"
+            ly = ENG.add_layer(kind, str(it.get("name") or "")[:60], dst)
+            props = {k: v for k, v in (it.get("props") or {}).items() if k in LIB_PROPS}
+            hk = str(props.get("hotkey", "")).lower()
+            if hk and hk in used:
+                clash.append(hk); props["hotkey"] = ""
+            elif hk:
+                used.add(hk)
+            ENG.update_layer(ly.id, props)
+            refs[str(it.get("ref") or ly.id)] = ly
+            new.append(ly)
+        for it, ly in zip(its, new):
+            t = it.get("then")
+            if t and str(t) in refs:
+                ly.then = refs[str(t)].id
+        ids = [l.id for l in new]
+        ENG.reorder(ids + [l.id for l in ENG.layers if l.id not in ids])   # o pacote vai pro fundo, na ordem certa
+        for ly in new:
+            if ly.visible:
+                ENG.solo(ly)
+    finally:
+        ENG._hold -= 1
+    ENG.rebind_hotkeys(); ENG.save_scene()
+    return jsonify(ok=True, ids=ids, clash=clash)
+
+@app.route("/api/lib_add", methods=["POST"])
+def lib_add():
+    d = request.json or {}
+    url = str(d.get("url", ""))
+    name = str(d.get("name") or os.path.basename(url))[:60]
+    dst, err = lib_fetch(url)
+    if err:
+        return jsonify(ok=False, msg=err)
+    kind = "video" if os.path.splitext(dst)[1].lower() in VIDEO_EXT else "image"
     ly = ENG.add_layer(kind, name, dst)
     ENG._hold += 1                                       # o resto faz parte do mesmo passo de desfazer
     try:
-        props = {k: v for k, v in (d.get("props") or {}).items() if k in ("trigger", "loop", "fin", "fout", "hotkey", "op", "excl")}
+        props = {k: v for k, v in (d.get("props") or {}).items() if k in LIB_PROPS}
         if props:
             ENG.update_layer(ly.id, props)
-        if d.get("bottom"):                              # fundo: vai pra tras de tudo
+        mates = ly.folder and any(o.folder == ly.folder and o is not ly for o in ENG.layers)
+        if d.get("bottom") and not mates:                # fundo: vai pra tras de tudo (se a pasta ja existe, fica junto dela)
             ENG.reorder([ly.id] + [l.id for l in ENG.layers if l.id != ly.id])
         if ly.visible:
             ENG.solo(ly)
@@ -1670,6 +1769,13 @@ def layer_pos(lid):
     ly = L(lid)
     p = ly.player if ly else None
     return jsonify(pos=round(p.pos, 3) if p else 0, dur=round(p.dur, 3) if p else 0, hold=bool(p and p.hold))
+
+@app.route("/api/folder", methods=["POST"])
+def folder():
+    d = request.json or {}
+    if d.get("name"):
+        ENG.folder_op(str(d["name"]), d)
+    return jsonify(ok=True)
 
 @app.route("/api/undo", methods=["POST"])
 def undo():

@@ -24,6 +24,47 @@
    "desc": "foto · o quarto sem ninguém, base de todas as cenas de terror"
   },
   {
+   "id": "pack-cachorro",
+   "name": "Pack pronto",
+   "cat": "Terror",
+   "group": "Cachorro",
+   "type": "pack",
+   "thumb": "thumbs/terror/cachorro-2-sorriso-loop.jpg",
+   "desc": "cachorro parado na tela · Z = começa a sorrir e fica sorrindo · X = levanta e vai embora",
+   "layers": [
+    {
+     "item": "terror-cachorro-1",
+     "props": {
+      "trigger": "always",
+      "loop": true
+     }
+    },
+    {
+     "item": "terror-cachorro-1b",
+     "props": {
+      "trigger": "hotkey",
+      "hotkey": "z",
+      "fout": 0
+     },
+     "then": "terror-cachorro-2"
+    },
+    {
+     "item": "terror-cachorro-2",
+     "props": {
+      "trigger": "hotkey",
+      "loop": true
+     }
+    },
+    {
+     "item": "terror-cachorro-3",
+     "props": {
+      "trigger": "hotkey",
+      "hotkey": "x"
+     }
+    }
+   ]
+  },
+  {
    "id": "terror-cachorro-1",
    "name": "Parado olhando",
    "cat": "Terror",
@@ -45,6 +86,28 @@
    "desc": "loop · cachorro sentado no canto, cara normal"
   },
   {
+   "id": "terror-cachorro-1b",
+   "name": "Começa a sorrir",
+   "cat": "Terror",
+   "group": "Cachorro",
+   "type": "video",
+   "file": "terror/cachorro/cachorro-1b-comeca-a-sorrir.mp4",
+   "thumb": "thumbs/terror/cachorro-1b-comeca-a-sorrir.jpg",
+   "w": 1920,
+   "h": 1080,
+   "dur": 6.0,
+   "bottom": true,
+   "props": {
+    "trigger": "hotkey",
+    "loop": false,
+    "fin": 0.3,
+    "fout": 0,
+    "excl": "cachorro"
+   },
+   "desc": "1 vez · vai abrindo o sorriso e já emenda no sorriso em loop",
+   "then": "terror-cachorro-2"
+  },
+  {
    "id": "terror-cachorro-2",
    "name": "Sorriso medonho",
    "cat": "Terror",
@@ -59,7 +122,7 @@
    "props": {
     "trigger": "hotkey",
     "loop": true,
-    "fin": 0.5,
+    "fin": 0.3,
     "fout": 0.5,
     "excl": "cachorro"
    },
@@ -85,6 +148,45 @@
     "excl": "cachorro"
    },
    "desc": "1 vez · fica em pé e sai pela direita"
+  },
+  {
+   "id": "pack-senhora",
+   "name": "Pack pronto",
+   "cat": "Terror",
+   "group": "Senhora",
+   "type": "pack",
+   "thumb": "thumbs/terror/senhora-de-frente-1.jpg",
+   "desc": "senhora de perfil em loop · A = virada 1 · S = virada 2 · apertar de novo some com fade",
+   "layers": [
+    {
+     "item": "terror-senhora-1",
+     "props": {
+      "trigger": "always",
+      "loop": true,
+      "excl": ""
+     }
+    },
+    {
+     "item": "terror-senhora-frente-1",
+     "props": {
+      "trigger": "hotkey",
+      "hotkey": "a",
+      "excl": "senhora-frente",
+      "fin": 0.15,
+      "fout": 0.5
+     }
+    },
+    {
+     "item": "terror-senhora-frente-2",
+     "props": {
+      "trigger": "hotkey",
+      "hotkey": "s",
+      "excl": "senhora-frente",
+      "fin": 0.15,
+      "fout": 0.5
+     }
+    }
+   ]
   },
   {
    "id": "terror-senhora-1",
