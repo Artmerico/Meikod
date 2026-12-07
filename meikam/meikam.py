@@ -40,7 +40,7 @@ try:
 except Exception:
     HAVE_KB = False
 
-VERSION = "1.5.0"
+VERSION = "1.5.1"
 VIDEO_EXT = (".mp4", ".mov", ".webm", ".avi", ".mkv", ".m4v")
 
 # ---------------- arquivos (aceitam acento no caminho) --------------------------
@@ -164,29 +164,38 @@ def _dshow_enum():
             try:
                 bag = mon.BindToStorage(None, None, IPropertyBag._iid_).QueryInterface(IPropertyBag)
                 names.append(str(bag.Read("FriendlyName", pErrorLog=None)))
+                del bag
             except Exception:
                 names.append("?")
+            del mon
+        del en, dev
         return names
     finally:
-        try:
-            comtypes.CoUninitialize()
-        except Exception:
-            pass
+        pass
+
+_names_cache = [0.0, None]
 
 def dshow_names():
-    """nomes das cameras na MESMA ordem que o OpenCV (DirectShow) usa. None se nao der."""
+    """nomes das cameras na MESMA ordem que o OpenCV (DirectShow) usa. None se nao der.
+    Roda num processo separado: se o Windows der pau nisso, o Meikam nao fecha."""
     if os.name != "nt":
         return None
-    box = {}
-    def run():
-        try:
-            box["v"] = _dshow_enum()
-        except Exception as e:
-            box["e"] = e
-    t = threading.Thread(target=run, daemon=True); t.start(); t.join(6)
-    if "e" in box:
-        print("[aviso] nao consegui listar os nomes das cameras:", box["e"])
-    return box.get("v")
+    if time.time() - _names_cache[0] < 3:
+        return _names_cache[1]
+    cmd = [sys.executable, "--list-cams"] if FROZEN else [sys.executable, os.path.abspath(__file__), "--list-cams"]
+    res = None
+    try:
+        r = subprocess.run(cmd, capture_output=True, text=True, timeout=15,
+                           creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        for line in r.stdout.splitlines():
+            if line.startswith("CAMS:"):
+                res = json.loads(line[5:])
+        if res is None:
+            print("[aviso] nao consegui listar os nomes das cameras (codigo %s)" % r.returncode)
+    except Exception as e:
+        print("[aviso] nao consegui listar os nomes das cameras:", e)
+    _names_cache[0], _names_cache[1] = time.time(), res
+    return res
 
 def real_cam_indices(names, pnp_names):
     """indices que sao webcams de verdade (nao a nossa camera virtual nem outras virtuais)."""
@@ -1602,6 +1611,12 @@ def selftest():
     sys.exit(0 if ok else 1)
 
 def main():
+    if "--list-cams" in sys.argv:
+        try:
+            print("CAMS:" + json.dumps(_dshow_enum()), flush=True)
+        except Exception as e:
+            print("ERRO:", e, flush=True)
+        os._exit(0)
     if "--selftest" in sys.argv:
         selftest()
     local = "http://127.0.0.1:%d" % PORT
