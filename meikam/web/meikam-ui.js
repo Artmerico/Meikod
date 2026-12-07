@@ -5,7 +5,7 @@
 (function () {
 'use strict';
 const DL_URL = 'https://github.com/Artmerico/Meikod/releases/download/meikam/Meikam.zip';
-const LATEST = '1.8.0';            // versao mais nova do Meikam.exe (atualize junto com o VERSION do meikam.py)
+const LATEST = '1.9.0';            // versao mais nova do Meikam.exe (atualize junto com o VERSION do meikam.py)
 
 const CSS = `
 :host{display:block;height:100%;min-height:0;min-width:0;color:var(--tx,#f1f1f1);font-family:var(--fb,'Ubuntu',system-ui,sans-serif);font-size:13px;
@@ -165,6 +165,14 @@ kbd{display:inline-block;min-width:18px;padding:0 5px;border:1px solid var(--ln2
 .ii{padding:2px 12px 12px 14px;opacity:0;transform:translateY(-6px);transition:.35s var(--ez)}
 .item.open .ii{opacity:1;transform:none;transition-delay:.08s}
 .f{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:36px;border-top:1px solid #1c1c1c}
+.mka{padding:4px 0 10px;display:flex;flex-direction:column;gap:8px}
+.mkr{display:flex;align-items:center;gap:8px}.mkr.b{gap:5px}.mkr .grow{flex:1}
+.mkt{position:relative;flex:1;height:22px;display:flex;align-items:center}.mkt input{width:100%}
+.mkk{position:absolute;left:0;right:0;bottom:-3px;height:8px;pointer-events:none}
+.mkk i{position:absolute;bottom:0;width:7px;height:7px;margin-left:-3.5px;background:var(--a);transform:rotate(45deg)}
+.mkl{font:10px var(--mono);font-style:normal;color:var(--st);width:38px;text-align:right}
+[data-a=mkkey].on{border-color:var(--a);color:var(--a)}
+.mkh{font-size:10.5px;line-height:1.45;color:var(--dm)}
 .f:first-child{border-top:0}
 .f>span{font:10.5px var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--st)}
 .f .r{display:flex;align-items:center;gap:5px}
@@ -232,6 +240,15 @@ input[type=range]:disabled{opacity:.35}
 .lc .ad{position:absolute;right:6px;top:6px;width:24px;height:24px;display:grid;place-items:center;background:var(--a);color:#0a0a0a;opacity:0;transform:scale(.8);transition:.2s var(--ez)}
 .lc:hover .ad{opacity:1;transform:none}
 .lc .ad.busy{opacity:1;animation:pulse 1s infinite}
+.lcats{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}
+.lcats b{height:26px;padding:0 10px;display:flex;align-items:center;gap:7px;border:1px solid var(--ln2);font:700 10px var(--mono);letter-spacing:.14em;text-transform:uppercase;color:var(--dm);cursor:pointer;transition:.2s}
+.lcats b span{color:inherit;opacity:.6;font-weight:400}
+.lcats b.on{background:var(--a);border-color:var(--a);color:#0a0a0a}
+.lgh{display:flex;align-items:center;gap:8px;margin:12px 0 7px;font:700 10px var(--mono);letter-spacing:.16em;text-transform:uppercase;color:var(--tx)}
+.lgh::before{content:"";width:8px;height:2px;background:var(--a)}
+.lgh span{color:var(--dm);font-weight:400}
+.lpo{display:flex;flex-direction:column;min-width:min(420px,100%)}
+.lpo .f:first-child{border-top:0}
 .lmsg{font:10px var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--dm);padding:18px 4px;line-height:1.7}
 .lpv{position:absolute;inset:0;z-index:8;display:grid;place-items:center;padding:18px;background:rgba(5,5,5,.86);backdrop-filter:blur(8px);opacity:0;pointer-events:none;transition:.35s var(--ez)}
 .lpv.on{opacity:1;pointer-events:auto}
@@ -349,6 +366,7 @@ const HTML = `
      </div></div>
     </div>
     <div class="lpv" id="lpv"><div class="bx"><div class="md" id="lpvM"></div>
+      <div class="lpo" id="lpvO"></div>
       <div class="ft"><div class="t" id="lpvT"></div><button class="btn ghost" id="lpvX">Fechar</button><button class="btn" id="lpvA"></button></div></div></div>
     <div class="hint" id="hint"></div>
     <div class="guide" id="guide">
@@ -431,6 +449,7 @@ const I = {
  edit:'<path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/>',
  lib:'<rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/>',
  x:'<path d="M18 6 6 18M6 6l12 12"/>',
+ pause:'<path d="M8 5v14M16 5v14"/>',
  save:'<path d="M12 3v12m0 0-4-4m4 4 4-4M5 17v2a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-2"/>',
  open:'<path d="M12 21V9m0 0-4 4m4-4 4 4M5 7V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v2"/>',
  bez:'<path d="M4 18C8 6 16 18 20 6"/><circle cx="4" cy="18" r="1.6"/><circle cx="20" cy="6" r="1.6"/>',
@@ -545,7 +564,7 @@ function mount(host, opt) {
      if(!probing)$('#suSeek').textContent='procurando o Meikam neste PC…';
    }finally{polling=false}
  }
- function signature(){return JSON.stringify(S.layers.map(l=>[l.id,l.name,l.visible,l.trigger,l.hotkey,l.loop,l.remove_bg,l.mask.length,l.feather,l.mask_inv,l.kind,!!(l.bri||l.con!==100||l.sat!==100||l.tmp)]))}
+ function signature(){return JSON.stringify(S.layers.map(l=>[l.id,l.name,l.visible,l.trigger,l.hotkey,l.loop,l.remove_bg,l.mask.length,(l.mask_keys||[]).length,l.feather,l.mask_inv,l.kind,!!(l.bri||l.con!==100||l.sat!==100||l.tmp)]))}
 
  /* ---------- topo ---------- */
  function topbar(){
@@ -711,6 +730,12 @@ function mount(host, opt) {
    if(hm){
      h+=`<div class="f"><span>Fade</span><div class="rng"><input type="range" min="0" max="150" value="${l.feather}" data-k="feather" data-u="px"><em>${l.feather}px</em></div></div>`;
      h+=`<div class="f"><span>Inverter</span><span class="sw ${l.mask_inv?'on':''}" data-k="mask_inv"></span></div>`;
+     if(l.kind==='video'){const on=hasK(l);
+       h+=`<div class="f"><span>Animar máscara</span><span class="sw ${on?'on':''}" data-a="anim" title="A máscara acompanha o vídeo: pause, vá até o momento e arraste os pontos"></span></div>`;
+       if(on)h+=`<div class="mka" data-mka><div class="mkr"><button class="tb" data-a="mkplay" title="Tocar / pausar">${ico(l.hold?'play':'pause',12)}</button>
+         <div class="mkt"><input type="range" min="0" max="${l.dur||1}" step="0.01" value="${l.pos||0}" data-mk="scrub"><div class="mkk"></div></div><em class="mkl">0.0s</em></div>
+         <div class="mkr b"><button class="mini" data-a="mkprev" title="Chave anterior">‹</button><button class="mini" data-a="mkkey">◆ Chave aqui</button><button class="mini" data-a="mknext" title="Próxima chave">›</button><span class="grow"></span><button class="mini" data-a="mkdel">Apagar chave</button></div>
+         <div class="mkh">Pause, vá até o momento e arraste os pontos: a chave é criada sozinha. Entre as chaves a máscara anda junto com o vídeo.</div></div>`}
    }
    const cc=l.bri||l.con!==100||l.sat!==100||l.tmp;
    const sl=(k,lab,mn,mx,u)=>`<div class="f"><span>${lab}</span><div class="rng"><input type="range" min="${mn}" max="${mx}" value="${l[k]}" data-k="${k}" data-u="${u}"><em>${l[k]}${u}</em></div></div>`;
@@ -758,7 +783,47 @@ function mount(host, opt) {
        c.ondblclick=()=>{c.value={bri:0,con:100,sat:100,tmp:0,feather:0,fin:0,fout:0,op:100}[k];c.oninput()}}
    });
    el.querySelectorAll('[data-a]').forEach(b=>b.onclick=e=>{e.stopPropagation();act(b.dataset.a,l,b,el)});
+   const sc=el.querySelector('[data-mk=scrub]');
+   if(sc){sc.oninput=()=>mkSeek(l,+sc.value);sc.onpointerdown=()=>{scrubbing=true};sc.onpointerup=()=>{scrubbing=false}}
  }
+ /* mascara animada */
+ let ma=null,scrubbing=false,maBusy=false;
+ const hasK=l=>!!(l&&l.kind==='video'&&l.mask_keys&&l.mask_keys.length);
+ const curT=l=>(ma&&ma.id===l.id)?ma.pos:(l.pos||0);
+ function interp(l,t){
+   const ks=l.mask_keys;if(!ks||!ks.length)return l.mask;
+   if(t<=ks[0].t)return ks[0].mask;if(t>=ks[ks.length-1].t)return ks[ks.length-1].mask;
+   for(let j=0;j<ks.length-1;j++){const a=ks[j],b=ks[j+1];if(t>=a.t&&t<=b.t){
+     if(a.mask.length!==b.mask.length||b.t<=a.t)return a.mask;const f=(t-a.t)/(b.t-a.t),L=(u,v)=>[u[0]+(v[0]-u[0])*f,u[1]+(v[1]-u[1])*f];
+     return a.mask.map((x,i)=>({p:L(x.p,b.mask[i].p),i:L(x.i,b.mask[i].i),o:L(x.o,b.mask[i].o)}))}}
+   return ks[ks.length-1].mask;
+ }
+ const dispMask=l=>hasK(l)?interp(l,curT(l)):l.mask;
+ function edM(l){
+   if(!hasK(l))return l.mask;
+   const t=+curT(l).toFixed(3);let k=l.mask_keys.find(k=>Math.abs(k.t-t)<0.021);
+   if(!k){k={t,mask:JSON.parse(JSON.stringify(interp(l,t)))};l.mask_keys.push(k);l.mask_keys.sort((a,b)=>a.t-b.t);mkUI(true)}
+   if(!(ma&&ma.hold)){if(ma)ma.hold=true;l.hold=true;push(l.id,{hold:true})}   // mexeu na mascara: pausa o video
+   return k.mask;
+ }
+ function pushMask(l){if(hasK(l))push(l.id,{mask_keys:l.mask_keys});else push(l.id,{mask:l.mask})}
+ function mkSeek(l,t){t=Math.max(0,Math.min(t,(ma&&ma.dur)||l.dur||t));ma=Object.assign(ma&&ma.id===l.id?ma:{id:l.id,dur:l.dur||0},{pos:t,hold:true});l.hold=true;push(l.id,{seek:t,hold:true});mkUI(true);drawMask()}
+ function mkUI(keys){
+   const l=byId(openId);const box=l&&R.querySelector(`.item[data-id="${l.id}"] [data-mka]`);if(!box||!hasK(l))return;
+   const t=curT(l),d=(ma&&ma.dur)||l.dur||1,sc=box.querySelector('[data-mk=scrub]');
+   if(sc&&!scrubbing){sc.max=d;sc.value=t}
+   box.querySelector('.mkl').textContent=t.toFixed(1)+'s';
+   const pb=box.querySelector('[data-a=mkplay]');if(pb)pb.innerHTML=ico((ma?ma.hold:l.hold)?'play':'pause',12);
+   const on=l.mask_keys.some(k=>Math.abs(k.t-t)<0.021);box.querySelector('[data-a=mkkey]').classList.toggle('on',on);
+   if(keys)box.querySelector('.mkk').innerHTML=l.mask_keys.map(k=>`<i style="left:${Math.min(100,k.t/d*100)}%"></i>`).join('');
+ }
+ setInterval(async()=>{
+   const l=byId(openId);if(!active||!connected||!hasK(l)||maBusy)return;maBusy=true;
+   try{const r=await api('/api/layer/'+l.id+'/pos',null,undefined,2000);
+     if(r&&r.dur!==undefined){const ch=!ma||ma.id!==l.id||Math.abs(ma.pos-r.pos)>0.001;
+       if(!(ma&&ma.id===l.id&&(scrubbing||Date.now()<busyUntil))){ma={id:l.id,pos:r.pos,dur:r.dur,hold:r.hold};l.pos=r.pos;l.dur=r.dur;l.hold=r.hold}
+       mkUI(!ch?false:true);if(ch&&!drag)drawMask()}}catch(e){}finally{maBusy=false}
+ },120);
  async function act(a,l,b,el){
    if(a==='vis'){setL(l.id,{visible:!l.visible});sig='';renderList();drawOv()}
    else if(a==='test'){api('/api/layer/'+l.id+'/trigger','POST')}
@@ -770,7 +835,20 @@ function mount(host, opt) {
    else if(a==='fit'){setL(l.id,{x:0,y:0,scale:1});drawOv()}
    else if(a==='one'){const s=l.sw/l.w;setL(l.id,{scale:s});drawOv();toast('Tamanho real do arquivo ('+l.sw+'×'+l.sh+'): qualidade original, pixel por pixel.','ok')}
    else if(a==='pen'||a==='rect'||a==='ell'){startPen(l,a)}
-   else if(a==='unmask'){setL(l.id,{mask:[]});sig='';renderList();drawOv()}
+   else if(a==='unmask'){setL(l.id,{mask:[],mask_keys:[]});ma=null;sig='';renderList();drawOv()}
+   else if(a==='anim'){
+     if(hasK(l)){const m=JSON.parse(JSON.stringify(interp(l,curT(l))));setL(l.id,{mask:m,mask_keys:[],hold:false});ma=null;toast('Máscara parada de novo (ficou como estava neste momento).')}
+     else{const t=+(l.pos||0).toFixed(3);setL(l.id,{mask_keys:[{t,mask:JSON.parse(JSON.stringify(l.mask))}],hold:true});l.hold=true;ma={id:l.id,pos:t,dur:l.dur||0,hold:true};
+       toast('Vídeo pausado. Vá até outro momento e arraste os pontos da máscara: cada mudança vira uma chave.','ok',7000)}
+     sig='';renderList();drawOv()}
+   else if(a==='mkplay'){const h=!(ma&&ma.hold);if(ma)ma.hold=h;l.hold=h;push(l.id,{hold:h});b.innerHTML=ico(h?'play':'pause',12)}
+   else if(a==='mkkey'){edM(l);pushMask(l);mkUI(true);toast('Chave em '+curT(l).toFixed(2)+'s','ok',1500)}
+   else if(a==='mkdel'){const t=curT(l),k=(l.mask_keys||[]).find(k=>Math.abs(k.t-t)<0.021);
+     if(!k){toast('Não tem chave neste momento. Use ‹ › pra ir até uma.','',3000);return}
+     if(l.mask_keys.length<2){act('anim',l,b,el);return}
+     l.mask_keys=l.mask_keys.filter(x=>x!==k);push(l.id,{mask_keys:l.mask_keys});mkUI(true);drawOv()}
+   else if(a==='mkprev'||a==='mknext'){const t=curT(l),ks=l.mask_keys||[];
+     const k=a==='mkprev'?[...ks].reverse().find(k=>k.t<t-0.02):ks.find(k=>k.t>t+0.02);if(!k)return;mkSeek(l,k.t)}
    else if(a==='key'){captureKey(l,b)}
    else if(a==='color'){const on=!colorOpen.has(l.id);on?colorOpen.add(l.id):colorOpen.delete(l.id);el.querySelector('.cbox').classList.toggle('on',on);b.textContent=on?'Fechar':'Ajustar'}
    else if(a==='creset'){setL(l.id,{bri:0,con:100,sat:100,tmp:0});sig='';renderList()}
@@ -780,7 +858,9 @@ function mount(host, opt) {
    }
  }
  function select(id,open){
+   const was=byId(openId);
    sel=id;if(open!==undefined)openId=open?id:null;
+   if(was&&was.id!==openId&&was.hold){was.hold=false;push(was.id,{hold:false});if(ma&&ma.id===was.id)ma=null}
    $$('.item').forEach(it=>{it.classList.toggle('sel',it.dataset.id===sel);it.classList.toggle('open',it.dataset.id===openId)});
    setTimeout(posSeg,60);drawOv();
  }
@@ -817,7 +897,7 @@ function mount(host, opt) {
 
  /* ---------- biblioteca ---------- */
  const LIB=(opt.lib||'https://artmerico.github.io/Meikod/meikam/lib/').replace(/\/?$/,'/');
- let libItems=null,lpvItem=null,libLoading=false;
+ let libItems=null,lpvItem=null,libLoading=false,libCat=null,lpvOpt=null;
  $('#list').addEventListener('pointerdown',e=>{if(!e.target.closest('.item')&&sel)select(null,false)});
  $$('#tabs2 b').forEach(b=>b.onclick=()=>setTab(b.dataset.t));
  function setTab(t){
@@ -830,15 +910,38 @@ function mount(host, opt) {
    catch(e){libLoading=false;w.innerHTML='<div class="lmsg">Não consegui abrir a biblioteca. Confira a internet.<br><button class="mini" id="libRe" style="margin-top:10px">Tentar de novo</button></div>';$('#libRe').onclick=()=>loadLib(true);return}
    libLoading=false;
    if(!libItems.length){w.innerHTML='<div class="lmsg">A biblioteca ainda está vazia.</div>';return}
-   w.innerHTML='<div class="lgrid">'+libItems.map((x,n)=>`<div class="lc" data-n="${n}" style="animation-delay:${n*35}ms"><div class="im" style="background-image:url('${LIB+esc(x.thumb||x.file)}')"><span class="ty">${x.type==='video'?'vídeo':'imagem'}</span><button class="ad" data-add title="Adicionar à cena">${ico('plus',13,2.4)}</button></div><div class="nm">${esc(x.name)}</div></div>`).join('')+'</div>';
+   renderLib();
+ }
+ /* abas (cat) e grupos (group) da biblioteca */
+ function renderLib(){
+   const w=$('#libw'),cats=[...new Set(libItems.map(x=>x.cat||'Geral'))];
+   if(!cats.includes(libCat))libCat=cats[0];
+   let h=cats.length?'<div class="lcats">'+cats.map(c=>`<b data-cat="${esc(c)}" class="${c===libCat?'on':''}">${esc(c)}<span>${libItems.filter(x=>(x.cat||'Geral')===c).length}</span></b>`).join('')+'</div>':'';
+   const its=libItems.map((x,n)=>({x,n})).filter(o=>(o.x.cat||'Geral')===libCat),groups=[...new Set(its.map(o=>o.x.group||''))];
+   let k=0;
+   groups.forEach(g=>{const gi=its.filter(o=>(o.x.group||'')===g);
+     if(g)h+=`<div class="lgh">${esc(g)}<span>${gi.length}</span></div>`;
+     h+='<div class="lgrid">'+gi.map(({x,n})=>`<div class="lc" data-n="${n}" style="animation-delay:${(k++)*35}ms"><div class="im" style="background-image:url('${LIB+esc(x.thumb||x.file)}')"><span class="ty">${x.type==='video'?((x.props&&x.props.loop)?'loop':'1 vez'):'imagem'}${x.dur?' · '+Math.round(x.dur)+'s':''}</span><button class="ad" data-add title="Adicionar à cena">${ico('plus',13,2.4)}</button></div><div class="nm">${esc(x.name)}</div></div>`).join('')+'</div>'});
+   w.innerHTML=h;
+   w.querySelectorAll('[data-cat]').forEach(b=>b.onclick=()=>{libCat=b.dataset.cat;closeLpv();renderLib()});
    w.querySelectorAll('.lc').forEach(c=>{const it=libItems[+c.dataset.n];
      c.onclick=e=>{if(e.target.closest('[data-add]')){e.stopPropagation();libAdd(it,e.target.closest('[data-add]'));return}openLpv(it)}});
  }
  function openLpv(it){
    lpvItem=it;const m=$('#lpvM'),u=LIB+it.file;
    m.innerHTML=it.type==='video'?`<video src="${esc(u)}" autoplay muted loop playsinline></video>`:`<img src="${esc(u)}" alt="">`;
-   $('#lpvT').innerHTML=esc(it.name)+`<small>${it.type==='video'?'vídeo':'imagem'}${it.w?' · '+it.w+'×'+it.h:''}${it.desc?' · '+esc(it.desc):''}</small>`;
-   $('#lpvA').innerHTML=ico('plus',13,2.4)+'Adicionar à cena';
+   $('#lpvT').innerHTML=(it.group?esc(it.group)+' · ':'')+esc(it.name)+`<small>${it.type==='video'?'vídeo':'imagem'}${it.dur?' · '+it.dur.toFixed(1)+'s':''}${it.w?' · '+it.w+'×'+it.h:''}${it.desc?' · '+esc(it.desc):''}</small>`;
+   $('#lpvA').innerHTML=ico('plus',13,2.4)+'Usar na cena';
+   const pr=it.props||{};lpvOpt={trigger:pr.trigger||'always',loop:it.type==='video'?!!pr.loop:false,bottom:!!it.bottom};
+   const o=$('#lpvO');
+   o.innerHTML=`<div class="f"><span>Aparecer</span><div class="seg" data-o="trigger"><i></i><b data-v="always">Sempre</b><b data-v="hotkey">Na tecla</b></div></div>`+
+     (it.type==='video'?`<div class="f"><span>Repetir em loop</span><span class="sw" data-o="loop"></span></div>`:'')+
+     `<div class="f"><span>Atrás da webcam (fundo)</span><span class="sw" data-o="bottom"></span></div>`;
+   const sync=()=>{o.querySelectorAll('[data-o=trigger] b').forEach(b=>b.classList.toggle('on',b.dataset.v===lpvOpt.trigger));
+     o.querySelectorAll('.sw[data-o]').forEach(x=>x.classList.toggle('on',!!lpvOpt[x.dataset.o]));setTimeout(posSeg,0)};
+   o.querySelectorAll('[data-o=trigger] b').forEach(b=>b.onclick=()=>{lpvOpt.trigger=b.dataset.v;sync()});
+   o.querySelectorAll('.sw[data-o]').forEach(x=>x.onclick=()=>{lpvOpt[x.dataset.o]=!lpvOpt[x.dataset.o];sync()});
+   sync();
    $$('#libw .lc').forEach(c=>c.classList.toggle('on',libItems[+c.dataset.n]===it));
    $('#lpv').classList.add('on');
  }
@@ -849,11 +952,14 @@ function mount(host, opt) {
  async function libAdd(it,btn){
    if(btn.classList.contains('busy'))return;btn.classList.add('busy');
    const big=it.type==='video';if(big)toast('Baixando <b>'+esc(it.name)+'</b>…');
-   let r={};try{r=await api('/api/lib_add','POST',{url:LIB+it.file,name:it.name,props:it.props||{},bottom:!!it.bottom},180000)}catch(e){}
+   const opt2=(lpvItem===it&&lpvOpt)?lpvOpt:null,props=Object.assign({},it.props||{});
+   if(opt2){props.trigger=opt2.trigger;if(it.type==='video')props.loop=opt2.loop}
+   const nm=(it.group?it.group+' · ':'')+it.name;
+   let r={};try{r=await api('/api/lib_add','POST',{url:LIB+it.file,name:nm,props,bottom:opt2?opt2.bottom:!!it.bottom},180000)}catch(e){}
    btn.classList.remove('busy');
    if(!r.ok){toast(esc(r.msg||'Não deu pra adicionar'),'bad',5000);return}
    closeLpv();sig='';await poll();setTab('lay');select(r.id,true);
-   toast('<b>'+esc(it.name)+'</b> adicionado à cena','ok');
+   toast('<b>'+esc(nm)+'</b> adicionado à cena'+(props.trigger==='hotkey'?'. Defina a tecla dele na camada.':''),'ok',5000);
  }
 
  /* ---------- palco ---------- */
@@ -905,7 +1011,7 @@ function mount(host, opt) {
        h+=handlesSvg(l,vs,false);
      }else if(pen.box){const b=pen.box,x=Math.min(b.x0,b.x1),y=Math.min(b.y0,b.y1),w=Math.abs(b.x1-b.x0),hh=Math.abs(b.y1-b.y0);
        h+=pen.tool==='rect'?`<rect class="shape" x="${x}" y="${y}" width="${w}" height="${hh}"/>`:`<ellipse class="shape" cx="${x+w/2}" cy="${y+hh/2}" rx="${w/2}" ry="${hh/2}"/>`}
-   }else{const l=byId(sel);if(l&&l.mask.length>1){h+=`<path class="poly" d="${pathD(l,l.mask,true)}"/>`;if(openId===l.id)h+=handlesSvg(l,l.mask,true)}}
+   }else{const l=byId(sel);if(l&&l.mask.length>1){const M=dispMask(l);h+=`<path class="poly" d="${pathD(l,M,true)}"/>`;if(openId===l.id)h+=handlesSvg(l,M,true)}}
    svg.innerHTML=h;
  }
  const spt=e=>{const r=stage.getBoundingClientRect();return[e.clientX-r.left,e.clientY-r.top]};
@@ -936,10 +1042,10 @@ function mount(host, opt) {
      l.x=x;l.y=y;push(l.id,{x,y})}
    else if(drag.mode==='scale'){const w=Math.max(Math.abs(px-drag.ax),Math.abs(py-drag.ay)*drag.ar,12),h=w/drag.ar,cx=drag.ax+drag.sx*w/2,cy=drag.ay+drag.sy*h/2;
      l.scale=w/(l.w*f);l.x=cx/(S.W*f)-.5;l.y=cy/(S.H*f)-.5;push(l.id,{x:l.x,y:l.y,scale:l.scale})}
-   else if(drag.mode==='pt'){const [u,v]=local(l,px,py);l.mask[drag.i].p=[u,v];push(l.id,{mask:l.mask})}
-   else if(drag.mode==='hd'){const vx=l.mask[drag.i],[u,v]=local(l,px,py),d=[u-vx.p[0],v-vx.p[1]];vx[drag.k]=d;
+   else if(drag.mode==='pt'){const [u,v]=local(l,px,py);edM(l)[drag.i].p=[u,v];pushMask(l)}
+   else if(drag.mode==='hd'){const vx=edM(l)[drag.i],[u,v]=local(l,px,py),d=[u-vx.p[0],v-vx.p[1]];vx[drag.k]=d;
      if(!e.altKey){const ok=drag.k==='i'?'o':'i',ln=Math.hypot(...vx[ok]),dl=Math.hypot(...d)||1,Lr=ln||dl;vx[ok]=[-d[0]/dl*Lr,-d[1]/dl*Lr]}
-     push(l.id,{mask:l.mask})}
+     pushMask(l)}
    $('#hov').classList.remove('on');drawOv();
  });
  ov.addEventListener('pointerup',e=>{if(pen){penUp();return}if(drag){flush(drag.l.id);drag=null}});
@@ -976,13 +1082,13 @@ function mount(host, opt) {
    }
  }
  function toggleSmooth(l,i){
-   const v=l.mask[i],n=l.mask.length;
+   const M=edM(l),v=M[i],n=M.length;
    if(v.i[0]||v.i[1]||v.o[0]||v.o[1]){v.i=[0,0];v.o=[0,0]}
-   else{const a=l.mask[(i-1+n)%n].p,b=l.mask[(i+1)%n].p,t=[(b[0]-a[0])*.25,(b[1]-a[1])*.25];v.o=t;v.i=[-t[0],-t[1]]}
-   push(l.id,{mask:l.mask});drawOv();
+   else{const a=M[(i-1+n)%n].p,b=M[(i+1)%n].p,t=[(b[0]-a[0])*.25,(b[1]-a[1])*.25];v.o=t;v.i=[-t[0],-t[1]]}
+   pushMask(l);drawOv();
  }
  function closePen(){const id=pen.id,vs=pen.verts;endPen();
-   if(vs.length>1){setL(id,{mask:vs});sig='';renderList();drawOv();toast('Máscara aplicada. Arraste pontos e alças · <kbd>Alt</kbd>+clique num ponto vira canto/curva.','ok',5000)}}
+   if(vs.length>1){setL(id,{mask:vs,mask_keys:[]});sig='';renderList();drawOv();toast('Máscara aplicada. Arraste pontos e alças · <kbd>Alt</kbd>+clique num ponto vira canto/curva.','ok',5000)}}
  function endPen(){pen=null;ov.classList.remove('pen');hint('');drawOv()}
 
  /* ---------- teclas ---------- */

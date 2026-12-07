@@ -1,4 +1,182 @@
 {
- "v": 1,
- "items": []
+ "v": 2,
+ "cats": [
+  "Terror"
+ ],
+ "items": [
+  {
+   "id": "terror-fundo-1",
+   "name": "Quarto vazio",
+   "cat": "Terror",
+   "group": "Fundo",
+   "type": "image",
+   "file": "terror/fundo/quarto-vazio.jpg",
+   "thumb": "thumbs/terror/quarto-vazio.jpg",
+   "w": 1920,
+   "h": 1072,
+   "bottom": true,
+   "props": {
+    "trigger": "always",
+    "fin": 0.3,
+    "fout": 0.3
+   },
+   "desc": "foto · o quarto sem ninguém, base de todas as cenas de terror"
+  },
+  {
+   "id": "terror-cachorro-1",
+   "name": "Parado olhando",
+   "cat": "Terror",
+   "group": "Cachorro",
+   "type": "video",
+   "file": "terror/cachorro/cachorro-1-parado-loop.mp4",
+   "thumb": "thumbs/terror/cachorro-1-parado-loop.jpg",
+   "w": 1920,
+   "h": 1080,
+   "dur": 19.8,
+   "bottom": true,
+   "props": {
+    "trigger": "always",
+    "loop": true,
+    "fin": 0.5,
+    "fout": 0.5
+   },
+   "desc": "loop · cachorro sentado no canto, cara normal"
+  },
+  {
+   "id": "terror-cachorro-2",
+   "name": "Sorriso medonho",
+   "cat": "Terror",
+   "group": "Cachorro",
+   "type": "video",
+   "file": "terror/cachorro/cachorro-2-sorriso-loop.mp4",
+   "thumb": "thumbs/terror/cachorro-2-sorriso-loop.jpg",
+   "w": 1920,
+   "h": 1080,
+   "dur": 19.8,
+   "bottom": true,
+   "props": {
+    "trigger": "always",
+    "loop": true,
+    "fin": 0.5,
+    "fout": 0.5
+   },
+   "desc": "loop · cachorro sentado com o sorriso estranho"
+  },
+  {
+   "id": "terror-cachorro-3",
+   "name": "Levanta e sai",
+   "cat": "Terror",
+   "group": "Cachorro",
+   "type": "video",
+   "file": "terror/cachorro/cachorro-3-levanta-e-sai.mp4",
+   "thumb": "thumbs/terror/cachorro-3-levanta-e-sai.jpg",
+   "w": 1920,
+   "h": 1080,
+   "dur": 13.6,
+   "bottom": true,
+   "props": {
+    "trigger": "hotkey",
+    "loop": false,
+    "fin": 0.3,
+    "fout": 0.4
+   },
+   "desc": "1 vez · fica em pé e sai pela direita"
+  },
+  {
+   "id": "terror-cachorro-4",
+   "name": "Sai andando",
+   "cat": "Terror",
+   "group": "Cachorro",
+   "type": "video",
+   "file": "terror/cachorro/cachorro-4-sai-andando.mp4",
+   "thumb": "thumbs/terror/cachorro-4-sai-andando.jpg",
+   "w": 1920,
+   "h": 1080,
+   "dur": 3.9,
+   "bottom": true,
+   "props": {
+    "trigger": "hotkey",
+    "loop": false,
+    "fin": 0.3,
+    "fout": 0.4
+   },
+   "desc": "1 vez · já em pé, sai andando pela direita"
+  },
+  {
+   "id": "terror-senhora-1",
+   "name": "Parada de perfil",
+   "cat": "Terror",
+   "group": "Senhora",
+   "type": "video",
+   "file": "terror/senhora/senhora-parada-perfil-loop.mp4",
+   "thumb": "thumbs/terror/senhora-parada-perfil-loop.jpg",
+   "w": 1920,
+   "h": 1080,
+   "dur": 10.0,
+   "bottom": true,
+   "props": {
+    "trigger": "always",
+    "loop": true,
+    "fin": 0.5,
+    "fout": 0.5
+   },
+   "desc": "loop · senhora em pé no canto, olhando pra esquerda"
+  },
+  {
+   "id": "terror-senhora-frente-1",
+   "name": "De frente 1",
+   "cat": "Terror",
+   "group": "Senhora",
+   "type": "image",
+   "file": "terror/senhora/senhora-de-frente-1.jpg",
+   "thumb": "thumbs/terror/senhora-de-frente-1.jpg",
+   "w": 1920,
+   "h": 1080,
+   "bottom": true,
+   "props": {
+    "trigger": "hotkey",
+    "fin": 0.15,
+    "fout": 0.3
+   },
+   "desc": "foto · senhora virada de frente, olhando pra câmera"
+  },
+  {
+   "id": "terror-senhora-frente-2",
+   "name": "De frente 2",
+   "cat": "Terror",
+   "group": "Senhora",
+   "type": "image",
+   "file": "terror/senhora/senhora-de-frente-2.jpg",
+   "thumb": "thumbs/terror/senhora-de-frente-2.jpg",
+   "w": 1920,
+   "h": 1080,
+   "bottom": true,
+   "props": {
+    "trigger": "hotkey",
+    "fin": 0.15,
+    "fout": 0.3
+   },
+   "desc": "foto · senhora virada de frente, olhando pra câmera"
+  },
+  {
+   "id": "terror-menina-1",
+   "name": "Espiando da parede",
+   "cat": "Terror",
+   "group": "Menina",
+   "type": "video",
+   "file": "terror/menina/menina-espiando-da-parede.mp4",
+   "thumb": "thumbs/terror/menina-espiando-da-parede.jpg",
+   "w": 1920,
+   "h": 1080,
+   "dur": 7.9,
+   "bottom": true,
+   "props": {
+    "trigger": "hotkey",
+    "loop": false,
+    "fin": 0.3,
+    "fout": 0.4
+   },
+   "desc": "1 vez · aparece atrás da parede, olha e some"
+  }
+ ]
 }

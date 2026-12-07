@@ -40,7 +40,7 @@ try:
 except Exception:
     HAVE_KB = False
 
-VERSION = "1.8.0"
+VERSION = "1.9.0"
 VIDEO_EXT = (".mp4", ".mov", ".webm", ".avi", ".mkv", ".m4v")
 
 # ---------------- arquivos (aceitam acento no caminho) --------------------------
@@ -268,7 +268,13 @@ class VideoPlayer:
         self.dur = 0.0              # duracao do video
         self._restart = False
         self._stop = False
+        self._seek = None           # ir pra este segundo (editar mascara animada)
+        self.hold = False           # pausado pra editar (independe de visivel)
         threading.Thread(target=self._run, daemon=True).start()
+
+    def seek(self, t):
+        self.ended = False
+        self._seek = max(0.0, float(t))
 
     def restart(self):
         self.ended = False
@@ -295,6 +301,17 @@ class VideoPlayer:
         idx = 0
         t0 = time.time()
         while not self._stop:
+            if self._seek is not None:
+                t = min(self._seek, max(0.0, self.dur - 1.0 / fps)) if self.dur else self._seek
+                self._seek = None
+                cap.set(cv2.CAP_PROP_POS_FRAMES, int(round(t * fps)))
+                ok, fr = cap.read()
+                if ok:
+                    self.frame = fr; self.n += 1
+                idx = int(round(t * fps)) + 1
+                self.pos = t
+                t0 = time.time() - idx / fps
+                continue
             if self._restart:
                 self._restart = False
                 cap.set(cv2.CAP_PROP_POS_FRAMES, 0)
@@ -306,7 +323,7 @@ class VideoPlayer:
                 t0 = time.time()
                 self.ended = False
                 continue
-            if not self.playing or self.ended:
+            if not self.playing or self.ended or self.hold:
                 t0 = time.time() - idx / fps          # pausa sem perder a posicao
                 time.sleep(0.02)
                 continue
@@ -354,6 +371,7 @@ class Layer:
         self.mask = []              # pontos [u,v] 0..1 dentro da camada
         self.feather = 0            # fade da mascara (px)
         self.mask_inv = False
+        self.mask_keys = []         # mascara animada: [{"t": segundos do video, "mask": [...]}]
         self.bri = 0                # brilho -100..100
         self.con = 100              # contraste % (50..150)
         self.sat = 100              # saturacao % (0..200)
@@ -381,8 +399,30 @@ class Layer:
             self._ht = time.time()
         self.visible = v
 
+    def cur_mask(self):
+        """mascara de agora: animada (entre as chaves, pelo tempo do video) ou a fixa"""
+        ks = self.mask_keys
+        if not ks or self.kind != "video" or not self.player:
+            return self.mask
+        t = self.player.pos
+        if t <= ks[0]["t"]:
+            return ks[0]["mask"]
+        if t >= ks[-1]["t"]:
+            return ks[-1]["mask"]
+        for a, b in zip(ks, ks[1:]):
+            if a["t"] <= t <= b["t"]:
+                if len(a["mask"]) != len(b["mask"]) or b["t"] <= a["t"]:
+                    return a["mask"]
+                f = (t - a["t"]) / (b["t"] - a["t"])
+                lerp = lambda u, v: [u[0] + (v[0] - u[0]) * f, u[1] + (v[1] - u[1]) * f]
+                return [{"p": lerp(x["p"], y["p"]), "i": lerp(x["i"], y["i"]), "o": lerp(x["o"], y["o"])}
+                        for x, y in zip(a["mask"], b["mask"])]
+        return ks[-1]["mask"]
+
     def opacity(self, now):
         """opacidade agora (fades). None = nao desenhar."""
+        if self.player is not None and self.player.hold:
+            return 1.0                                  # editando a mascara: aparece mesmo escondida
         if self.visible:
             op = 1.0
             if self.fin > 0 and now - self._vt < self.fin:
@@ -439,11 +479,13 @@ class Layer:
                 "x": self.x, "y": self.y, "scale": self.scale, "loop": self.loop,
                 "trigger": self.trigger, "hotkey": self.hotkey, "remove_bg": self.remove_bg,
                 "visible": self.visible, "mask": self.mask, "feather": self.feather,
-                "mask_inv": self.mask_inv, "w": bw, "h": bh,
+                "mask_inv": self.mask_inv, "mask_keys": self.mask_keys, "w": bw, "h": bh,
                 "sw": (self.src_size() or (bw, bh))[0], "sh": (self.src_size() or (bw, bh))[1],
                 "bri": self.bri, "con": self.con, "sat": self.sat, "tmp": self.tmp,
                 "fin": self.fin, "fout": self.fout, "op": self.alpha, "flip": self.flip,
-                "ended": bool(self.player and self.player.ended)}
+                "ended": bool(self.player and self.player.ended),
+                "pos": round(self.player.pos, 3) if self.player else 0, "dur": round(self.player.dur, 3) if self.player else 0,
+                "hold": bool(self.player and self.player.hold)}
 
 def color_key(ly):
     return (ly.bri, ly.con, ly.sat, ly.tmp)
@@ -483,6 +525,18 @@ def norm_mask(raw):
             pass
     return out
 
+def norm_keys(raw):
+    out = []
+    for k in raw or []:
+        try:
+            m = norm_mask(k.get("mask"))
+            if len(m) > 1:
+                out.append({"t": max(0.0, float(k["t"])), "mask": m})
+        except Exception:
+            pass
+    out.sort(key=lambda k: k["t"])
+    return out
+
 def mask_poly(mask, w, h, steps=28):
     n = len(mask)
     pts = []
@@ -498,7 +552,7 @@ def mask_poly(mask, w, h, steps=28):
 
 def layer_to_save(l, W, H):
     d = l.to_dict(W, H)
-    for k in ("w", "h", "ended", "sw", "sh"):
+    for k in ("w", "h", "ended", "sw", "sh", "pos", "dur", "hold"):
         d.pop(k, None)
     p = l.path
     if p and os.path.abspath(p).startswith(DATA):
@@ -525,6 +579,7 @@ def layer_from(ld, new_id=False):
     ly.bri = int(ld.get("bri", 0)); ly.con = int(ld.get("con", 100))
     ly.sat = int(ld.get("sat", 100)); ly.tmp = int(ld.get("tmp", 0))
     ly.mask = norm_mask(ld.get("mask", []))
+    ly.mask_keys = norm_keys(ld.get("mask_keys", []))
     ly.trigger = ld.get("trigger", "always")
     ly.hotkey = ld.get("hotkey", "")
     ly.visible = bool(ld.get("visible", True)) if ly.trigger == "always" else False
@@ -534,13 +589,14 @@ def new_scene(name, layers=None):
     return {"id": uuid.uuid4().hex[:8], "name": name, "hotkey": "", "layers": layers or []}
 
 def apply_mask(ly, alpha, shape):
-    if len(ly.mask) < 2:
+    mk = ly.cur_mask()
+    if len(mk) < 2:
         return alpha
     h, w = shape[:2]
-    key = (w, h, json.dumps(ly.mask), int(ly.feather), ly.mask_inv)
+    key = (w, h, json.dumps(mk), int(ly.feather), ly.mask_inv)
     if ly._mk != key:
         m = np.zeros((h, w), np.uint8)
-        pts = np.round(mask_poly(ly.mask, w, h) * 4).astype(np.int32)   # subpixel (shift=2)
+        pts = np.round(mask_poly(mk, w, h) * 4).astype(np.int32)   # subpixel (shift=2)
         cv2.fillPoly(m, [pts], 255, lineType=cv2.LINE_AA, shift=2)
         if ly.mask_inv:
             m = 255 - m
@@ -884,15 +940,21 @@ class Engine:
         ly = self.find(lid)
         if not ly:
             return
-        if hist:
-            self.remember((lid, tuple(sorted(p.keys()))))
+        if hist and not set(p) <= {"seek", "hold"}:     # pausar/andar no video nao vira passo de desfazer
+            self.remember((lid, tuple(sorted(k for k in p if k not in ("seek", "hold")))))
+        if ly.player is not None:
+            if "hold" in p: ly.player.hold = bool(p["hold"])
+            if "seek" in p: ly.player.seek(p["seek"])
+        if "mask_keys" in p: ly.mask_keys = norm_keys(p["mask_keys"])
         if "name" in p: ly.name = str(p["name"])[:60]
         if "hotkey" in p: ly.hotkey = str(p["hotkey"]).lower()
         for k in ("x", "y", "scale"):
             if k in p: setattr(ly, k, float(p[k]))
         ly.scale = max(0.02, min(ly.scale, 8.0))
         if "remove_bg" in p: ly.remove_bg = bool(p["remove_bg"])
-        if "mask" in p: ly.mask = norm_mask(p["mask"])
+        if "mask" in p:
+            ly.mask = norm_mask(p["mask"])
+            if len(ly.mask) < 2: ly.mask_keys = []
         if "feather" in p: ly.feather = max(0, min(int(p["feather"]), 300))
         if "mask_inv" in p: ly.mask_inv = bool(p["mask_inv"])
         if "bri" in p: ly.bri = max(-100, min(int(p["bri"]), 100))
@@ -1583,6 +1645,12 @@ def scene_delete(sid):
 def reorder():
     ENG.reorder((request.json or {}).get("ids", []))
     return jsonify(ok=True)
+
+@app.route("/api/layer/<lid>/pos")
+def layer_pos(lid):
+    ly = L(lid)
+    p = ly.player if ly else None
+    return jsonify(pos=round(p.pos, 3) if p else 0, dur=round(p.dur, 3) if p else 0, hold=bool(p and p.hold))
 
 @app.route("/api/undo", methods=["POST"])
 def undo():

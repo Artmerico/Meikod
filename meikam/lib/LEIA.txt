@@ -1,5 +1,6 @@
 Biblioteca do Meikam
 Coloque aqui as imagens/videos (e as miniaturas em thumbs/) e liste cada um em biblioteca.json:
-{"id":"nome-unico","name":"Nome que aparece","type":"image|video","file":"arquivo.jpg","thumb":"thumbs/arquivo.jpg","w":1920,"h":1080,
+{"id":"nome-unico","name":"Nome que aparece","cat":"Aba (ex: Terror)","group":"Grupo dentro da aba (ex: Cachorro)","type":"image|video","file":"arquivo.jpg","thumb":"thumbs/arquivo.jpg","w":1920,"h":1080,"dur":10.0,"desc":"texto curto",
  "bottom":true (opcional, vai pro fundo), "props":{"trigger":"always|hotkey","loop":false,"fin":0.5,"fout":0.5}}
 O Meikam le a lista direto do site, entao nao precisa baixar o programa de novo quando entrar coisa nova.
+Videos de terror ficam em terror/<grupo>/ e as miniaturas em thumbs/terror/.

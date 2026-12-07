@@ -17,6 +17,11 @@ ATALHOS
 - Ctrl+Z desfaz, Ctrl+Shift+Z (ou Ctrl+Y) refaz.
 - Segure Shift enquanto arrasta: a camada anda reto (so horizontal ou so vertical).
 
+MASCARA ANIMADA (videos)
+- Faca a mascara na camada de video e ligue "Animar mascara".
+- O video pausa: arraste a barra ate o momento e mexa nos pontos (vira uma chave).
+- Entre as chaves a mascara anda sozinha junto com o video.
+
 LEVAR AS CENAS PRA OUTRO PC
 - Cenas > + > Salvar todas as cenas: baixa um arquivo .meikam com tudo
   (midias, posicoes, mascaras, teclas).
