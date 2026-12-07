@@ -5,6 +5,7 @@
 (function () {
 'use strict';
 const DL_URL = 'https://github.com/Artmerico/Meikod/releases/download/meikam/Meikam.zip';
+const LATEST = '1.6.1';            // versao mais nova do Meikam.exe (atualize junto com o VERSION do meikam.py)
 
 const CSS = `
 :host{display:block;height:100%;min-height:0;min-width:0;color:var(--tx,#f1f1f1);font-family:var(--fb,'Ubuntu',system-ui,sans-serif);font-size:13px;
@@ -268,7 +269,11 @@ input[type=range]:disabled{opacity:.35}
   font:700 12px var(--mono);letter-spacing:.2em;text-transform:uppercase;color:var(--a);z-index:60;opacity:0;pointer-events:none;transition:.25s}
 .drop.on{opacity:1}
 
-/* tela de instalar */
+/* tela de instalar: por cima do painel normal */
+.setup-v{z-index:30;background:rgba(6,6,6,.28);backdrop-filter:blur(1.5px);-webkit-backdrop-filter:blur(1.5px)}
+.setup-v.known .setup p.lead{margin-bottom:20px}
+.setup-v.known .sgrid{display:none}
+.setup-v.known .setup .card{width:min(560px,100%)}
 .setup{height:100%;display:grid;place-items:center;padding:20px}
 .setup .card{width:min(760px,100%);padding:34px 36px 30px;gap:0}
 .setup h2{font-family:var(--disp);font-weight:500;font-size:30px;letter-spacing:-.4px;margin:14px 0 8px}
@@ -305,7 +310,7 @@ const HTML = `
    </div>
    <div class="perm" id="suPerm"></div>
    <div class="sacts">
-     <div style="display:flex;gap:8px;flex-wrap:wrap"><a class="btn" id="suDl" target="_blank" rel="noopener">Baixar Meikam para Windows</a>
+     <div style="display:flex;gap:8px;flex-wrap:wrap"><a class="btn" id="suOpen" href="meikam://abrir">Abrir Meikam</a><a class="btn" id="suDl" target="_blank" rel="noopener">Baixar Meikam para Windows</a>
      <a class="btn ghost" id="suOff" href="http://127.0.0.1:8777" target="_blank" rel="noopener" title="Funciona sempre que o Meikam estiver aberto">Abrir painel offline</a></div>
      <div class="seek"><span class="rad"></span><span id="suSeek">procurando o Meikam neste PC…</span></div>
    </div>
@@ -453,7 +458,39 @@ function mount(host, opt) {
  function setL(id,props){const l=byId(id);if(l)Object.assign(l,props);push(id,props)}
 
  /* ---------- conexao com o programa ---------- */
- function showView(conn){$('#vSetup').classList.toggle('on',!conn);$('#vApp').classList.toggle('on',conn)}
+ function showView(conn){
+   $('#vSetup').classList.toggle('on',!conn);$('#vApp').classList.add('on');
+   if(conn)$('#vApp').removeAttribute('inert');else{$('#vApp').setAttribute('inert','');setupMode()}
+ }
+ /* o site lembra se este PC ja teve o Meikam (e qual versao) */
+ const LS={get:k=>{try{return localStorage.getItem(k)}catch(e){return null}},set:(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}}};
+ let suMode='';
+ function setupMode(){
+   if(opt.local)return;
+   const v=LS.get('mk_ver'),dl=$('#suDl'),op=$('#suOpen'),m=!v?'new':(verLt(v,LATEST)?'old':'ok');
+   if(m===suMode)return;suMode=m;op.style.order=m==='ok'?0:1;dl.style.order=m==='ok'?1:0;
+   $('#vSetup').classList.toggle('known',m!=='new');
+   if(m==='new'){
+     $('#suT').innerHTML='Abra o <em>Meikam</em> neste PC';
+     op.style.display='';op.textContent='Já tenho, abrir';op.className='btn ghost';dl.style.display='';dl.textContent='Baixar Meikam para Windows';dl.className='btn';
+   }else if(m==='old'){
+     $('#suT').innerHTML='Tem <em>Meikam</em> novo';
+     $('#suP').innerHTML='O seu Meikam é a versão <b>'+esc(v)+'</b> e já saiu a <b>'+LATEST+'</b>. Baixe a nova, extraia por cima da antiga e abra. Suas cenas continuam salvas.';
+     dl.style.display='';dl.textContent='Baixar atualização';dl.className='btn';
+     op.style.display='';op.textContent='Abrir o antigo mesmo assim';op.className='btn ghost';
+   }else{
+     $('#suT').innerHTML='O <em>Meikam</em> está fechado';
+     $('#suP').innerHTML='Clique em <b>Abrir Meikam</b>. O navegador vai perguntar se pode abrir o programa: clique em <b>Abrir</b> (marque “sempre permitir” pra não perguntar de novo).';
+     op.style.display='';op.textContent='Abrir Meikam';op.className='btn';
+     dl.style.display='';dl.textContent='Baixar de novo';dl.className='btn ghost';
+   }
+ }
+ $('#suOpen').addEventListener('click',()=>{
+   $('#suSeek').textContent='abrindo o Meikam…';
+   let left=false;const bl=()=>{left=true};window.addEventListener('blur',bl,{once:true});
+   setTimeout(()=>{window.removeEventListener('blur',bl);
+     if(!connected&&!left)toast('O navegador não abriu o Meikam. Se ele não está neste PC (ou mudou de pasta), clique em <b>Baixar</b> e abra o Meikam.exe uma vez: depois o botão funciona.','bad',9000)},2500);
+ });
  let polling=false,probing=false;
  async function lna(){
    if(opt.standalone)return 'granted';
@@ -480,7 +517,7 @@ function mount(host, opt) {
      }
      let s;try{s=await api('/api/state',null,undefined,ms)}finally{probing=false}
      if(!s||s.engine!=='meikam')throw 0;
-     if(!connected){connected=true;permBox('granted');showView(true);frameLoop();setTimeout(layout,30);if(firstConn&&!opt.standalone)toast('Meikam conectado','ok');firstConn=false}
+     if(!connected){connected=true;if(s.version)LS.set('mk_ver',s.version);suMode='';permBox('granted');showView(true);frameLoop();setTimeout(layout,30);if(firstConn&&!opt.standalone)toast('Meikam conectado','ok');firstConn=false}
      if(Date.now()<busyUntil||drag||ldrag){S.live=s.live;S.warn=s.warn;S.ometv=s.ometv;S.stats=s.stats;topbar();return}
      const sz=(s.W!==S.W||s.H!==S.H),chg=s.scene!==S.scene;S=s;
      if(chg){sel=null;openId=null;sig=''}
@@ -505,7 +542,7 @@ function mount(host, opt) {
    $('#guide').classList.toggle('on',!!S.ometv);if(S.ometv&&S.ometv_left)$('#omeLeft').textContent=S.ometv_left;
    if(omeWas&&!S.ometv)toast('Webcam de volta, ao vivo. Pode clicar em Iniciar no OmeTV.','ok',4500);omeWas=!!S.ometv;
    $('.sfoot b').textContent='v'+(S.version||'1');
-   if(S.version&&!oldWarned&&verLt(S.version,'1.5.0')){oldWarned=true;toast('Seu Meikam está desatualizado (v'+esc(S.version)+'). Fades e biblioteca precisam da versão nova: <a href="'+(opt.download||DL_URL)+'" style="color:var(--a)">baixar Meikam</a>, feche o antigo e abra o novo.','bad',14000)}
+   if(S.version&&!oldWarned&&verLt(S.version,LATEST)){oldWarned=true;toast('Seu Meikam está desatualizado (v'+esc(S.version)+', a nova é '+LATEST+'): <a href="'+(opt.download||DL_URL)+'" style="color:var(--a)">baixar Meikam</a>, feche o antigo e abra o novo.','bad',14000)}
    $('#kbinfo').innerHTML=S.have_kb&&S.admin?'<b style="color:var(--ok2)">teclas globais</b>':'teclas: só aqui';
    $('#cnt').textContent=S.layers.length?String(S.layers.length).padStart(2,'0'):'';
    $('#empty').classList.toggle('on',!S.layers.length);
@@ -530,7 +567,7 @@ function mount(host, opt) {
  $('#omeDone').onclick=()=>{if(S.ometv)$('#omeBtn').click()};
  $('#omeMore').onclick=()=>{api('/api/ometv','POST',{extend:15});S.ometv_left=(S.ometv_left||0)+15;$('#omeLeft').textContent=S.ometv_left};
 
- const pendName={};let oldWarned=false;const verLt=(a,b)=>{const x=a.split('.').map(Number),y=b.split('.').map(Number);for(let i=0;i<3;i++){if((x[i]||0)!==(y[i]||0))return (x[i]||0)<(y[i]||0)}return false};
+ const pendName={};let oldWarned=false;function verLt(a,b){const x=String(a).split('.').map(Number),y=String(b).split('.').map(Number);for(let i=0;i<3;i++){if((x[i]||0)!==(y[i]||0))return (x[i]||0)<(y[i]||0)}return false}
  /* ---------- cenas ---------- */
  let scSig='';
  function renderScenes(force){

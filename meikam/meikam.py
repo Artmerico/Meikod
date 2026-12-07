@@ -40,7 +40,7 @@ try:
 except Exception:
     HAVE_KB = False
 
-VERSION = "1.5.1"
+VERSION = "1.6.1"
 VIDEO_EXT = (".mp4", ".mov", ".webm", ".avi", ".mkv", ".m4v")
 
 # ---------------- arquivos (aceitam acento no caminho) --------------------------
@@ -199,6 +199,12 @@ def dshow_names():
 
 def real_cam_indices(names, pnp_names):
     """indices que sao webcams de verdade (nao a nossa camera virtual nem outras virtuais)."""
+    if pnp_names:                       # o Windows diz quais aparelhos existem de verdade: so esses
+        left, out = list(pnp_names), []
+        for i, n in enumerate(names):
+            if n in left:
+                left.remove(n); out.append(i)
+        return out
     out, seen = [], {}
     for i, n in enumerate(names):
         low = n.lower()
@@ -894,9 +900,10 @@ class Engine:
             pn = [x.get("FriendlyName", "") for x in pnp_cams()]
         except Exception:
             pn = []
-        real = [i for i in real_cam_indices(names, pn) if i != avoid] or [i for i in range(len(names)) if i != avoid]
+        real = [i for i in real_cam_indices(names, pn) if i != avoid]
         if not real:
-            return False
+            print("[webcam] nenhuma webcam de verdade ligada:", names)
+            return None                                  # sabe os nomes e nao tem webcam real: nao abre virtual
         idx = next((i for i in real if names[i] == self.cam_name), None)   # a que o usuario escolheu
         if idx is None:
             idx = self.cam_index if self.cam_index in real else real[0]
@@ -939,8 +946,9 @@ class Engine:
         return best
 
     def _grab_worker(self):
-        self.pick_cam()                                # depois do Modo OmeTV a ordem das cameras pode mudar
         for _ in range(24):
+            if self.pick_cam() is None:                # depois do Modo OmeTV a ordem muda; webcam pode demorar a voltar
+                time.sleep(0.5); continue
             c = self._open_cam()
             if c is not None:
                 self.cam = c
@@ -978,7 +986,10 @@ class Engine:
                         if last_try:                      # ja reabriu essa e nao veio imagem: tenta outra webcam
                             bad = self.cam_index
                             self.cam_name = ""
-                            if not self.pick_cam(avoid=bad):
+                            r = self.pick_cam(avoid=bad)
+                            if r is None:              # nao tem outra webcam real: tenta a mesma de novo
+                                self.pick_cam()
+                            elif r is False:           # nao deu pra ler os nomes: tenta o proximo numero
                                 self.cam_index = (bad + 1) % 4
                                 self.save_scene()
                         last_try = now
@@ -1037,9 +1048,12 @@ class Engine:
     def _sync_live(self):
         if self.want_live and not self.live:
             self.warn = ""
-            self.pick_cam()
-            self.cam = self._open_cam()
-            if self.cam is None:
+            if self.pick_cam() is None:
+                self.cam = None
+                self.warn = "Nenhuma webcam ligada no Windows. Confira se ela esta conectada."
+            else:
+                self.cam = self._open_cam()
+            if self.cam is None and not self.warn:
                 self.warn = "webcam nao abriu: troque a camera nas configuracoes"
             self.vcam = None
             for attempt in (1, 2):
@@ -1610,7 +1624,24 @@ def selftest():
     print("SELFTEST", "OK" if ok else "FALHOU")
     sys.exit(0 if ok else 1)
 
+def register_protocol():
+    """registra o link meikam:// no Windows: o site consegue abrir o Meikam com um botao."""
+    if os.name != "nt" or not FROZEN:
+        return
+    try:
+        import winreg
+        exe = sys.executable
+        k = winreg.CreateKey(winreg.HKEY_CURRENT_USER, r"Software\Classes\meikam")
+        winreg.SetValueEx(k, "", 0, winreg.REG_SZ, "URL:Meikam")
+        winreg.SetValueEx(k, "URL Protocol", 0, winreg.REG_SZ, "")
+        winreg.SetValue(k, "DefaultIcon", winreg.REG_SZ, '"%s",0' % exe)
+        winreg.SetValue(k, r"shell\open\command", winreg.REG_SZ, '"%s" "%%1"' % exe)
+        winreg.CloseKey(k)
+    except Exception as e:
+        print("[aviso] nao registrei o botao 'Abrir Meikam' do site:", e)
+
 def main():
+    from_site = any(a.lower().startswith("meikam:") for a in sys.argv[1:])   # aberto pelo botao do site
     if "--list-cams" in sys.argv:
         try:
             print("CAMS:" + json.dumps(_dshow_enum()), flush=True)
@@ -1629,7 +1660,8 @@ def main():
         print("\n[!] Ja tem um Meikam aberto neste PC (versao %s)." % ver)
         if ver == VERSION:
             print("    Usando o que ja esta aberto.")
-            webbrowser.open(SITE_URL)
+            if not from_site:
+                webbrowser.open(SITE_URL)
             time.sleep(2)
             return
         print("    Feche a outra janela preta do Meikam (ou finalize python.exe / Meikam.exe")
@@ -1649,7 +1681,16 @@ def main():
     print("Painel: " + url)
     print("Painel offline: " + local)
     print("Deixe esta janela aberta enquanto usa a camera.")
+    register_protocol()
     ENG.load_scene()
+    try:                                                # o Meikam fechou no meio do Modo OmeTV? religa a webcam
+        for c in pnp_cams():
+            if c.get("Status") == "Error" and c.get("InstanceId") and (c["InstanceId"] == ENG.pnp_id or not ENG.pnp_id):
+                ok, msg = pnp_set(c["InstanceId"], True)
+                print("[webcam] religuei '%s' que tinha ficado desligada" % c.get("FriendlyName"), "" if ok else msg)
+                time.sleep(1.5)
+    except Exception as e:
+        print("[aviso] conferindo a webcam:", e)
     ENG.rebind_hotkeys()
     threading.Thread(target=_ometv_timer, daemon=True).start()
     threading.Thread(target=ENG.loop, daemon=True).start()
@@ -1664,7 +1705,8 @@ def main():
                 webbrowser.open(url)
         except Exception:
             pass
-    threading.Timer(1.0, _open).start()
+    if not from_site:                                   # veio do site: a pagina ja esta aberta
+        threading.Timer(1.0, _open).start()
     import logging
     logging.getLogger("werkzeug").setLevel(logging.ERROR)
     app.run(host="127.0.0.1", port=PORT, threaded=True)
