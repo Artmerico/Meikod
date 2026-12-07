@@ -83,26 +83,6 @@
    "desc": "1 vez · fica em pé e sai pela direita"
   },
   {
-   "id": "terror-cachorro-4",
-   "name": "Sai andando",
-   "cat": "Terror",
-   "group": "Cachorro",
-   "type": "video",
-   "file": "terror/cachorro/cachorro-4-sai-andando.mp4",
-   "thumb": "thumbs/terror/cachorro-4-sai-andando.jpg",
-   "w": 1920,
-   "h": 1080,
-   "dur": 3.9,
-   "bottom": true,
-   "props": {
-    "trigger": "hotkey",
-    "loop": false,
-    "fin": 0.3,
-    "fout": 0.4
-   },
-   "desc": "1 vez · já em pé, sai andando pela direita"
-  },
-  {
    "id": "terror-senhora-1",
    "name": "Parada de perfil",
    "cat": "Terror",

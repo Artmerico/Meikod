@@ -244,18 +244,21 @@ input[type=range]:disabled{opacity:.35}
 .lcats b{height:26px;padding:0 10px;display:flex;align-items:center;gap:7px;border:1px solid var(--ln2);font:700 10px var(--mono);letter-spacing:.14em;text-transform:uppercase;color:var(--dm);cursor:pointer;transition:.2s}
 .lcats b span{color:inherit;opacity:.6;font-weight:400}
 .lcats b.on{background:var(--a);border-color:var(--a);color:#0a0a0a}
-.lgh{display:flex;align-items:center;gap:8px;margin:12px 0 7px;font:700 10px var(--mono);letter-spacing:.16em;text-transform:uppercase;color:var(--tx)}
-.lgh::before{content:"";width:8px;height:2px;background:var(--a)}
-.lgh span{color:var(--dm);font-weight:400}
-.lpo{display:flex;flex-direction:column;min-width:min(420px,100%)}
-.lpo .f:first-child{border-top:0}
+.lgs{margin:0 0 16px;padding:0 0 10px;border:1px solid var(--ln2);background:#0b0b0b}
+.lgh{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 0 10px;padding:9px 10px;background:#151515;border-bottom:1px solid var(--ln2);border-left:3px solid var(--a)}
+.lgh b{font:700 12px var(--mono);letter-spacing:.18em;text-transform:uppercase;color:#fff}
+.lgh span{font:9px var(--mono);letter-spacing:.12em;text-transform:uppercase;color:var(--dm)}
+.lgs .lgrid{padding:0 8px}
+.lpo{flex:none;display:flex;flex-wrap:wrap;gap:8px}
+.lpo .f{flex:1 1 220px;border:1px solid var(--ln);padding:0 10px;min-height:38px}
 .lmsg{font:10px var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--dm);padding:18px 4px;line-height:1.7}
 .lpv{position:absolute;inset:0;z-index:8;display:grid;place-items:center;padding:18px;background:rgba(5,5,5,.86);backdrop-filter:blur(8px);opacity:0;pointer-events:none;transition:.35s var(--ez)}
 .lpv.on{opacity:1;pointer-events:auto}
-.lpv .bx{display:flex;flex-direction:column;gap:12px;max-width:100%;max-height:100%;transform:scale(.97);transition:.35s var(--ez)}
+.lpv .bx{display:flex;flex-direction:column;gap:10px;width:min(100%,1100px);height:100%;transform:scale(.97);transition:.35s var(--ez)}
 .lpv.on .bx{transform:none}
-.lpv .md{max-width:100%;max-height:calc(100% - 60px);min-height:0;display:grid;place-items:center;border:1px solid var(--ln2);background:#000}
-.lpv img,.lpv video{display:block;max-width:100%;max-height:62vh;object-fit:contain}
+.lpv .md{flex:1 1 auto;min-height:120px;display:grid;place-items:center;border:1px solid var(--ln2);background:#000;overflow:hidden}
+.lpv img,.lpv video{display:block;width:100%;height:100%;object-fit:contain}
+.lpv .ft{flex:none}
 .lpv .ft{display:flex;align-items:center;gap:10px}
 .lpv .ft .t{margin-right:auto;font-size:14px;color:#fff}
 .lpv .ft small{display:block;font:9px var(--mono);letter-spacing:.14em;text-transform:uppercase;color:var(--dm);margin-top:3px}
@@ -920,8 +923,8 @@ function mount(host, opt) {
    const its=libItems.map((x,n)=>({x,n})).filter(o=>(o.x.cat||'Geral')===libCat),groups=[...new Set(its.map(o=>o.x.group||''))];
    let k=0;
    groups.forEach(g=>{const gi=its.filter(o=>(o.x.group||'')===g);
-     if(g)h+=`<div class="lgh">${esc(g)}<span>${gi.length}</span></div>`;
-     h+='<div class="lgrid">'+gi.map(({x,n})=>`<div class="lc" data-n="${n}" style="animation-delay:${(k++)*35}ms"><div class="im" style="background-image:url('${LIB+esc(x.thumb||x.file)}')"><span class="ty">${x.type==='video'?((x.props&&x.props.loop)?'loop':'1 vez'):'imagem'}${x.dur?' · '+Math.round(x.dur)+'s':''}</span><button class="ad" data-add title="Adicionar à cena">${ico('plus',13,2.4)}</button></div><div class="nm">${esc(x.name)}</div></div>`).join('')+'</div>'});
+     h+='<section class="lgs">'+(g?`<div class="lgh"><b>${esc(g)}</b><span>${gi.length} ${gi.length>1?'itens':'item'}</span></div>`:'');
+     h+='<div class="lgrid">'+gi.map(({x,n})=>`<div class="lc" data-n="${n}" style="animation-delay:${(k++)*35}ms"><div class="im" style="background-image:url('${LIB+esc(x.thumb||x.file)}')"><span class="ty">${x.type==='video'?((x.props&&x.props.loop)?'loop':'1 vez'):'imagem'}${x.dur?' · '+Math.round(x.dur)+'s':''}</span><button class="ad" data-add title="Adicionar à cena">${ico('plus',13,2.4)}</button></div><div class="nm">${esc(x.name)}</div></div>`).join('')+'</div></section>'});
    w.innerHTML=h;
    w.querySelectorAll('[data-cat]').forEach(b=>b.onclick=()=>{libCat=b.dataset.cat;closeLpv();renderLib()});
    w.querySelectorAll('.lc').forEach(c=>{const it=libItems[+c.dataset.n];
