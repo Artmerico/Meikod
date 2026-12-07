@@ -13,6 +13,15 @@ COMO USAR
 3. Deixe a janela preta aberta enquanto usa.
 4. No OmeTV / OBS / Discord, escolha a camera "HD Pro Webcam C920".
 
+ATALHOS
+- Ctrl+Z desfaz, Ctrl+Shift+Z (ou Ctrl+Y) refaz.
+- Segure Shift enquanto arrasta: a camada anda reto (so horizontal ou so vertical).
+
+LEVAR AS CENAS PRA OUTRO PC
+- Cenas > + > Salvar todas as cenas: baixa um arquivo .meikam com tudo
+  (midias, posicoes, mascaras, teclas).
+- No outro PC: Cenas > + > Abrir arquivo de cenas (ou arraste o .meikam na tela).
+
 ONDE FICAM AS COISAS
 - Cenas e midias que voce sobe: %APPDATA%\Meikam
   (atualizar o Meikam nao apaga suas cenas)

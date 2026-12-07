@@ -7,7 +7,7 @@
 # Rode pelo INICIAR.bat. Abre em http://127.0.0.1:8777
 
 import os, sys, json, time, threading, uuid, hashlib, shutil, tempfile, webbrowser, re
-import subprocess, ctypes
+import subprocess, ctypes, zipfile
 
 FROZEN = getattr(sys, "frozen", False)                 # rodando como Meikam.exe
 HERE = os.path.dirname(os.path.abspath(sys.executable if FROZEN else __file__))
@@ -32,7 +32,7 @@ need("cv2"); need("numpy"); need("flask"); need("pyvirtualcam")
 import numpy as np
 import cv2
 import pyvirtualcam
-from flask import Flask, request, jsonify, send_from_directory, Response
+from flask import Flask, request, jsonify, send_from_directory, Response, send_file
 
 try:
     import keyboard as kb
@@ -40,7 +40,7 @@ try:
 except Exception:
     HAVE_KB = False
 
-VERSION = "1.7.0"
+VERSION = "1.8.0"
 VIDEO_EXT = (".mp4", ".mov", ".webm", ".avi", ".mkv", ".m4v")
 
 # ---------------- arquivos (aceitam acento no caminho) --------------------------
@@ -595,6 +595,10 @@ class Engine:
         self.ometv = False
         self.ometv_until = 0
         self.rec = None              # gravacao da webcam em andamento
+        self.hist = {}               # desfazer/refazer por cena: id -> {"u": [...], "r": [...]}
+        self._hist_t = 0.0
+        self._hist_k = None
+        self._hold = 0               # >0 = mudancas nao viram passo novo (restaurando / agrupando)
 
     # camadas da cena ativa (indice 0 = atras, ultimo = frente)
     @property
@@ -721,6 +725,63 @@ class Engine:
                 ly.setup()
         print("[ok] %d cenas carregadas, ativa: %s (%d camadas)" % (len(self.scenes), self.cur["name"], len(self.layers)))
 
+    # ---- desfazer / refazer (Ctrl+Z / Ctrl+Shift+Z) ----
+    def snap(self):
+        return json.loads(json.dumps([layer_to_save(l, self.W, self.H) for l in self.layers]))
+
+    def remember(self, key=None):
+        """guarda o estado da cena antes de uma mudanca. Mudancas seguidas do mesmo tipo
+        (arrastar, mexer num slider) viram um passo so."""
+        if self._hold:
+            return
+        now = time.time()
+        if key is not None and key == self._hist_k and now - self._hist_t < 0.8:
+            self._hist_t = now
+            return
+        h = self.hist.setdefault(self.cur["id"], {"u": [], "r": []})
+        h["u"].append(self.snap())
+        del h["u"][:-100]
+        h["r"].clear()
+        self._hist_t = now
+        self._hist_k = key
+
+    def undo(self, redo=False):
+        h = self.hist.get(self.cur["id"])
+        if not h:
+            return False
+        src, dst = (h["r"], h["u"]) if redo else (h["u"], h["r"])
+        if not src:
+            return False
+        dst.append(self.snap())
+        self.restore(src.pop())
+        self._hist_k = None
+        return True
+
+    def restore(self, state):
+        self._hold += 1
+        try:
+            old = {l.id: l for l in self.layers}
+            new, upd = [], []
+            for d in state:
+                ly = old.pop(d.get("id"), None)
+                if ly is None:                              # camada apagada: volta do arquivo
+                    ly = layer_from(d)
+                    if not ly:
+                        continue
+                    ly.setup()
+                else:
+                    upd.append(d)
+                new.append(ly)
+            with self.lock:
+                self.layers = new
+            for ly in old.values():                         # camada que nao existia: sai
+                ly.release()
+            for d in upd:
+                self.update_layer(d["id"], {k: v for k, v in d.items() if k not in ("id", "kind", "path")})
+        finally:
+            self._hold -= 1
+        self.rebind_hotkeys(); self.save_scene()
+
     # ---- camadas ----
     def find(self, lid):
         for ly in self.layers:
@@ -786,6 +847,7 @@ class Engine:
         return ly, ""
 
     def add_layer(self, kind, name, path=None):
+        self.remember()
         ly = Layer(kind, name, path)
         if kind == "video":
             ly.loop = True
@@ -803,6 +865,7 @@ class Engine:
         return ly
 
     def remove_layer(self, lid):
+        self.remember()
         with self.lock:
             ly = self.find(lid)
             if ly:
@@ -811,15 +874,18 @@ class Engine:
         self.rebind_hotkeys(); self.save_scene()
 
     def reorder(self, ids):
+        self.remember()
         with self.lock:
             order = {i: n for n, i in enumerate(ids)}
             self.layers.sort(key=lambda l: order.get(l.id, 999))
         self.save_scene()
 
-    def update_layer(self, lid, p):
+    def update_layer(self, lid, p, hist=True):
         ly = self.find(lid)
         if not ly:
             return
+        if hist:
+            self.remember((lid, tuple(sorted(p.keys()))))
         if "name" in p: ly.name = str(p["name"])[:60]
         if "hotkey" in p: ly.hotkey = str(p["hotkey"]).lower()
         for k in ("x", "y", "scale"):
@@ -866,7 +932,7 @@ class Engine:
             return
         self.kick.set()
         if ly.trigger == "always":
-            self.update_layer(lid, {"visible": not ly.visible})
+            self.update_layer(lid, {"visible": not ly.visible}, hist=False)   # tecla na live nao vira passo de desfazer
             return
         if ly.kind == "video" and not ly.loop:
             ly.set_visible(True)                    # video sem loop: cada toque toca do inicio
@@ -1462,11 +1528,15 @@ def lib_add():
             return jsonify(ok=False, msg="nao consegui baixar: %s" % str(e)[:80])
     kind = "video" if os.path.splitext(fn)[1].lower() in VIDEO_EXT else "image"
     ly = ENG.add_layer(kind, name, dst)
-    props = {k: v for k, v in (d.get("props") or {}).items() if k in ("trigger", "loop", "fin", "fout", "hotkey", "op")}
-    if props:
-        ENG.update_layer(ly.id, props)
-    if d.get("bottom"):                                  # fundo: vai pra tras de tudo
-        ENG.reorder([ly.id] + [l.id for l in ENG.layers if l.id != ly.id])
+    ENG._hold += 1                                       # o resto faz parte do mesmo passo de desfazer
+    try:
+        props = {k: v for k, v in (d.get("props") or {}).items() if k in ("trigger", "loop", "fin", "fout", "hotkey", "op")}
+        if props:
+            ENG.update_layer(ly.id, props)
+        if d.get("bottom"):                              # fundo: vai pra tras de tudo
+            ENG.reorder([ly.id] + [l.id for l in ENG.layers if l.id != ly.id])
+    finally:
+        ENG._hold -= 1
     return jsonify(ok=True, id=ly.id)
 
 @app.route("/api/add_camera", methods=["POST"])
@@ -1513,6 +1583,111 @@ def scene_delete(sid):
 def reorder():
     ENG.reorder((request.json or {}).get("ids", []))
     return jsonify(ok=True)
+
+@app.route("/api/undo", methods=["POST"])
+def undo():
+    ok = ENG.undo(bool((request.json or {}).get("redo")))
+    return jsonify(ok=ok)
+
+# ---- salvar / abrir cenas em arquivo (.meikam = zip com cenas.json + midias) ----
+EXPORT_TMP = os.path.join(tempfile.gettempdir(), "meikam_export.meikam")
+
+@app.route("/api/export")
+def export_scenes():
+    which = request.args.get("scene", "all")
+    if which == "all":
+        scenes = list(ENG.scenes)
+    else:
+        sid = ENG.cur["id"] if which == "cur" else which
+        scenes = [sc for sc in ENG.scenes if sc["id"] == sid]
+    files, used, out = {}, set(), []
+    for sc in scenes:
+        lys = []
+        for l in sc["layers"]:
+            d = layer_to_save(l, ENG.W, ENG.H)
+            if l.path and os.path.exists(l.path):
+                key = os.path.abspath(l.path)
+                if key not in files:
+                    base = os.path.basename(l.path); b, e = os.path.splitext(base); nm = base; n = 2
+                    while nm.lower() in used:
+                        nm = "%s_%d%s" % (b, n, e); n += 1
+                    used.add(nm.lower()); files[key] = nm
+                d["path"] = "midia/" + files[key]
+            elif l.kind != "camera":
+                continue
+            lys.append(d)
+        out.append({"name": sc["name"], "hotkey": sc["hotkey"], "layers": lys})
+    data = {"type": "meikam-cenas", "meikam": VERSION, "W": ENG.W, "H": ENG.H, "scenes": out}
+    with zipfile.ZipFile(EXPORT_TMP, "w") as z:
+        z.writestr("cenas.json", json.dumps(data, ensure_ascii=False, indent=1), compress_type=zipfile.ZIP_DEFLATED)
+        for src, nm in files.items():
+            z.write(src, "midia/" + nm, compress_type=zipfile.ZIP_STORED)
+    name = ("Meikam - todas as cenas" if which == "all" else "Meikam - " + (scenes[0]["name"] if scenes else "cena")) + ".meikam"
+    return send_file(EXPORT_TMP, as_attachment=True, download_name=name, mimetype="application/octet-stream", max_age=0)
+
+@app.route("/api/import", methods=["POST"])
+def import_scenes():
+    f = request.files.get("file")
+    if not f:
+        return jsonify(ok=False, msg="nenhum arquivo"), 400
+    tmp = os.path.join(tempfile.gettempdir(), "meikam_import_%s.zip" % uuid.uuid4().hex[:6])
+    f.save(tmp)
+    try:
+        with zipfile.ZipFile(tmp) as z:
+            data = json.loads(z.read("cenas.json").decode("utf-8"))
+            if data.get("type") != "meikam-cenas":
+                return jsonify(ok=False, msg="esse arquivo nao e de cenas do Meikam")
+            dst = os.path.join(MIDIA, "importado", time.strftime("%Y%m%d-%H%M%S"))
+            os.makedirs(dst, exist_ok=True)
+            for info in z.infolist():
+                if info.is_dir() or not info.filename.startswith("midia/"):
+                    continue
+                nm = os.path.basename(info.filename)           # nunca sai da pasta
+                if not nm:
+                    continue
+                with z.open(info) as src, open(os.path.join(dst, nm), "wb") as out:
+                    shutil.copyfileobj(src, out, 1 << 20)
+    except zipfile.BadZipFile:
+        return jsonify(ok=False, msg="arquivo corrompido ou nao e .meikam")
+    except KeyError:
+        return jsonify(ok=False, msg="esse arquivo nao e de cenas do Meikam")
+    finally:
+        try: os.remove(tmp)
+        except Exception: pass
+    keys = {sc["hotkey"] for sc in ENG.scenes if sc["hotkey"]} | {l.hotkey for sc in ENG.scenes for l in sc["layers"] if l.hotkey}
+    names = {sc["name"] for sc in ENG.scenes}
+    fresh = len(ENG.scenes) == 1 and not ENG.scenes[0]["layers"]   # PC novo: troca a cena vazia
+    if fresh:
+        keys, names = set(), set()
+    new = []
+    for sd in data.get("scenes", []):
+        lys = []
+        for ld in sd.get("layers", []):
+            ld = dict(ld)
+            if ld.get("path"):
+                ld["path"] = os.path.join(dst, os.path.basename(ld["path"]))
+            if ld.get("hotkey") and ld["hotkey"] in keys:
+                ld["hotkey"] = ""                              # tecla ja usada aqui: fica sem
+            ly = layer_from(ld, new_id=True)
+            if ly:
+                lys.append(ly)
+        nm = sd.get("name") or "Cena"; base = nm; n = 2
+        while nm in names:
+            nm = "%s (%d)" % (base, n); n += 1
+        names.add(nm)
+        sc = new_scene(nm, lys)
+        hk = sd.get("hotkey", "")
+        sc["hotkey"] = "" if hk in keys else hk
+        new.append(sc)
+    if not new:
+        return jsonify(ok=False, msg="o arquivo nao tem cenas")
+    old = ENG.scenes[0] if fresh else None
+    ENG.scenes.extend(new)
+    ENG.activate_scene(new[0]["id"])
+    if old is not None:
+        ENG.remove_scene(old["id"])
+    ENG.rebind_hotkeys(); ENG.save_scene()
+    return jsonify(ok=True, n=len(new), id=new[0]["id"])
 
 @app.route("/api/thumb/<lid>")
 def thumb(lid):

@@ -5,7 +5,7 @@
 (function () {
 'use strict';
 const DL_URL = 'https://github.com/Artmerico/Meikod/releases/download/meikam/Meikam.zip';
-const LATEST = '1.7.0';            // versao mais nova do Meikam.exe (atualize junto com o VERSION do meikam.py)
+const LATEST = '1.8.0';            // versao mais nova do Meikam.exe (atualize junto com o VERSION do meikam.py)
 
 const CSS = `
 :host{display:block;height:100%;min-height:0;min-width:0;color:var(--tx,#f1f1f1);font-family:var(--fb,'Ubuntu',system-ui,sans-serif);font-size:13px;
@@ -130,6 +130,8 @@ kbd{display:inline-block;min-width:18px;padding:0 5px;border:1px solid var(--ln2
 .menu.on{opacity:1;transform:none;pointer-events:auto}
 .menu button{width:100%;display:flex;align-items:center;gap:10px;padding:9px 10px;text-align:left;transition:.15s}
 .menu button:hover{background:#181818}
+.menu .msep{height:1px;margin:5px 4px;background:var(--ln2)}
+#scMenu{width:260px}
 .menu small{display:block;color:var(--dm);font:10px var(--mono);letter-spacing:.06em;margin-top:2px}
 .menu .ic{width:30px;height:30px;display:grid;place-items:center;border:1px solid var(--ln);color:var(--a);flex:none}
 .list{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;padding:2px 10px 10px;scrollbar-width:none;position:relative}
@@ -367,7 +369,12 @@ const HTML = `
       <div class="menu" id="scMenu">
        <button data-sc="new"><span class="ic" data-ico="plus"></span><span>Cena vazia<small>começar do zero</small></span></button>
        <button data-sc="copy"><span class="ic" data-ico="img"></span><span>Duplicar esta cena<small>mesmas camadas e posições</small></span></button>
+       <div class="msep"></div>
+       <button data-sx="all"><span class="ic" data-ico="save"></span><span>Salvar todas as cenas<small>arquivo .meikam com tudo, pra outro PC</small></span></button>
+       <button data-sx="cur"><span class="ic" data-ico="save"></span><span>Salvar só esta cena<small>arquivo .meikam desta cena</small></span></button>
+       <button data-sx="open"><span class="ic" data-ico="open"></span><span>Abrir arquivo de cenas<small>.meikam salvo em outro PC</small></span></button>
       </div></div></div>
+    <input type="file" id="mkfile" accept=".meikam,.zip" hidden>
     <div class="scl" id="scl"></div>
     <div class="scact" id="scact"></div>
    </div>
@@ -424,6 +431,8 @@ const I = {
  edit:'<path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/>',
  lib:'<rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/>',
  x:'<path d="M18 6 6 18M6 6l12 12"/>',
+ save:'<path d="M12 3v12m0 0-4-4m4 4 4-4M5 17v2a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-2"/>',
+ open:'<path d="M12 21V9m0 0-4 4m4-4 4 4M5 7V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v2"/>',
  bez:'<path d="M4 18C8 6 16 18 20 6"/><circle cx="4" cy="18" r="1.6"/><circle cx="20" cy="6" r="1.6"/>',
 };
 const ico=(n,s=16,w=1.7)=>`<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round">${I[n]}</svg>`;
@@ -631,6 +640,42 @@ function mount(host, opt) {
    const r=await api('/api/scene/new','POST',{copy:b.dataset.sc==='copy'});sig='';scSig='';await poll();
    toast((b.dataset.sc==='copy'?'Cena duplicada.':'Cena nova criada.')+' Digite o nome e aperte <kbd>Enter</kbd>.','ok');
    const cur=(S.scenes||[]).find(x=>x.id===S.scene),c=$('#scl .sc.on');if(cur&&c){c.scrollIntoView({block:'nearest'});renameScene(c,cur)}});
+
+ $$('[data-sx]').forEach(b=>b.onclick=e=>{e.stopPropagation();scMenu.classList.remove('on');if(b.dataset.sx==='open')$('#mkfile').click();else exportScenes(b.dataset.sx)});
+ $('#mkfile').onchange=e=>{const f=e.target.files[0];e.target.value='';if(f)importScenes(f)};
+ async function exportScenes(which){
+   const cur=(S.scenes||[]).find(x=>x.id===S.scene);
+   toast('Preparando o arquivo… (com vídeo pode levar alguns segundos)');
+   try{
+     const r=await fetch(BASE+'/api/export?scene='+which,{cache:'no-store'});if(!r.ok)throw 0;
+     const blob=await r.blob(),a=document.createElement('a');
+     const nm=(which==='all'?'Meikam - todas as cenas':'Meikam - '+((cur&&cur.name)||'cena')).replace(/[\\/:*?"<>|]/g,'')+'.meikam';
+     a.href=URL.createObjectURL(blob);a.download=nm;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},5000);
+     toast('<b>'+esc(nm)+'</b> foi pra pasta <b>Downloads</b>. No outro PC: Cenas → <b>+</b> → <b>Abrir arquivo de cenas</b>.','ok',9000);
+   }catch(e){toast('Não consegui salvar as cenas. O Meikam está aberto?','bad')}
+ }
+ async function importScenes(f){
+   if(!/\.(meikam|zip)$/i.test(f.name)){toast('Escolha um arquivo .meikam','bad');return}
+   toast('Abrindo '+esc(f.name)+'…');
+   const fd=new FormData();fd.append('file',f);let r={};
+   try{r=await(await fetch(BASE+'/api/import',{method:'POST',body:fd})).json()}catch(e){toast('Não consegui abrir o arquivo no Meikam','bad');return}
+   if(!r.ok){toast(esc(r.msg||'Não consegui abrir o arquivo'),'bad');return}
+   sel=null;openId=null;sig='';scSig='';await repoll();
+   toast((r.n>1?r.n+' cenas abertas':'Cena aberta')+', com tudo do jeito que foi salvo.','ok',5000);
+ }
+ /* desfazer / refazer */
+ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+ async function repoll(){busyUntil=0;for(let i=0;i<60&&polling;i++)await sleep(25);await poll()}
+ let undoing=false;
+ async function undoRedo(redo){
+   if(undoing||drag||pen||ldrag)return;undoing=true;
+   try{
+     for(let i=0;i<80&&(Object.keys(pend).length||Object.values(inflight).some(Boolean));i++){Object.keys(pend).forEach(flush);await sleep(25)}
+     const r=await api('/api/undo','POST',{redo});
+     if(!r.ok){toast(redo?'Nada pra refazer':'Nada pra desfazer','',1400);return}
+     sig='';await repoll();if(sel&&!byId(sel))sel=null;if(openId&&!byId(openId))openId=null;renderList(true);drawOv();
+   }finally{undoing=false}
+ }
 
  /* ---------- lista de camadas ---------- */
  const kindIco={camera:'cam',image:'img',video:'vid'}, kname={camera:'webcam',image:'imagem',video:'vídeo'};
@@ -884,7 +929,9 @@ function mount(host, opt) {
      hv.classList.remove('on');
      ov.style.cursor=l?'move':'default';return}
    const l=drag.l;
-   if(drag.mode==='move'){let x=drag.x0+(px-drag.px)/(S.W*f),y=drag.y0+(py-drag.py)/(S.H*f);
+   if(drag.mode==='move'){let dx=px-drag.px,dy=py-drag.py;
+     if(e.shiftKey){if(Math.abs(dx)>=Math.abs(dy))dy=0;else dx=0}   // Shift: anda reto, so na horizontal ou so na vertical
+     let x=drag.x0+dx/(S.W*f),y=drag.y0+dy/(S.H*f);
      if(!e.altKey){if(Math.abs(x)<8/(S.W*f))x=0;if(Math.abs(y)<8/(S.H*f))y=0}
      l.x=x;l.y=y;push(l.id,{x,y})}
    else if(drag.mode==='scale'){const w=Math.max(Math.abs(px-drag.ax),Math.abs(py-drag.ay)*drag.ar,12),h=w/drag.ar,cx=drag.ax+drag.sx*w/2,cy=drag.ay+drag.sy*h/2;
@@ -965,6 +1012,7 @@ function mount(host, opt) {
    if(ae&&ae.matches&&ae.matches('input,select,[contenteditable=true]'))return;
    if(da&&da!==host&&da.matches&&da.matches('input,textarea,select,[contenteditable=true]'))return;
    if(pen){if(e.key==='Escape')endPen();if(e.key==='Enter'&&pen.verts.length>1)closePen();e.preventDefault();e.stopPropagation();return}
+   if((e.ctrlKey||e.metaKey)&&!e.altKey&&(e.code==='KeyZ'||e.code==='KeyY')){e.preventDefault();e.stopPropagation();undoRedo(e.code==='KeyY'||e.shiftKey);return}
    const l=byId(sel);
    if(l&&['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(e.key)){e.preventDefault();e.stopPropagation();const st=e.shiftKey?10:1;
      if(e.key==='ArrowLeft')l.x-=st/S.W;if(e.key==='ArrowRight')l.x+=st/S.W;if(e.key==='ArrowUp')l.y-=st/S.H;if(e.key==='ArrowDown')l.y+=st/S.H;
@@ -988,6 +1036,7 @@ function mount(host, opt) {
    const r=await api('/api/add_camera','POST');await poll();select(r.id,true);toast('Webcam adicionada. Ligue a câmera para ver sua imagem.')});
  $('#file').onchange=e=>{upload([...e.target.files]);e.target.value=''};
  async function upload(files){
+   const mk=files.find(x=>/\.meikam$/i.test(x.name));if(mk){importScenes(mk);return}
    files=files.filter(x=>/^(image|video)\//.test(x.type));if(!files.length)return;
    toast('Adicionando '+files.length+(files.length>1?' arquivos…':' arquivo…'));
    const fd=new FormData();files.forEach(x=>fd.append('file',x));
