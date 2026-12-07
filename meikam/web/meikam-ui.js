@@ -337,7 +337,7 @@ const HTML = `
    <div class="perm" id="suPerm"></div>
    <div class="sacts">
      <div style="display:flex;gap:8px;flex-wrap:wrap"><a class="btn" id="suOpen" href="meikam://abrir">Abrir Meikam</a><a class="btn" id="suDl" target="_blank" rel="noopener">Baixar Meikam para Windows</a>
-     <a class="btn ghost" id="suOff" href="http://127.0.0.1:8777" target="_blank" rel="noopener" title="Funciona sempre que o Meikam estiver aberto">Abrir painel offline</a></div>
+     <a class="btn ghost" id="suOff" href="http://127.0.0.1:8777" target="_blank" rel="noopener" title="Painel direto do programa: só funciona com o Meikam.exe aberto" style="display:none">Abrir painel offline</a></div>
      <div class="seek"><span class="rad"></span><span id="suSeek">procurando o Meikam neste PC…</span></div>
    </div>
    <div class="small">Sua webcam e seus arquivos ficam só no seu PC: nada é enviado pra internet.</div>
@@ -534,7 +534,7 @@ function mount(host, opt) {
    return 'granted';
  }
  function permBox(st){
-   const b=$('#suPerm');
+   const b=$('#suPerm');$('#suOff').style.display=st==='denied'?'':'none';   // so faz sentido quando o navegador bloqueia o site
    if(st==='prompt'){b.innerHTML='<div class="lbl">Falta uma permissão</div>O navegador está perguntando se este site pode acessar <b>dispositivos da rede local</b> (é o Meikam no seu PC). Clique em <b>Permitir</b> no aviso perto da barra de endereço. Se não aparecer, clique no ícone à esquerda do endereço e libere <b>Rede local</b>.';b.classList.add('on')}
    else if(st==='denied'){b.innerHTML='<div class="lbl">Acesso bloqueado</div>O navegador está bloqueando o site de falar com o Meikam. Clique no ícone à esquerda do endereço (cadeado / ajustes) → <b>Configurações do site</b> → <b>Acesso à rede local</b> (ou <b>Dispositivos da rede local</b>) → <b>Permitir</b>, e recarregue a página. Ou use o <b>painel offline</b>.';b.classList.add('on')}
    else b.classList.remove('on');
