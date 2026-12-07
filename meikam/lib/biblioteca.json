@@ -18,7 +18,8 @@
    "props": {
     "trigger": "always",
     "fin": 0.3,
-    "fout": 0.3
+    "fout": 0.3,
+    "excl": "fundo"
    },
    "desc": "foto · o quarto sem ninguém, base de todas as cenas de terror"
   },
@@ -35,10 +36,11 @@
    "dur": 19.8,
    "bottom": true,
    "props": {
-    "trigger": "always",
+    "trigger": "hotkey",
     "loop": true,
     "fin": 0.5,
-    "fout": 0.5
+    "fout": 0.5,
+    "excl": "cachorro"
    },
    "desc": "loop · cachorro sentado no canto, cara normal"
   },
@@ -55,10 +57,11 @@
    "dur": 19.8,
    "bottom": true,
    "props": {
-    "trigger": "always",
+    "trigger": "hotkey",
     "loop": true,
     "fin": 0.5,
-    "fout": 0.5
+    "fout": 0.5,
+    "excl": "cachorro"
    },
    "desc": "loop · cachorro sentado com o sorriso estranho"
   },
@@ -78,7 +81,8 @@
     "trigger": "hotkey",
     "loop": false,
     "fin": 0.3,
-    "fout": 0.4
+    "fout": 0.4,
+    "excl": "cachorro"
    },
    "desc": "1 vez · fica em pé e sai pela direita"
   },
@@ -95,10 +99,11 @@
    "dur": 10.0,
    "bottom": true,
    "props": {
-    "trigger": "always",
+    "trigger": "hotkey",
     "loop": true,
     "fin": 0.5,
-    "fout": 0.5
+    "fout": 0.5,
+    "excl": "senhora"
    },
    "desc": "loop · senhora em pé no canto, olhando pra esquerda"
   },
@@ -116,7 +121,8 @@
    "props": {
     "trigger": "hotkey",
     "fin": 0.15,
-    "fout": 0.3
+    "fout": 0.3,
+    "excl": "senhora"
    },
    "desc": "foto · senhora virada de frente, olhando pra câmera"
   },
@@ -134,7 +140,8 @@
    "props": {
     "trigger": "hotkey",
     "fin": 0.15,
-    "fout": 0.3
+    "fout": 0.3,
+    "excl": "senhora"
    },
    "desc": "foto · senhora virada de frente, olhando pra câmera"
   },
@@ -154,7 +161,8 @@
     "trigger": "hotkey",
     "loop": false,
     "fin": 0.3,
-    "fout": 0.4
+    "fout": 0.4,
+    "excl": "menina"
    },
    "desc": "1 vez · aparece atrás da parede, olha e some"
   }

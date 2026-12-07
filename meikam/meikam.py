@@ -40,7 +40,7 @@ try:
 except Exception:
     HAVE_KB = False
 
-VERSION = "1.9.0"
+VERSION = "1.10.0"
 VIDEO_EXT = (".mp4", ".mov", ".webm", ".avi", ".mkv", ".m4v")
 
 # ---------------- arquivos (aceitam acento no caminho) --------------------------
@@ -371,6 +371,7 @@ class Layer:
         self.mask = []              # pontos [u,v] 0..1 dentro da camada
         self.feather = 0            # fade da mascara (px)
         self.mask_inv = False
+        self.excl = ""              # grupo de troca: so uma camada do grupo aparece por vez
         self.mask_keys = []         # mascara animada: [{"t": segundos do video, "mask": [...]}]
         self.bri = 0                # brilho -100..100
         self.con = 100              # contraste % (50..150)
@@ -482,7 +483,7 @@ class Layer:
                 "mask_inv": self.mask_inv, "mask_keys": self.mask_keys, "w": bw, "h": bh,
                 "sw": (self.src_size() or (bw, bh))[0], "sh": (self.src_size() or (bw, bh))[1],
                 "bri": self.bri, "con": self.con, "sat": self.sat, "tmp": self.tmp,
-                "fin": self.fin, "fout": self.fout, "op": self.alpha, "flip": self.flip,
+                "fin": self.fin, "fout": self.fout, "op": self.alpha, "flip": self.flip, "excl": self.excl,
                 "ended": bool(self.player and self.player.ended),
                 "pos": round(self.player.pos, 3) if self.player else 0, "dur": round(self.player.dur, 3) if self.player else 0,
                 "hold": bool(self.player and self.player.hold)}
@@ -580,6 +581,7 @@ def layer_from(ld, new_id=False):
     ly.sat = int(ld.get("sat", 100)); ly.tmp = int(ld.get("tmp", 0))
     ly.mask = norm_mask(ld.get("mask", []))
     ly.mask_keys = norm_keys(ld.get("mask_keys", []))
+    ly.excl = str(ld.get("excl", ""))[:30]
     ly.trigger = ld.get("trigger", "always")
     ly.hotkey = ld.get("hotkey", "")
     ly.visible = bool(ld.get("visible", True)) if ly.trigger == "always" else False
@@ -946,6 +948,7 @@ class Engine:
             if "hold" in p: ly.player.hold = bool(p["hold"])
             if "seek" in p: ly.player.seek(p["seek"])
         if "mask_keys" in p: ly.mask_keys = norm_keys(p["mask_keys"])
+        if "excl" in p: ly.excl = str(p["excl"]).strip().lower()[:30]
         if "name" in p: ly.name = str(p["name"])[:60]
         if "hotkey" in p: ly.hotkey = str(p["hotkey"]).lower()
         for k in ("x", "y", "scale"):
@@ -984,6 +987,8 @@ class Engine:
                 ly.player.playing = ly.visible
                 if ly.visible and ly.player.ended:
                     ly.player.restart()
+            if ly.visible:
+                self.solo(ly)
         if "hotkey" in p or "trigger" in p:
             self.rebind_hotkeys()
         self.save_scene()
@@ -999,6 +1004,7 @@ class Engine:
         if ly.kind == "video" and not ly.loop:
             ly.set_visible(True)                    # video sem loop: cada toque toca do inicio
             ly.player.restart(); ly.player.playing = True
+            self.solo(ly)
         elif ly.visible:
             ly.set_visible(False)
             if ly.player: ly.player.playing = False
@@ -1006,6 +1012,17 @@ class Engine:
             ly.set_visible(True)
             if ly.player:
                 ly.player.restart(); ly.player.playing = True
+            self.solo(ly)
+
+    def solo(self, ly):
+        """grupo de troca: quando esta aparece, as outras do mesmo grupo somem (com o fade de saida delas)"""
+        if not ly.excl:
+            return
+        for o in self.layers:
+            if o is not ly and o.excl == ly.excl and o.visible:
+                o.set_visible(False)
+                if o.player:
+                    o.player.playing = False
 
     # ---- teclas globais (funcionam com o OmeTV na frente; precisa admin) ----
     def rebind_hotkeys(self):
@@ -1592,11 +1609,13 @@ def lib_add():
     ly = ENG.add_layer(kind, name, dst)
     ENG._hold += 1                                       # o resto faz parte do mesmo passo de desfazer
     try:
-        props = {k: v for k, v in (d.get("props") or {}).items() if k in ("trigger", "loop", "fin", "fout", "hotkey", "op")}
+        props = {k: v for k, v in (d.get("props") or {}).items() if k in ("trigger", "loop", "fin", "fout", "hotkey", "op", "excl")}
         if props:
             ENG.update_layer(ly.id, props)
         if d.get("bottom"):                              # fundo: vai pra tras de tudo
             ENG.reorder([ly.id] + [l.id for l in ENG.layers if l.id != ly.id])
+        if ly.visible:
+            ENG.solo(ly)
     finally:
         ENG._hold -= 1
     return jsonify(ok=True, id=ly.id)

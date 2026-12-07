@@ -5,7 +5,7 @@
 (function () {
 'use strict';
 const DL_URL = 'https://github.com/Artmerico/Meikod/releases/download/meikam/Meikam.zip';
-const LATEST = '1.9.0';            // versao mais nova do Meikam.exe (atualize junto com o VERSION do meikam.py)
+const LATEST = '1.10.0';            // versao mais nova do Meikam.exe (atualize junto com o VERSION do meikam.py)
 
 const CSS = `
 :host{display:block;height:100%;min-height:0;min-width:0;color:var(--tx,#f1f1f1);font-family:var(--fb,'Ubuntu',system-ui,sans-serif);font-size:13px;
@@ -80,6 +80,8 @@ svg{display:block}
 .stage #prev{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 .ov{position:absolute;inset:0;touch-action:none}
 .ov.pen{cursor:crosshair}
+.ov.pen.t-pen{cursor:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='32' viewBox='0 0 32 32'%3E%3Cpath d='M2 2 L14 7 L25 18 L18 25 L7 14 Z' fill='white' stroke='black' stroke-width='1.6' stroke-linejoin='round'/%3E%3Cpath d='M2 2 L10.5 10.5' stroke='black' stroke-width='1.4'/%3E%3Ccircle cx='11.8' cy='11.8' r='1.8' fill='black'/%3E%3Cpath d='M20.5 15.5 L15.5 20.5' stroke='black' stroke-width='1.4'/%3E%3C/svg%3E") 2 2,crosshair}
+.ov.pen.t-pen.close{cursor:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='32' viewBox='0 0 32 32'%3E%3Cpath d='M2 2 L14 7 L25 18 L18 25 L7 14 Z' fill='white' stroke='black' stroke-width='1.6' stroke-linejoin='round'/%3E%3Cpath d='M2 2 L10.5 10.5' stroke='black' stroke-width='1.4'/%3E%3Ccircle cx='11.8' cy='11.8' r='1.8' fill='black'/%3E%3Cpath d='M20.5 15.5 L15.5 20.5' stroke='black' stroke-width='1.4'/%3E%3Ccircle cx='26' cy='7' r='3.6' fill='white' stroke='black' stroke-width='1.6'/%3E%3C/svg%3E") 2 2,crosshair}
 .hover{position:absolute;border:1px solid rgba(255,255,255,.4);pointer-events:none;opacity:0;transition:opacity .2s}
 .hover.on{opacity:1}
 .selbox{position:absolute;border:1.5px solid var(--a);pointer-events:none;box-shadow:0 0 0 1px rgba(0,0,0,.5)}
@@ -172,6 +174,9 @@ kbd{display:inline-block;min-width:18px;padding:0 5px;border:1px solid var(--ln2
 .mkk i{position:absolute;bottom:0;width:7px;height:7px;margin-left:-3.5px;background:var(--a);transform:rotate(45deg)}
 .mkl{font:10px var(--mono);font-style:normal;color:var(--st);width:38px;text-align:right}
 [data-a=mkkey].on{border-color:var(--a);color:var(--a)}
+.gx{font:700 9px var(--mono);letter-spacing:.08em;color:var(--a);text-transform:lowercase}
+.gxi{width:120px;height:26px;padding:0 8px;background:#0c0c0c;border:1px solid var(--ln2);color:var(--tx);font:11px var(--mono);outline:none}
+.gxi:focus{border-color:var(--a)}
 .mkh{font-size:10.5px;line-height:1.45;color:var(--dm)}
 .f:first-child{border-top:0}
 .f>span{font:10.5px var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--st)}
@@ -567,7 +572,7 @@ function mount(host, opt) {
      if(!probing)$('#suSeek').textContent='procurando o Meikam neste PC…';
    }finally{polling=false}
  }
- function signature(){return JSON.stringify(S.layers.map(l=>[l.id,l.name,l.visible,l.trigger,l.hotkey,l.loop,l.remove_bg,l.mask.length,(l.mask_keys||[]).length,l.feather,l.mask_inv,l.kind,!!(l.bri||l.con!==100||l.sat!==100||l.tmp)]))}
+ function signature(){return JSON.stringify(S.layers.map(l=>[l.id,l.name,l.visible,l.trigger,l.hotkey,l.loop,l.remove_bg,l.mask.length,(l.mask_keys||[]).length,l.excl,l.feather,l.mask_inv,l.kind,!!(l.bri||l.con!==100||l.sat!==100||l.tmp)]))}
 
  /* ---------- topo ---------- */
  function topbar(){
@@ -707,6 +712,7 @@ function mount(host, opt) {
    a.push(l.kind==='camera'?(l.remove_bg?'<span class="bg">sem fundo</span>':'ao vivo'):kname[l.kind]);
    if(l.kind==='video'&&l.loop)a.push('loop');
    if(l.mask.length>1)a.push('máscara');
+   if(l.excl)a.push('<span class="gx" title="Grupo de troca: quando esta aparece, as outras do grupo somem">⇄ '+esc(l.excl)+'</span>');
    if(l.trigger==='hotkey')a.push(l.hotkey?'<span class="k">'+esc(keyLabel(l.hotkey))+'</span>':'sem tecla');
    return a.join('<span style="opacity:.4">·</span>');
  }
@@ -719,6 +725,8 @@ function mount(host, opt) {
      h+=`<div class="f"><span>Aparecer</span><div class="seg" data-k="trigger"><i></i><b data-v="always" class="${l.trigger==='always'?'on':''}">Sempre</b><b data-v="hotkey" class="${l.trigger==='hotkey'?'on':''}">Na tecla</b></div></div>`;
      if(l.trigger==='hotkey')h+=`<div class="f"><span>Tecla</span><div class="r"><button class="mini key" data-a="key">${l.hotkey?esc(keyLabel(l.hotkey)):'Definir'}</button><button class="mini" data-a="test">${ico('play',10)}Testar</button></div></div>`;
    }
+   const gs=[...new Set(S.layers.map(x=>x.excl).filter(Boolean))];
+   h+=`<div class="f" title="Camadas com o mesmo grupo se trocam: quando uma aparece, as outras do grupo somem sozinhas. Use pra sequências (ex: cachorro sentado → careta → levanta)."><span>Grupo de troca</span><div class="r"><input class="gxi" data-x="excl" list="gxl" value="${esc(l.excl||'')}" placeholder="nenhum" maxlength="30"><datalist id="gxl">${gs.map(g=>`<option value="${esc(g)}">`).join('')}</datalist></div></div>`;
    h+=`<div class="f"><span>Opacidade</span><div class="rng"><input type="range" min="0" max="100" value="${l.op??100}" data-k="op" data-u="%"><em>${l.op??100}%</em></div></div>`;
    if(l.kind!=='camera'){
      const fs=(k,lab)=>`<div class="f"><span>${lab}</span><div class="rng"><input type="range" min="0" max="5" step="0.1" value="${l[k]||0}" data-k="${k}" data-u="s"><em>${(+(l[k]||0)).toFixed(1)}s</em></div></div>`;
@@ -775,6 +783,9 @@ function mount(host, opt) {
    nm.addEventListener('dblclick',()=>{nm.contentEditable=true;nm.focus();const r=document.createRange();r.selectNodeContents(nm);const sl=window.getSelection();sl.removeAllRanges();sl.addRange(r)});
    nm.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();nm.blur()}e.stopPropagation()});
    nm.addEventListener('blur',()=>{if(nm.contentEditable!=='true')return;nm.contentEditable=false;const v=nm.textContent.trim()||l.name;nm.textContent=v;if(v!==l.name){setL(l.id,{name:v});sig=''}});
+   const gx=el.querySelector('[data-x=excl]');
+   if(gx){const save=()=>{const v=gx.value.trim().toLowerCase();if(v===(l.excl||''))return;setL(l.id,{excl:v});sig='';renderList()};
+     gx.onchange=save;gx.onkeydown=e=>{e.stopPropagation();if(e.key==='Enter')gx.blur()};gx.onblur=save}
    el.querySelectorAll('[data-k]').forEach(c=>{
      const k=c.dataset.k;
      if(c.classList.contains('sw'))c.onclick=()=>{const v=!l[k];c.classList.toggle('on',v);setL(l.id,{[k]:v});el.querySelector('.sub').innerHTML=subline(l)};
@@ -939,7 +950,8 @@ function mount(host, opt) {
    const o=$('#lpvO');
    o.innerHTML=`<div class="f"><span>Aparecer</span><div class="seg" data-o="trigger"><i></i><b data-v="always">Sempre</b><b data-v="hotkey">Na tecla</b></div></div>`+
      (it.type==='video'?`<div class="f"><span>Repetir em loop</span><span class="sw" data-o="loop"></span></div>`:'')+
-     `<div class="f"><span>Atrás da webcam (fundo)</span><span class="sw" data-o="bottom"></span></div>`;
+     `<div class="f"><span>Atrás da webcam (fundo)</span><span class="sw" data-o="bottom"></span></div>`+
+     (it.group?`<div class="f" title="Quando um aparece, os outros de ${esc(it.group)} somem sozinhos"><span>Troca com ${esc(it.group)}</span><span class="gx">⇄ ${esc(it.group.toLowerCase())}</span></div>`:'');
    const sync=()=>{o.querySelectorAll('[data-o=trigger] b').forEach(b=>b.classList.toggle('on',b.dataset.v===lpvOpt.trigger));
      o.querySelectorAll('.sw[data-o]').forEach(x=>x.classList.toggle('on',!!lpvOpt[x.dataset.o]));setTimeout(posSeg,0)};
    o.querySelectorAll('[data-o=trigger] b').forEach(b=>b.onclick=()=>{lpvOpt.trigger=b.dataset.v;sync()});
@@ -956,6 +968,7 @@ function mount(host, opt) {
    if(btn.classList.contains('busy'))return;btn.classList.add('busy');
    const big=it.type==='video';if(big)toast('Baixando <b>'+esc(it.name)+'</b>…');
    const opt2=(lpvItem===it&&lpvOpt)?lpvOpt:null,props=Object.assign({},it.props||{});
+   if(props.excl===undefined&&it.group)props.excl=it.group.toLowerCase();   // mesma divisao = se trocam
    if(opt2){props.trigger=opt2.trigger;if(it.type==='video')props.loop=opt2.loop}
    const nm=(it.group?it.group+' · ':'')+it.name;
    let r={};try{r=await api('/api/lib_add','POST',{url:LIB+it.file,name:nm,props,bottom:opt2?opt2.bottom:!!it.bottom},180000)}catch(e){}
@@ -1057,7 +1070,7 @@ function mount(host, opt) {
  /* mascara: caneta bezier, retangulo, elipse */
  function hint(h){const e=$('#hint');if(h)e.innerHTML=h;e.classList.toggle('on',!!h)}
  function startPen(l,tool){
-   select(l.id,true);pen={id:l.id,tool,verts:[],cur:null,pull:null,box:null};ov.classList.add('pen');
+   select(l.id,true);pen={id:l.id,tool,verts:[],cur:null,pull:null,box:null};ov.classList.add('pen','t-'+tool);
    hint(tool==='pen'?`<span><b>Caneta</b> clique cria ponto</span><span>arraste = curva</span><span>1º ponto ou <kbd>Enter</kbd> fecha</span><span><kbd>Esc</kbd></span>`
                     :`<span><b>${tool==='rect'?'Retângulo':'Elipse'}</b> clique e arraste</span><span><kbd>Shift</kbd> proporção</span><span><kbd>Esc</kbd></span>`);
    drawOv();
@@ -1069,6 +1082,7 @@ function mount(host, opt) {
  }
  function penMove(px,py,e){
    const l=byId(pen.id);pen.cur=[px,py];
+   if(pen.tool==='pen'){const vs=pen.verts;let near=false;if(vs.length>1&&!pen.pull){const f0=vpx(l,vs[0]);near=Math.hypot(px-f0[0],py-f0[1])<10}ov.classList.toggle('close',near)}
    if(pen.pull){const v=pen.verts[pen.pull.i],[u,w]=local(l,px,py),d=[u-v.p[0],w-v.p[1]],vp=vpx(l,v);if(Math.hypot(px-vp[0],py-vp[1])>3){v.o=d;v.i=[-d[0],-d[1]]}}
    if(pen.box){let x1=px,y1=py;if(e.shiftKey){const s=Math.max(Math.abs(px-pen.box.x0),Math.abs(py-pen.box.y0));x1=pen.box.x0+Math.sign(px-pen.box.x0||1)*s;y1=pen.box.y0+Math.sign(py-pen.box.y0||1)*s}pen.box.x1=x1;pen.box.y1=y1}
    drawMask();
@@ -1092,7 +1106,7 @@ function mount(host, opt) {
  }
  function closePen(){const id=pen.id,vs=pen.verts;endPen();
    if(vs.length>1){setL(id,{mask:vs,mask_keys:[]});sig='';renderList();drawOv();toast('Máscara aplicada. Arraste pontos e alças · <kbd>Alt</kbd>+clique num ponto vira canto/curva.','ok',5000)}}
- function endPen(){pen=null;ov.classList.remove('pen');hint('');drawOv()}
+ function endPen(){pen=null;ov.classList.remove('pen','t-pen','t-rect','t-ell','close');hint('');drawOv()}
 
  /* ---------- teclas ---------- */
  function keyName(e){

@@ -17,6 +17,10 @@ ATALHOS
 - Ctrl+Z desfaz, Ctrl+Shift+Z (ou Ctrl+Y) refaz.
 - Segure Shift enquanto arrasta: a camada anda reto (so horizontal ou so vertical).
 
+GRUPO DE TROCA
+- Camadas com o mesmo "Grupo de troca" se revezam: quando uma aparece, as outras somem.
+- Os itens da biblioteca do mesmo personagem ja vem no mesmo grupo (ex: cachorro).
+
 MASCARA ANIMADA (videos)
 - Faca a mascara na camada de video e ligue "Animar mascara".
 - O video pausa: arraste a barra ate o momento e mexa nos pontos (vira uma chave).
