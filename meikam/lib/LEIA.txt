@@ -4,3 +4,5 @@ Coloque aqui as imagens/videos (e as miniaturas em thumbs/) e liste cada um em b
  "bottom":true (opcional, vai pro fundo), "props":{"trigger":"always|hotkey","loop":false,"fin":0.5,"fout":0.5}}
 O Meikam le a lista direto do site, entao nao precisa baixar o programa de novo quando entrar coisa nova.
 Videos de terror ficam em terror/<grupo>/ e as miniaturas em thumbs/terror/.
+Mascara ligada: videos na mesma posicao recebem o mesmo "mlink" nas props (ex: "mlink":"cachorro-sentado"). Mexeu na mascara de um, muda nos outros.
+Salvar mascara: no Meikam, camada da biblioteca > Mascara > "Salvar mascara na biblioteca". No PC com o repositorio (Documents/GitHub/Meikod) ele grava aqui no biblioteca.json; depois e so dar Push.

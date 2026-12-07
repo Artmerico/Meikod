@@ -46,3 +46,8 @@ ONDE FICAM AS COISAS
 
 ATUALIZAR
 - Baixe de novo pelo botao do site e substitua a pasta.
+
+MASCARA LIGADA E SALVAR NA BIBLIOTECA
+Videos da biblioteca que ficam na mesma posicao (ex: cachorro parado, comecando a sorrir, sorrindo) usam a mesma mascara:
+mexeu em um, muda em todos. Na camada aparece "Mesma mascara em: ...".
+"Salvar mascara na biblioteca" guarda a mascara: quem adicionar o video ou o pack depois ja recebe ela pronta.

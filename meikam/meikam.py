@@ -40,7 +40,7 @@ try:
 except Exception:
     HAVE_KB = False
 
-VERSION = "1.13.0"
+VERSION = "1.14.0"
 VIDEO_EXT = (".mp4", ".mov", ".webm", ".avi", ".mkv", ".m4v")
 
 # ---------------- arquivos (aceitam acento no caminho) --------------------------
@@ -375,6 +375,8 @@ class Layer:
         self.off = False            # desligada pela pasta: nao aparece nem pela tecla
         self.then = ""              # video de 1 vez: quando acaba, mostra esta camada (id)
         self.excl = ""              # grupo de troca: so uma camada do grupo aparece por vez
+        self.lib = ""               # id do item da biblioteca de onde veio
+        self.mlink = ""             # mascara ligada: camadas com o mesmo mlink usam a mesma mascara
         self.mask_keys = []         # mascara animada: [{"t": segundos do video, "mask": [...]}]
         self.bri = 0                # brilho -100..100
         self.con = 100              # contraste % (50..150)
@@ -489,6 +491,7 @@ class Layer:
                 "sw": (self.src_size() or (bw, bh))[0], "sh": (self.src_size() or (bw, bh))[1],
                 "bri": self.bri, "con": self.con, "sat": self.sat, "tmp": self.tmp,
                 "fin": self.fin, "fout": self.fout, "op": self.alpha, "flip": self.flip, "excl": self.excl, "folder": self.folder, "off": self.off, "then": self.then,
+                "lib": self.lib, "mlink": self.mlink,
                 "ended": bool(self.player and self.player.ended),
                 "pos": round(self.player.pos, 3) if self.player else 0, "dur": round(self.player.dur, 3) if self.player else 0,
                 "hold": bool(self.player and self.player.hold)}
@@ -590,10 +593,27 @@ def layer_from(ld, new_id=False):
     ly.folder = str(ld.get("folder", ""))[:40]
     ly.off = bool(ld.get("off", False))
     ly.then = str(ld.get("then", ""))[:16]
+    ly.lib = str(ld.get("lib", ""))[:60]
+    ly.mlink = str(ld.get("mlink", ""))[:40]
+    lib_tag(ly)
     ly.trigger = ld.get("trigger", "always")
     ly.hotkey = ld.get("hotkey", "")
     ly.visible = bool(ld.get("visible", True)) if ly.trigger == "always" else False
     return ly
+
+MASK_KEYS = ("mask", "mask_keys", "feather", "mask_inv")
+LIB_MAP = {}            # nome do arquivo baixado -> {"lib":..,"mlink":..} (liga camadas antigas a biblioteca)
+
+def lib_tag(ly):
+    """camada antiga (antes do 1.14) sem id da biblioteca: descobre pelo nome do arquivo"""
+    if ly.path and (not ly.lib or not ly.mlink):
+        m = LIB_MAP.get(os.path.basename(ly.path))
+        if m:
+            ly.lib = ly.lib or str(m.get("lib", ""))[:60]
+            ly.mlink = ly.mlink or str(m.get("mlink", ""))[:40]
+
+def mask_of(ly):
+    return {"mask": ly.mask, "mask_keys": ly.mask_keys, "feather": ly.feather, "mask_inv": ly.mask_inv}
 
 def new_scene(name, layers=None):
     return {"id": uuid.uuid4().hex[:8], "name": name, "hotkey": "", "layers": layers or []}
@@ -948,6 +968,15 @@ class Engine:
             self.layers.sort(key=lambda l: order.get(l.id, 999))
         self.save_scene()
 
+    def mask_sync(self, ly):
+        """mascara ligada: copia a mascara desta camada pras outras com o mesmo mlink (mesma posicao no video)"""
+        for o in self.layers:
+            if o is not ly and o.mlink == ly.mlink:
+                o.mask = [list(x) for x in ly.mask]
+                o.mask_keys = [{"t": k["t"], "mask": [list(x) for x in k["mask"]]} for k in ly.mask_keys]
+                o.feather = ly.feather; o.mask_inv = ly.mask_inv
+                o._mk = None
+
     def update_layer(self, lid, p, hist=True):
         ly = self.find(lid)
         if not ly:
@@ -983,6 +1012,12 @@ class Engine:
             if len(ly.mask) < 2: ly.mask_keys = []
         if "feather" in p: ly.feather = max(0, min(int(p["feather"]), 300))
         if "mask_inv" in p: ly.mask_inv = bool(p["mask_inv"])
+        if "mlink" in p: ly.mlink = str(p["mlink"] or "").strip().lower()[:40]
+        if ly.mlink and any(k in p for k in MASK_KEYS):
+            self.mask_sync(ly)                      # mudou a mascara: muda nas ligadas tambem
+        elif ly.mlink and "mlink" in p:             # acabou de ligar: pega a mascara das outras
+            src = next((o for o in self.layers if o is not ly and o.mlink == ly.mlink), None)
+            if src: self.mask_sync(src)
         if "bri" in p: ly.bri = max(-100, min(int(p["bri"]), 100))
         if "con" in p: ly.con = max(50, min(int(p["con"]), 150))
         if "sat" in p: ly.sat = max(0, min(int(p["sat"]), 200))
@@ -1535,6 +1570,11 @@ class Engine:
             time.sleep(0.05)
         return cond()
 
+try:
+    with open(os.path.join(MIDIA, "biblioteca", "ligacoes.json"), encoding="utf-8") as _f:
+        LIB_MAP.update(json.load(_f))
+except Exception:
+    pass
 ENG = Engine()
 
 # ---------------- app web -------------------------------------------------------
@@ -1672,7 +1712,91 @@ def lib_fetch(url):
             return None, "nao consegui baixar: %s" % str(e)[:80]
     return dst, None
 
-LIB_PROPS = ("trigger", "loop", "fin", "fout", "hotkey", "op", "excl", "folder")
+LIB_PROPS = ("trigger", "loop", "fin", "fout", "hotkey", "op", "excl", "folder", "mlink") + MASK_KEYS
+
+def lib_dir():
+    d = os.path.join(MIDIA, "biblioteca"); os.makedirs(d, exist_ok=True); return d
+
+def local_masks():
+    try:
+        with open(os.path.join(lib_dir(), "mascaras.json"), encoding="utf-8") as f:
+            return json.load(f)
+    except Exception:
+        return {}
+
+def lib_props(ref, props):
+    """props do item + mascara salva neste PC (a mais nova ganha da que veio da internet)"""
+    props = {k: v for k, v in (props or {}).items() if k in LIB_PROPS}
+    m = local_masks().get(str(props.get("mlink") or ref or ""))
+    if m:
+        props.update({k: m[k] for k in MASK_KEYS if k in m})
+    return props
+
+def repo_lib():
+    """no PC de quem monta a biblioteca: o biblioteca.json do repositorio (GitHub Desktop)"""
+    h = os.path.expanduser("~")
+    cands = [os.environ.get("MEIKAM_REPO", "")] + [os.path.join(h, *a, "GitHub", "Meikod") for a in
+             (("Documents",), ("Documentos",), ("OneDrive", "Documents"), ("OneDrive", "Documentos"), ())]
+    for c in cands:
+        f = os.path.join(c, "meikam", "lib", "biblioteca.json") if c else ""
+        if f and os.path.isfile(f):
+            return f
+    return None
+
+def lib_tag_all():
+    with ENG.lock:
+        for ly in ENG.layers:
+            lib_tag(ly)
+
+@app.route("/api/lib_link", methods=["POST"])
+def lib_link():
+    """a UI manda arquivo -> item da biblioteca, pra ligar as mascaras de camadas antigas"""
+    m = (request.json or {}).get("map") or {}
+    LIB_MAP.clear()
+    LIB_MAP.update({str(k)[:120]: {"lib": str(v.get("lib", ""))[:60], "mlink": str(v.get("mlink", ""))[:40]}
+                    for k, v in m.items() if isinstance(v, dict)})
+    try:
+        with open(os.path.join(lib_dir(), "ligacoes.json"), "w", encoding="utf-8") as f:
+            json.dump(LIB_MAP, f)
+    except Exception:
+        pass
+    lib_tag_all()
+    return jsonify(ok=True)
+
+@app.route("/api/lib_mask", methods=["POST"])
+def lib_mask():
+    """salva a mascara da camada na biblioteca: neste PC e, se achar o repositorio, no biblioteca.json dele"""
+    ly = ENG.find(str((request.json or {}).get("id", "")))
+    if not ly:
+        return jsonify(ok=False, msg="camada não encontrada")
+    key = ly.mlink or ly.lib
+    if not key:
+        return jsonify(ok=False, msg="essa camada não veio da biblioteca")
+    m = mask_of(ly)
+    has = len(ly.mask) > 1
+    allm = local_masks()
+    allm[key] = m
+    with open(os.path.join(lib_dir(), "mascaras.json"), "w", encoding="utf-8") as f:
+        json.dump(allm, f)
+    repo, n = repo_lib(), 0
+    if repo:
+        try:
+            with open(repo, encoding="utf-8") as f:
+                j = json.load(f)
+            for it in j.get("items", []):
+                pr = it.get("props") or {}
+                if it.get("id") == ly.lib or (ly.mlink and pr.get("mlink") == ly.mlink):
+                    for k in MASK_KEYS:
+                        pr.pop(k, None)
+                    if has:
+                        pr.update(m)
+                    it["props"] = pr; n += 1
+            if n:
+                with open(repo, "w", encoding="utf-8") as f:
+                    f.write(json.dumps(j, indent=1, ensure_ascii=False))
+        except Exception as e:
+            return jsonify(ok=True, repo=None, msg="salvei neste PC, mas não no repositório: %s" % str(e)[:80])
+    return jsonify(ok=True, repo=repo if n else None, n=n, mates=sum(1 for o in ENG.layers if ly.mlink and o.mlink == ly.mlink))
 
 @app.route("/api/lib_pack", methods=["POST"])
 def lib_pack():
@@ -1695,12 +1819,13 @@ def lib_pack():
         for it, dst in zip(its, paths):
             kind = "video" if os.path.splitext(dst)[1].lower() in VIDEO_EXT else "image"
             ly = ENG.add_layer(kind, str(it.get("name") or "")[:60], dst)
-            props = {k: v for k, v in (it.get("props") or {}).items() if k in LIB_PROPS}
+            props = lib_props(it.get("ref"), it.get("props"))
             hk = str(props.get("hotkey", "")).lower()
             if hk and hk in used:
                 clash.append(hk); props["hotkey"] = ""
             elif hk:
                 used.add(hk)
+            ly.lib = str(it.get("ref") or "")[:60]
             ENG.update_layer(ly.id, props)
             refs[str(it.get("ref") or ly.id)] = ly
             new.append(ly)
@@ -1730,7 +1855,8 @@ def lib_add():
     ly = ENG.add_layer(kind, name, dst)
     ENG._hold += 1                                       # o resto faz parte do mesmo passo de desfazer
     try:
-        props = {k: v for k, v in (d.get("props") or {}).items() if k in LIB_PROPS}
+        ly.lib = str(d.get("lib") or "")[:60]
+        props = lib_props(ly.lib, d.get("props"))
         if props:
             ENG.update_layer(ly.id, props)
         mates = ly.folder and any(o.folder == ly.folder and o is not ly for o in ENG.layers)

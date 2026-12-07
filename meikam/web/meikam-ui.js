@@ -5,7 +5,7 @@
 (function () {
 'use strict';
 const DL_URL = 'https://github.com/Artmerico/Meikod/releases/download/meikam/Meikam.zip';
-const LATEST = '1.13.0';            // versao mais nova do Meikam.exe (atualize junto com o VERSION do meikam.py)
+const LATEST = '1.14.0';            // versao mais nova do Meikam.exe (atualize junto com o VERSION do meikam.py)
 
 const CSS = `
 :host{display:block;height:100%;min-height:0;min-width:0;color:var(--tx,#f1f1f1);font-family:var(--fb,'Ubuntu',system-ui,sans-serif);font-size:13px;
@@ -197,7 +197,7 @@ select.gxi{width:150px;padding:0 4px}
 .pkl .im{flex:none;width:160px;aspect-ratio:16/9;background:#000 center/cover no-repeat}
 .pkl b{display:block;font-size:14px;color:#fff;margin-bottom:4px}.pkl small{font:10px var(--mono);letter-spacing:.06em;color:var(--st)}
 .pkl kbd{background:var(--a);color:#0a0a0a;padding:0 5px;font:700 10px var(--mono)}
-.mkh{font-size:10.5px;line-height:1.45;color:var(--dm)}
+.mkh{font-size:10.5px;line-height:1.45;color:var(--dm)}.mkh.mln{margin:-2px 0 8px;color:var(--a);opacity:.85}
 .f:first-child{border-top:0}
 .f>span{font:10.5px var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--st)}
 .f .r{display:flex;align-items:center;gap:5px}
@@ -599,7 +599,7 @@ function mount(host, opt) {
      if(!probing)$('#suSeek').textContent='procurando o Meikam neste PC…';
    }finally{polling=false}
  }
- function signature(){return JSON.stringify(S.layers.map(l=>[l.id,l.name,l.visible,l.trigger,l.hotkey,l.loop,l.remove_bg,l.mask.length,(l.mask_keys||[]).length,l.excl,l.folder,l.off,l.then,l.feather,l.mask_inv,l.kind,!!(l.bri||l.con!==100||l.sat!==100||l.tmp)]))}
+ function signature(){return JSON.stringify(S.layers.map(l=>[l.id,l.name,l.visible,l.trigger,l.hotkey,l.loop,l.remove_bg,l.mask.length,(l.mask_keys||[]).length,l.excl,l.folder,l.off,l.then,l.feather,l.mask_inv,l.kind,l.lib,l.mlink,!!(l.bri||l.con!==100||l.sat!==100||l.tmp)]))}
 
  /* ---------- topo ---------- */
  function topbar(){
@@ -769,6 +769,9 @@ function mount(host, opt) {
      <button class="tb" data-a="rect" title="Retângulo">${ico('rect',15)}</button>
      <button class="tb" data-a="ell" title="Elipse">${ico('ell',15)}</button>
      ${hm?`<button class="tb del" data-a="unmask" title="Remover máscara">${ico('trash',13)}</button>`:''}</div></div>`;
+   const mates=l.mlink?S.layers.filter(x=>x.id!==l.id&&x.mlink===l.mlink):[];
+   if(mates.length)h+=`<div class="mkh mln" title="Estes vídeos estão na mesma posição: mexeu na máscara de um, muda em todos">🔗 Mesma máscara em: ${mates.map(x=>esc(x.name.replace(/^[^·]*· /,''))).join(', ')}</div>`;
+   if(l.lib)h+=`<div class="f" title="Guarda esta máscara na biblioteca: quem adicionar este vídeo (ou o pack) já recebe ela pronta"><span>Biblioteca</span><div class="r"><button class="mini" data-a="mlib">${ico('save',11)}Salvar máscara na biblioteca</button></div></div>`;
    if(hm){
      h+=`<div class="f"><span>Fade</span><div class="rng"><input type="range" min="0" max="150" value="${l.feather}" data-k="feather" data-u="px"><em>${l.feather}px</em></div></div>`;
      h+=`<div class="f"><span>Inverter</span><span class="sw ${l.mask_inv?'on':''}" data-k="mask_inv"></span></div>`;
@@ -917,6 +920,11 @@ function mount(host, opt) {
    else if(a==='fit'){setL(l.id,{x:0,y:0,scale:1});drawOv()}
    else if(a==='one'){const s=l.sw/l.w;setL(l.id,{scale:s});drawOv();toast('Tamanho real do arquivo ('+l.sw+'×'+l.sh+'): qualidade original, pixel por pixel.','ok')}
    else if(a==='pen'||a==='rect'||a==='ell'){startPen(l,a)}
+   else if(a==='mlib'){
+     let r={};try{r=await api('/api/lib_mask','POST',{id:l.id})}catch(e){}
+     if(!r.ok){toast(esc(r.msg||'Não deu pra salvar'),'bad',5000);return}
+     const n=r.mates||1,what=(l.mask.length>1?'Máscara salva':'Máscara removida')+' na biblioteca'+(n>1?' ('+n+' vídeos ligados)':'');
+     toast(r.repo?'<b>'+what+'</b>. Agora é só dar <b>Push</b> no GitHub Desktop que chega pro streamer.':r.msg?'<b>'+what+'</b> '+esc(r.msg):'<b>'+what+'</b> neste PC.','ok',8000)}
    else if(a==='unmask'){setL(l.id,{mask:[],mask_keys:[]});ma=null;sig='';renderList();drawOv()}
    else if(a==='anim'){
      if(hasK(l)){const m=JSON.parse(JSON.stringify(interp(l,curT(l))));setL(l.id,{mask:m,mask_keys:[],hold:false});ma=null;toast('Máscara parada de novo (ficou como estava neste momento).')}
@@ -990,7 +998,7 @@ function mount(host, opt) {
    if((libItems&&!force)||libLoading)return;libLoading=true;const w=$('#libw');
    try{const r=await fetch(LIB+'biblioteca.json?t='+Date.now(),{cache:'no-store'});const j=await r.json();libItems=(j.items||j||[]).filter(x=>x&&(x.file||x.type==='pack'))}
    catch(e){libLoading=false;w.innerHTML='<div class="lmsg">Não consegui abrir a biblioteca. Confira a internet.<br><button class="mini" id="libRe" style="margin-top:10px">Tentar de novo</button></div>';$('#libRe').onclick=()=>loadLib(true);return}
-   libLoading=false;
+   libLoading=false;libLink();
    if(!libItems.length){w.innerHTML='<div class="lmsg">A biblioteca ainda está vazia.</div>';return}
    renderLib();
  }
@@ -1039,6 +1047,10 @@ function mount(host, opt) {
  $('#lpv').addEventListener('pointerdown',e=>{if(e.target.id==='lpv')closeLpv()});
  $('#lpvA').onclick=()=>{if(lpvItem)libAdd(lpvItem,$('#lpvA'))};
  const libById=id=>libItems.find(x=>x.id===id);
+ function libLink(){   // liga camadas antigas aos itens da biblioteca (pela mascara ligada)
+   const map={};libItems.forEach(x=>{if(x.file)map[x.file.replace(/[^A-Za-z0-9._-]/g,'_')]={lib:x.id,mlink:(x.props&&x.props.mlink)||''}});
+   api('/api/lib_link','POST',{map}).then(()=>{sig='';poll()}).catch(()=>{});
+ }
  function packLayers(pk){   // [{it,props,then}] de tras pra frente
    return (pk.layers||[]).map(L=>{const it=libById(L.item);if(!it)return null;
      const props=Object.assign({excl:(it.group||'').toLowerCase(),folder:it.group||''},it.props||{},L.props||{});
@@ -1067,7 +1079,7 @@ function mount(host, opt) {
    if(props.folder===undefined&&it.group)props.folder=it.group;                // e ficam na mesma pasta
    if(opt2){props.trigger=opt2.trigger;if(it.type==='video')props.loop=opt2.loop}
    const nm=(it.group?it.group+' · ':'')+it.name;
-   let r={};try{r=await api('/api/lib_add','POST',{url:LIB+it.file,name:nm,props,bottom:opt2?opt2.bottom:!!it.bottom},180000)}catch(e){}
+   let r={};try{r=await api('/api/lib_add','POST',{url:LIB+it.file,lib:it.id,name:nm,props,bottom:opt2?opt2.bottom:!!it.bottom},180000)}catch(e){}
    btn.classList.remove('busy');
    if(!r.ok){toast(esc(r.msg||'Não deu pra adicionar'),'bad',5000);return}
    closeLpv();sig='';await poll();setTab('lay');select(r.id,true);
@@ -1323,7 +1335,7 @@ function mount(host, opt) {
 
  let timer=null;
  function enter(){active=true;poll();if(!timer)timer=setInterval(()=>{if(active&&!document.hidden)poll()},connected?1200:2500);
-   setTimeout(()=>{if(connected){layout();frameLoop()}},60)}
+   setTimeout(()=>{if(connected){layout();frameLoop()}},60);setTimeout(()=>{if(connected&&!libItems)loadLib()},1500)}
  function leave(){active=false;if(timer){clearInterval(timer);timer=null}closePop();menu.classList.remove('on');if(pen)endPen()}
  showView(false);
  if(active)enter();
