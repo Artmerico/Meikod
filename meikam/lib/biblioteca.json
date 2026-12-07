@@ -165,6 +165,27 @@
     "excl": "menina"
    },
    "desc": "1 vez · aparece atrás da parede, olha e some"
+  },
+  {
+   "id": "terror-aranha-1",
+   "name": "Anda e foge pela quina",
+   "cat": "Terror",
+   "group": "Aranha",
+   "type": "video",
+   "file": "terror/aranha/aranha-sobe-e-some.mp4",
+   "thumb": "thumbs/terror/aranha-sobe-e-some.jpg",
+   "w": 1920,
+   "h": 1080,
+   "dur": 9.0,
+   "bottom": true,
+   "props": {
+    "trigger": "hotkey",
+    "loop": false,
+    "fin": 0.3,
+    "fout": 0.4,
+    "excl": "aranha"
+   },
+   "desc": "1 vez · aranha na parede da esquerda, anda e some pela quina"
   }
  ]
 }
