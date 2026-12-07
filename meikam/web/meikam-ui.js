@@ -5,7 +5,7 @@
 (function () {
 'use strict';
 const DL_URL = 'https://github.com/Artmerico/Meikod/releases/download/meikam/Meikam.zip';
-const LATEST = '1.6.1';            // versao mais nova do Meikam.exe (atualize junto com o VERSION do meikam.py)
+const LATEST = '1.7.0';            // versao mais nova do Meikam.exe (atualize junto com o VERSION do meikam.py)
 
 const CSS = `
 :host{display:block;height:100%;min-height:0;min-width:0;color:var(--tx,#f1f1f1);font-family:var(--fb,'Ubuntu',system-ui,sans-serif);font-size:13px;
@@ -242,6 +242,13 @@ input[type=range]:disabled{opacity:.35}
 .lpv .ft small{display:block;font:9px var(--mono);letter-spacing:.14em;text-transform:uppercase;color:var(--dm);margin-top:3px}
 @keyframes pulse{50%{opacity:.5}}
 
+/* gravar */
+.tog.rec .rd{width:9px;height:9px;border-radius:50%;background:#ff4d4d;box-shadow:0 0 0 0 rgba(255,77,77,.6)}
+.tog.rec.on{border-color:#ff4d4d;color:#fff}
+.tog.rec.on .rd{animation:recp 1.2s infinite}
+@keyframes recp{0%{box-shadow:0 0 0 0 rgba(255,77,77,.6)}70%{box-shadow:0 0 0 8px rgba(255,77,77,0)}100%{box-shadow:0 0 0 0 rgba(255,77,77,0)}}
+.stage.recording::after{content:"";position:absolute;inset:0;border:2px solid #ff4d4d;pointer-events:none;z-index:5}
+
 /* configuracoes */
 .pop{position:absolute;top:60px;right:356px;width:330px;padding:16px;background:linear-gradient(180deg,#121212,#0a0a0a);border:1px solid var(--ln2);
   box-shadow:0 30px 80px rgba(0,0,0,.7);z-index:30;opacity:0;transform:translateY(-8px);pointer-events:none;transition:.3s var(--ez);
@@ -323,6 +330,7 @@ const HTML = `
     <div class="brand"><b>Meikam</b><small>câmera de cena</small></div>
     <span class="chip" id="pill"><i class="dot"></i><span>desligado</span></span>
     <span class="grow"></span>
+    <button class="tog rec" id="recBtn" title="Grava sua webcam e vira uma camada de vídeo (ex.: reflexo no espelho)"><i class="rd"></i><span>Gravar</span></button>
     <button class="tog" id="omeBtn" title="Desliga a webcam real, abre o OmeTV e devolve a webcam sozinho">Abrir OmeTV<span class="sw"></span></button>
     <button class="btn live" id="liveBtn"><i></i><span class="a1">Ligar câmera</span><span class="a2">Desligar</span></button>
     <button class="ib" id="setBtn" title="Configurações"></button>
@@ -518,7 +526,7 @@ function mount(host, opt) {
      let s;try{s=await api('/api/state',null,undefined,ms)}finally{probing=false}
      if(!s||s.engine!=='meikam')throw 0;
      if(!connected){connected=true;if(s.version)LS.set('mk_ver',s.version);suMode='';permBox('granted');showView(true);frameLoop();setTimeout(layout,30);if(firstConn&&!opt.standalone)toast('Meikam conectado','ok');firstConn=false}
-     if(Date.now()<busyUntil||drag||ldrag){S.live=s.live;S.warn=s.warn;S.ometv=s.ometv;S.stats=s.stats;topbar();return}
+     if(Date.now()<busyUntil||drag||ldrag){S.live=s.live;S.warn=s.warn;S.ometv=s.ometv;S.stats=s.stats;S.rec=s.rec;topbar();return}
      const sz=(s.W!==S.W||s.H!==S.H),chg=s.scene!==S.scene;S=s;
      if(chg){sel=null;openId=null;sig=''}
      topbar();renderScenes();renderList();if(sz)layout();else drawOv();
@@ -539,6 +547,8 @@ function mount(host, opt) {
    const b=$('#liveBtn');if(!b.classList.contains('busy'))b.classList.toggle('on',!!S.live);
    $('#stage').classList.toggle('live',!!S.live);
    const o=$('#omeBtn');if(!o.dataset.busy)o.classList.toggle('on',!!S.ometv);
+   const rb=$('#recBtn');if(!rb.dataset.busy){const on=S.rec!=null;rb.classList.toggle('on',on);$('#stage').classList.toggle('recording',on);
+     rb.querySelector('span').textContent=on?('Parar '+Math.floor(S.rec/60)+':'+String(Math.floor(S.rec%60)).padStart(2,'0')):'Gravar'}
    $('#guide').classList.toggle('on',!!S.ometv);if(S.ometv&&S.ometv_left)$('#omeLeft').textContent=S.ometv_left;
    if(omeWas&&!S.ometv)toast('Webcam de volta, ao vivo. Pode clicar em Iniciar no OmeTV.','ok',4500);omeWas=!!S.ometv;
    $('.sfoot b').textContent='v'+(S.version||'1');
@@ -565,6 +575,15 @@ function mount(host, opt) {
    S.ometv=on;omeWas=on;if(on){S.live=true;S.ometv_left=20}topbar();if(!on)toast('Webcam de volta, ao vivo. Pode clicar em Iniciar no OmeTV.','ok',4500);
  };
  $('#omeDone').onclick=()=>{if(S.ometv)$('#omeBtn').click()};
+ $('#recBtn').onclick=async()=>{
+   const rb=$('#recBtn'),on=S.rec==null;
+   if(on&&!S.live){toast('Ligue a câmera antes de gravar.','bad');return}
+   rb.dataset.busy=1;let r={};try{r=await api('/api/rec','POST',{on},20000)}catch(e){}delete rb.dataset.busy;
+   if(!r.ok){toast(esc(r.msg||'Não deu certo'),'bad',5000);await poll();return}
+   if(on){S.rec=0;topbar();toast('Gravando sua webcam. Clique em <b>Parar</b> quando terminar.');return}
+   S.rec=null;sig='';await poll();setTab('lay');select(r.id,true);
+   toast('<b>'+esc(r.name)+'</b> virou uma camada (na tecla, sem loop). Posicione, faça a <b>máscara</b> do espelho e ligue <b>Espelhar</b> se for reflexo.','ok',8000);
+ };
  $('#omeMore').onclick=()=>{api('/api/ometv','POST',{extend:15});S.ometv_left=(S.ometv_left||0)+15;$('#omeLeft').textContent=S.ometv_left};
 
  const pendName={};let oldWarned=false;function verLt(a,b){const x=String(a).split('.').map(Number),y=String(b).split('.').map(Number);for(let i=0;i<3;i++){if((x[i]||0)!==(y[i]||0))return (x[i]||0)<(y[i]||0)}return false}
@@ -626,6 +645,7 @@ function mount(host, opt) {
  }
  function inspector(l){
    let h='';
+   h+=`<div class="f"><span>Espelhar (reflexo)</span><span class="sw ${l.flip?'on':''}" data-k="flip"></span></div>`;
    if(l.kind==='video')h+=`<div class="f"><span>Repetir em loop</span><span class="sw ${l.loop?'on':''}" data-k="loop"></span></div>`;
    if(l.kind==='camera')h+=`<div class="f"><span>Tirar meu fundo</span><span class="sw ${l.remove_bg?'on':''}" data-k="remove_bg"></span></div>`;
    if(l.kind!=='camera'){

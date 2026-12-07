@@ -40,7 +40,7 @@ try:
 except Exception:
     HAVE_KB = False
 
-VERSION = "1.6.1"
+VERSION = "1.7.0"
 VIDEO_EXT = (".mp4", ".mov", ".webm", ".avi", ".mkv", ".m4v")
 
 # ---------------- arquivos (aceitam acento no caminho) --------------------------
@@ -348,6 +348,7 @@ class Layer:
         self.fin = 0.0              # fade de entrada (s)
         self.fout = 0.0             # fade de saida (s)
         self.alpha = 100            # transparencia: 0..100 (100 = solida)
+        self.flip = False           # espelhar na horizontal (reflexo)
         self._vt = 0.0              # quando ficou visivel
         self._ht = 0.0              # quando sumiu
         self.mask = []              # pontos [u,v] 0..1 dentro da camada
@@ -441,7 +442,7 @@ class Layer:
                 "mask_inv": self.mask_inv, "w": bw, "h": bh,
                 "sw": (self.src_size() or (bw, bh))[0], "sh": (self.src_size() or (bw, bh))[1],
                 "bri": self.bri, "con": self.con, "sat": self.sat, "tmp": self.tmp,
-                "fin": self.fin, "fout": self.fout, "op": self.alpha,
+                "fin": self.fin, "fout": self.fout, "op": self.alpha, "flip": self.flip,
                 "ended": bool(self.player and self.player.ended)}
 
 def color_key(ly):
@@ -520,7 +521,7 @@ def layer_from(ld, new_id=False):
     for k in ("loop", "remove_bg", "mask_inv"):
         setattr(ly, k, bool(ld.get(k, getattr(ly, k))))
     ly.feather = int(ld.get("feather", 0))
-    ly.fin = float(ld.get("fin", 0)); ly.fout = float(ld.get("fout", 0)); ly.alpha = int(ld.get("op", 100))
+    ly.fin = float(ld.get("fin", 0)); ly.fout = float(ld.get("fout", 0)); ly.alpha = int(ld.get("op", 100)); ly.flip = bool(ld.get("flip", False))
     ly.bri = int(ld.get("bri", 0)); ly.con = int(ld.get("con", 100))
     ly.sat = int(ld.get("sat", 100)); ly.tmp = int(ld.get("tmp", 0))
     ly.mask = norm_mask(ld.get("mask", []))
@@ -593,6 +594,7 @@ class Engine:
         self.pnp_id = ""
         self.ometv = False
         self.ometv_until = 0
+        self.rec = None              # gravacao da webcam em andamento
 
     # camadas da cena ativa (indice 0 = atras, ultimo = frente)
     @property
@@ -726,6 +728,63 @@ class Engine:
                 return ly
         return None
 
+    # ---- gravar a webcam (vira uma camada de video) ----
+    def rec_start(self):
+        if self.rec:
+            return True, ""
+        if not self.live or self.cam_frame is None:
+            return False, "Ligue a camera antes de gravar."
+        d = os.path.join(MIDIA, "gravacoes"); os.makedirs(d, exist_ok=True)
+        n = 1 + sum(1 for sc in self.scenes for l in sc["layers"] if l.name.startswith("Gravação "))
+        name = "Gravação %d" % n
+        path = os.path.join(d, time.strftime("gravacao_%Y%m%d_%H%M%S.mp4"))
+        fr = self.cam_frame
+        h, w = fr.shape[:2]
+        tmp = os.path.join(tempfile.gettempdir(), "meikam_rec_%d.mp4" % os.getpid())   # caminho sem acento
+        vw = cv2.VideoWriter(tmp, cv2.VideoWriter_fourcc(*"mp4v"), 30.0, (w, h))
+        if not vw.isOpened():
+            return False, "Nao consegui criar o arquivo de video."
+        rec = {"vw": vw, "tmp": tmp, "path": path, "name": name, "t0": time.time(), "run": True, "size": (w, h)}
+        def worker():
+            nxt = time.time()
+            while rec["run"]:
+                f = self.cam_frame
+                if f is not None:
+                    if (f.shape[1], f.shape[0]) != rec["size"]:
+                        f = cv2.resize(f, rec["size"])
+                    vw.write(f)                        # 30 quadros por segundo: o tempo fica igual ao real
+                nxt += 1 / 30.0
+                d = nxt - time.time()
+                if d > 0:
+                    time.sleep(d)
+                elif d < -0.5:
+                    nxt = time.time()
+            vw.release()
+            rec["done"] = True
+        threading.Thread(target=worker, daemon=True).start()
+        self.rec = rec
+        return True, ""
+
+    def rec_stop(self):
+        rec = self.rec
+        if not rec:
+            return None, "Nao estava gravando."
+        self.rec = None
+        rec["run"] = False
+        for _ in range(100):
+            if rec.get("done"):
+                break
+            time.sleep(0.05)
+        if time.time() - rec["t0"] < 0.5:
+            return None, "Gravacao curta demais."
+        try:
+            shutil.move(rec["tmp"], rec["path"])
+        except Exception:
+            rec["path"] = rec["tmp"]
+        ly = self.add_layer("video", rec["name"], rec["path"])
+        self.update_layer(ly.id, {"trigger": "hotkey", "loop": False})
+        return ly, ""
+
     def add_layer(self, kind, name, path=None):
         ly = Layer(kind, name, path)
         if kind == "video":
@@ -777,6 +836,7 @@ class Engine:
         if "fin" in p: ly.fin = max(0.0, min(float(p["fin"]), 10.0))
         if "fout" in p: ly.fout = max(0.0, min(float(p["fout"]), 10.0))
         if "op" in p: ly.alpha = max(0, min(int(p["op"]), 100))
+        if "flip" in p: ly.flip = bool(p["flip"])
         if "loop" in p:
             ly.loop = bool(p["loop"])
             if ly.player:
@@ -1112,10 +1172,12 @@ class Engine:
         if ly.kind == "camera":
             r = self._resize(rgb, nw, nh, False)
             a = self._resize(alpha, nw, nh, False) if alpha is not None else None
+            if ly.flip:
+                r = cv2.flip(r, 1); a = cv2.flip(a, 1) if a is not None else None
             a = apply_mask(ly, a, (nh, nw))
         else:
             key = (id(rgb), nw, nh, color_key(ly) if post_adjust else None,
-                   json.dumps(ly.mask) if len(ly.mask) > 1 else "", ly.feather, ly.mask_inv)
+                   json.dumps(ly.mask) if len(ly.mask) > 1 else "", ly.feather, ly.mask_inv, ly.flip)
             if ly._pc[0] == key:
                 r, a = ly._pc[1]
             else:
@@ -1123,6 +1185,8 @@ class Engine:
                 if post_adjust:
                     r = adjust(ly, r)
                 a = self._resize(alpha, nw, nh, True) if alpha is not None else None
+                if ly.flip:
+                    r = cv2.flip(r, 1); a = cv2.flip(a, 1) if a is not None else None
                 a = apply_mask(ly, a, (nh, nw))
                 ly._pc = (key, (r, a))
         if op < 0.999:                                       # fade: multiplica a opacidade
@@ -1312,7 +1376,7 @@ def state():
                     "live": ENG.live, "status": status, "warn": ENG.warn,
                     "W": ENG.W, "H": ENG.H, "fps": ENG.FPS, "cam_index": ENG.cam_index, "cam_name": ENG.cam_name, "cam_names": ENG.cam_names,
                     "mirror": ENG.mirror, "have_kb": HAVE_KB, "admin": is_admin(),
-                    "pnp_id": ENG.pnp_id, "ometv": ENG.ometv, "ometv_left": max(0, round(ENG.ometv_until - time.time())) if ENG.ometv_until else 0, "port": PORT, "stats": ENG.stats,
+                    "pnp_id": ENG.pnp_id, "rec": round(time.time() - ENG.rec["t0"], 1) if ENG.rec else None, "ometv": ENG.ometv, "ometv_left": max(0, round(ENG.ometv_until - time.time())) if ENG.ometv_until else 0, "port": PORT, "stats": ENG.stats,
                     "cam_info": ENG.cam_info, "exp_manual": ENG.exp_manual, "exp": ENG.exp,
                     "engine": "meikam", "version": VERSION, "vcam": VCAM_NAME})
 
@@ -1516,6 +1580,15 @@ def _ometv_timer():
             print("[ometv] tempo acabou: devolvendo a webcam")
             ometv_off()
 
+@app.route("/api/rec", methods=["POST"])
+def rec():
+    on = bool((request.json or {}).get("on"))
+    if on:
+        ok, msg = ENG.rec_start()
+        return jsonify(ok=ok, msg=msg)
+    ly, msg = ENG.rec_stop()
+    return jsonify(ok=ly is not None, msg=msg, id=ly.id if ly else None, name=ly.name if ly else "")
+
 @app.route("/api/ometv", methods=["POST"])
 def ometv():
     d = request.json or {}
@@ -1556,6 +1629,12 @@ def go(key):
     k = key.lower()
     if k == "live":
         ENG.want_live = not ENG.want_live
+        return "ok"
+    if k in ("rec", "gravar"):
+        if ENG.rec:
+            ENG.rec_stop()
+        else:
+            ENG.rec_start()
         return "ok"
     for sc in ENG.scenes:
         if sc["id"] == key or sc["name"].lower() == k:
