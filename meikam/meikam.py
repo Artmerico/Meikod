@@ -40,7 +40,7 @@ try:
 except Exception:
     HAVE_KB = False
 
-VERSION = "1.3.0"
+VERSION = "1.3.1"
 VIDEO_EXT = (".mp4", ".mov", ".webm", ".avi", ".mkv", ".m4v")
 
 # ---------------- arquivos (aceitam acento no caminho) --------------------------
@@ -830,6 +830,8 @@ class Engine:
     def _cam_loop(self):
         # so le a webcam (o recorte roda em outra thread e nao segura a camera)
         t0, k = time.time(), 0
+        last_ok, last_try = time.time(), 0.0
+        BUSY = "A webcam nao esta mandando imagem. Feche o que estiver usando ela (navegador/OmeTV, OBS, Discord); o Meikam tenta de novo sozinho."
         while self._cam_run:
             if self.cam_cmd == "release":
                 self.cam_cmd = None
@@ -845,7 +847,28 @@ class Engine:
                 self._apply_exposure(cam)
             ok, fr = cam.read()
             if not ok:
+                now = time.time()
+                if now - last_ok > 3:                     # travou / outro programa pegou a webcam
+                    self.stats["cam"] = 0
+                    if self.warn != BUSY:
+                        self.warn = BUSY
+                    if now - last_try > 6 and not self.ometv:
+                        last_try = now
+                        print("[webcam] sem imagem, reabrindo...")
+                        try:
+                            cam.release()
+                        except Exception:
+                            pass
+                        self.cam = None
+                        nc = self._open_cam()
+                        if self._cam_run and self.cam is None and self.cam_cmd != "release":
+                            self.cam = nc
+                        elif nc is not None:
+                            nc.release()
                 time.sleep(0.01); continue
+            last_ok = time.time()
+            if self.warn == BUSY:
+                self.warn = ""
             W, H = self.W, self.H
             if fr.shape[1] != W or fr.shape[0] != H:
                 fr = cv2.resize(fr, (W, H), interpolation=cv2.INTER_AREA if fr.shape[1] > W else cv2.INTER_CUBIC)
