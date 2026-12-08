@@ -5,7 +5,7 @@
 (function () {
 'use strict';
 const DL_URL = 'https://github.com/Artmerico/Meikod/releases/download/meikam/Meikam.zip';
-const LATEST = '1.18.1';            // versao mais nova do Meikam.exe (atualize junto com o VERSION do meikam.py)
+const LATEST = '1.18.2';            // versao mais nova do Meikam.exe (atualize junto com o VERSION do meikam.py)
 
 const CSS = `
 :host{display:block;height:100%;min-height:0;min-width:0;color:var(--tx,#f1f1f1);font-family:var(--fb,'Ubuntu',system-ui,sans-serif);font-size:13px;
@@ -799,7 +799,7 @@ function mount(host, opt) {
  const SPS=[0.15,0.25,0.35,0.5,0.75,1,1.5];
  function stopsUI(l){
    const d=Math.max(l.dur||0,0.1),st=l.stops||[];
-   let h=`<div class="f" title="Cada tecla leva o vídeo até um momento, em câmera lenta, e ele fica parado lá. Ex.: 1 = só o olho, 2 = metade do rosto, 0 = se esconde. Funciona pra frente e pra trás."><span>Paradas</span><div class="r"><button class="mini" data-a="stadd">+ Parada</button>${st.some(x=>x.t<=0.04)?'':'<button class="mini" data-a="sthide">+ Esconder</button>'}</div></div>`;
+   let h=`<div class="f" title="Cada tecla leva o vídeo até um momento e ele fica parado lá (velocidade 1x = tempo real, menor = câmera lenta). Ex.: 1 = só o olho, 2 = metade do rosto, 0 = se esconde. Funciona pra frente e pra trás."><span>Paradas</span><div class="r"><button class="mini" data-a="stadd">+ Parada</button>${st.some(x=>x.t<=0.04)?'':'<button class="mini" data-a="sthide">+ Esconder</button>'}</div></div>`;
    st.forEach((x,i)=>{const hide=x.t<=0.04;
      h+=`<div class="stp" data-si="${i}"><button class="mini key" data-sk="${i}" title="Tecla desta parada">${x.k?esc(keyLabel(x.k)):'tecla'}</button>`+
        (hide?`<span class="stl">volta e se esconde</span>`:`<input type="range" min="0" max="${d.toFixed(2)}" step="0.05" value="${x.t}" data-st="${i}" title="Até onde o vídeo vai"><em>${x.t.toFixed(2)}s</em>`)+
@@ -1019,7 +1019,7 @@ function mount(host, opt) {
    else if(a==='pen'||a==='rect'||a==='ell'){startPen(l,a)}
    else if(a==='ckpick'){startPick(l)}
    else if(a==='stadd'||a==='sthide'){l.stops=(l.stops||[]).slice();
-     l.stops.push(a==='sthide'?{k:'',t:0,sp:0.5}:{k:'',t:+Math.min(l.dur||0,Math.max(0.5,(l.pos||0))).toFixed(2),sp:0.35});
+     l.stops.push(a==='sthide'?{k:'',t:0,sp:1}:{k:'',t:+Math.min(l.dur||0,Math.max(0.5,(l.pos||0))).toFixed(2),sp:1});
      if(l.trigger!=='hotkey')setL(l.id,{trigger:'hotkey',visible:false,loop:false});
      setL(l.id,{stops:l.stops});sig='';renderList(true);toast('Parada criada: defina a tecla e até onde vai.','ok')}
    else if(a==='ckauto'){setL(l.id,{ckc:null,ck:true});setTimeout(()=>{sig='';poll()},400);toast('Cor do fundo pega pelas bordas.','ok')}

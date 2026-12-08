@@ -40,7 +40,7 @@ try:
 except Exception:
     HAVE_KB = False
 
-VERSION = "1.18.1"
+VERSION = "1.18.2"
 VIDEO_EXT = (".mp4", ".mov", ".webm", ".avi", ".mkv", ".m4v")
 
 # ---------------- arquivos (aceitam acento no caminho) --------------------------
@@ -771,7 +771,7 @@ def norm_stops(v):
             continue
         try:
             out.append({"k": str(st.get("k", "")).lower()[:30], "t": max(0.0, round(float(st.get("t", 0)), 2)),
-                        "sp": max(0.05, min(round(float(st.get("sp", 0.5)), 2), 4.0))})
+                        "sp": max(0.05, min(round(float(st.get("sp", 1.0)), 2), 4.0))})
         except Exception:
             pass
     return out
@@ -1436,7 +1436,7 @@ class Engine:
         if ly.kind == "video" and ly.stops and ly.player is not None:   # tem paradas: tecla da camada mostra / esconde voltando o video
             p = ly.player
             if ly.visible:
-                p.goto(0, self._hide_sp(ly, 0.6), hide=True)
+                p.goto(0, self._hide_sp(ly, 1.0), hide=True)
             else:
                 ly.set_visible(True); p.playing = True
                 p.goto(p.dur or 999, 1.0, from_start=True)
