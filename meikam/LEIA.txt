@@ -51,3 +51,21 @@ MASCARA LIGADA E SALVAR NA BIBLIOTECA
 Videos da biblioteca que ficam na mesma posicao (ex: cachorro parado, comecando a sorrir, sorrindo) usam a mesma mascara:
 mexeu em um, muda em todos. Na camada aparece "Mesma mascara em: ...".
 "Salvar mascara na biblioteca" guarda a mascara: quem adicionar o video ou o pack depois ja recebe ela pronta.
+
+PESSOA NA FRENTE (coisas passando por tras de voce)
+Na camada da webcam, clique em "Pessoa na frente: Ligar". A webcam inteira vira o fundo (a sala de verdade)
+e uma copia so com voce fica no topo: o que passar por voce passa por tras.
+Pra cadeira ficar na frente tambem: tire voce e a cadeira da frente da camera e clique em "Sala vazia: Fotografar"
+(5 segundos pra sair). Tudo que nao estiver nessa foto fica na frente, mesmo se a cadeira mudar de lugar.
+Se a camera mudar de lugar ou a luz mudar, fotografe de novo. "Ver recorte" pinta de rosa o que esta na frente (aparece na live).
+
+GIRAR
+Selecione a camada e arraste a bolinha em cima da caixa (Shift: de 15 em 15 graus), ou use "Girar" na camada.
+Duplo clique no controle volta pra 0.
+
+TIRAR FUNDO VERDE (estilo Keylight)
+Na camada de video ou imagem, ligue "Tirar fundo verde". A cor do fundo e pega sozinha pelas bordas,
+ou use o Conta-gotas e clique no fundo verde na tela.
+Limpar fundo: some com resto de verde e sombras. Limpar personagem: deixa o personagem solido.
+Tirar verde da borda: tira o contorno esverdeado. Encolher/Suavizar borda: acabamento.
+"Ver recorte" mostra branco = fica, preto = some (aparece na live tambem: desligue depois).

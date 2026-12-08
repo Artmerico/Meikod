@@ -5,7 +5,7 @@
 (function () {
 'use strict';
 const DL_URL = 'https://github.com/Artmerico/Meikod/releases/download/meikam/Meikam.zip';
-const LATEST = '1.14.1';            // versao mais nova do Meikam.exe (atualize junto com o VERSION do meikam.py)
+const LATEST = '1.16.0';            // versao mais nova do Meikam.exe (atualize junto com o VERSION do meikam.py)
 
 const CSS = `
 :host{display:block;height:100%;min-height:0;min-width:0;color:var(--tx,#f1f1f1);font-family:var(--fb,'Ubuntu',system-ui,sans-serif);font-size:13px;
@@ -90,6 +90,8 @@ svg{display:block}
 @keyframes selIn{from{opacity:0;transform:scale(1.015)}to{opacity:1;transform:none}}
 .selbox .h{position:absolute;width:11px;height:11px;background:#0a0a0a;border:1.5px solid var(--a);pointer-events:auto;transition:transform .15s}
 .selbox .h:hover{transform:scale(1.3);background:var(--a)}
+.selbox .h.rt{left:50%;top:-30px;margin-left:-6px;border-radius:50%;cursor:grab}.selbox .h.rt::after{content:'';position:absolute;left:50%;top:10px;width:1.5px;height:17px;background:var(--a);transform:translateX(-50%)}
+.cksw{display:inline-block;width:18px;height:18px;border:1px solid rgba(255,255,255,.3);margin-right:6px;vertical-align:middle}
 .h.tl{left:-6px;top:-6px;cursor:nwse-resize}.h.tr{right:-6px;top:-6px;cursor:nesw-resize}
 .h.bl{left:-6px;bottom:-6px;cursor:nesw-resize}.h.br{right:-6px;bottom:-6px;cursor:nwse-resize}
 .selbox .tag{position:absolute;left:-1.5px;top:-24px;height:20px;padding:0 8px;background:var(--a);color:#0a0a0a;font-family:var(--mono);font-size:10px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;display:flex;align-items:center;white-space:nowrap}
@@ -599,7 +601,7 @@ function mount(host, opt) {
      if(!probing)$('#suSeek').textContent='procurando o Meikam neste PC…';
    }finally{polling=false}
  }
- function signature(){return JSON.stringify(S.layers.map(l=>[l.id,l.name,l.visible,l.trigger,l.hotkey,l.loop,l.remove_bg,l.mask.length,(l.mask_keys||[]).length,l.excl,l.folder,l.off,l.then,l.feather,l.mask_inv,l.kind,l.lib,l.mlink,!!(l.bri||l.con!==100||l.sat!==100||l.tmp)]))}
+ function signature(){return JSON.stringify(S.layers.map(l=>[l.id,l.name,l.visible,l.trigger,l.hotkey,l.loop,l.remove_bg,l.mask.length,(l.mask_keys||[]).length,l.excl,l.folder,l.off,l.then,l.feather,l.mask_inv,l.kind,l.lib,l.mlink,l.front,l.showcut,S.plate_t,l.ck,l.ckv,(l.ckc||[]).join(),!!(l.bri||l.con!==100||l.sat!==100||l.tmp)]))}
 
  /* ---------- topo ---------- */
  function topbar(){
@@ -736,18 +738,31 @@ function mount(host, opt) {
  const keyLabel=k=>k.split('+').map(p=>p.length===1?p.toUpperCase():p.replace(/^f(\d+)$/,'F$1').replace('ctrl','Ctrl').replace('shift','Shift').replace('alt','Alt').replace('space','Espaço').replace(/^num /,'Num ')).join('+');
  function subline(l){
    const a=[];
-   a.push(l.kind==='camera'?(l.remove_bg?'<span class="bg">sem fundo</span>':'ao vivo'):kname[l.kind]);
+   a.push(l.front?'<span class="bg">na frente das coisas</span>':l.kind==='camera'?(l.remove_bg?'<span class="bg">sem fundo</span>':'ao vivo'):kname[l.kind]);
    if(l.kind==='video'&&l.loop)a.push('loop');
    if(l.mask.length>1)a.push('máscara');
    if(l.excl)a.push('<span class="gx" title="Grupo de troca: quando esta aparece, as outras do grupo somem">⇄ '+esc(l.excl)+'</span>');
    if(l.trigger==='hotkey')a.push(l.hotkey?'<span class="k">'+esc(keyLabel(l.hotkey))+'</span>':'sem tecla');
    return a.join('<span style="opacity:.4">·</span>');
  }
+ function frontInspector(l){
+   const t=S.plate_t?new Date(S.plate_t*1000):null,hh=t?String(t.getHours()).padStart(2,'0')+':'+String(t.getMinutes()).padStart(2,'0'):'';
+   let h=`<div class="mkh" style="margin:2px 0 10px">Você e o que estiver perto (cadeira) ficam <b>na frente</b>: tudo que passar por você passa por trás. O fundo continua sendo a sala de verdade. Segue sozinha a posição e a cor da webcam.</div>`;
+   h+=`<div class="f" title="Foto da sala sem você e sem a cadeira. Tudo que não estiver nela (você, a cadeira onde estiver) fica na frente."><span>Sala vazia</span><div class="r"><button class="mini ${S.plate?'':'dot'}" data-a="plate">${S.plate?'Fotografar de novo':'Fotografar'}</button>${S.plate?`<button class="mini" data-a="plateclr">Apagar</button>`:''}</div></div>`;
+   h+=`<div class="mkh" style="margin:-4px 0 10px">${S.plate?'Foto de '+hh+'. Se a câmera mudar de lugar ou a luz da sala mudar, fotografe de novo.':'Sem foto: só você fica na frente (a cadeira não). Tire você e a cadeira da frente e clique em Fotografar: são 5 segundos pra sair.'}</div>`;
+   if(S.plate)h+=`<div class="f" title="Mais alto: pega objetos mais parecidos com a parede, mas pode pegar sombra e chiado"><span>Sensibilidade</span><div class="rng"><input type="range" min="0" max="100" value="${l.sens??50}" data-k="sens" data-u=""><em>${l.sens??50}</em></div></div>`;
+   h+=`<div class="f" title="Pinta de rosa o que está na frente, pra conferir. Aparece na live também: desligue depois."><span>Ver recorte (rosa)</span><span class="sw ${l.showcut?'on':''}" data-k="showcut"></span></div>`;
+   h+=`<div class="foot"><span class="grow"></span><button class="ibs" data-a="del" title="Apagar (a webcam volta a ficar só como fundo)">${ico('trash',14)}</button></div>`;
+   return h;
+ }
  function inspector(l){
+   if(l.front)return frontInspector(l);
    let h='';
    h+=`<div class="f"><span>Espelhar (reflexo)</span><span class="sw ${l.flip?'on':''}" data-k="flip"></span></div>`;
    if(l.kind==='video')h+=`<div class="f"><span>Repetir em loop</span><span class="sw ${l.loop?'on':''}" data-k="loop"></span></div>`;
    if(l.kind==='camera')h+=`<div class="f"><span>Tirar meu fundo</span><span class="sw ${l.remove_bg?'on':''}" data-k="remove_bg"></span></div>`;
+   if(l.kind==='camera'){const fr=S.layers.find(x=>x.front&&x.follow===l.id);
+     h+=`<div class="f" title="As coisas da cena passam por trás de você, e o fundo continua sendo a sala de verdade"><span>Pessoa na frente</span><div class="r">${fr?'<span class="mkh">ligada ✓</span>':`<button class="mini" data-a="front">Ligar</button>`}</div></div>`}
    if(l.kind!=='camera'){
      h+=`<div class="f"><span>Aparecer</span><div class="seg" data-k="trigger"><i></i><b data-v="always" class="${l.trigger==='always'?'on':''}">Sempre</b><b data-v="hotkey" class="${l.trigger==='hotkey'?'on':''}">Na tecla</b></div></div>`;
      if(l.trigger==='hotkey')h+=`<div class="f"><span>Tecla</span><div class="r"><button class="mini key" data-a="key">${l.hotkey?esc(keyLabel(l.hotkey)):'Definir'}</button><button class="mini" data-a="test">${ico('play',10)}Testar</button></div></div>`;
@@ -759,6 +774,13 @@ function mount(host, opt) {
    const gs=[...new Set(S.layers.map(x=>x.excl).filter(Boolean))];
    h+=`<div class="f" title="Camadas com o mesmo grupo se trocam: quando uma aparece, as outras do grupo somem sozinhas. Use pra sequências (ex: cachorro sentado → careta → levanta)."><span>Grupo de troca</span><div class="r"><input class="gxi" data-x="excl" list="gxl" value="${esc(l.excl||'')}" placeholder="nenhum" maxlength="30"><datalist id="gxl">${gs.map(g=>`<option value="${esc(g)}">`).join('')}</datalist></div></div>`;
    h+=`<div class="f"><span>Opacidade</span><div class="rng"><input type="range" min="0" max="100" value="${l.op??100}" data-k="op" data-u="%"><em>${l.op??100}%</em></div></div>`;
+   h+=`<div class="f" title="Também dá pra girar pela bolinha em cima da caixa na tela. Duplo clique zera."><span>Girar</span><div class="rng"><input type="range" min="-180" max="180" step="1" value="${Math.round(l.rot||0)}" data-k="rot" data-u="°"><em>${Math.round(l.rot||0)}°</em></div></div>`;
+   if(l.kind!=='camera'){const hx=c=>c?'#'+[2,1,0].map(i=>c[i].toString(16).padStart(2,'0')).join(''):'#00b140';
+     h+=`<div class="f" title="Tira o fundo verde (ou azul) do vídeo/imagem, no estilo do Keylight"><span>Tirar fundo verde</span><span class="sw ${l.ck?'on':''}" data-k="ck"></span></div>`;
+     if(l.ck){const ks=(k,lab,mn,mx,tt)=>`<div class="f" title="${tt}"><span>${lab}</span><div class="rng"><input type="range" min="${mn}" max="${mx}" value="${l[k]}" data-k="${k}" data-u=""><em>${l[k]}</em></div></div>`;
+       h+=`<div class="f"><span>Cor do fundo</span><div class="r"><i class="cksw" style="background:${hx(l.ckc)}"></i><button class="mini" data-a="ckpick" title="Clique no botão e depois no fundo verde na tela">Conta-gotas</button><button class="mini" data-a="ckauto" title="Pega a cor pelas bordas do vídeo">Auto</button></div></div>`;
+       h+=ks('ckb','Limpar fundo',0,100,'Some com o resto de verde e as sombras no fundo')+ks('ckw','Limpar personagem',0,100,'Deixa o personagem sólido, sem partes transparentes')+ks('cks','Tirar verde da borda',0,100,'Tira o contorno esverdeado (cabelo, pelos, pernas)')+ks('ckch','Encolher borda',-10,10,'Positivo encolhe, negativo cresce')+ks('cksf','Suavizar borda',0,10,'Deixa a borda mais macia');
+       h+=`<div class="f" title="Mostra o recorte em preto e branco: branco = fica, preto = some. Aparece na live também."><span>Ver recorte</span><span class="sw ${l.ckv?'on':''}" data-k="ckv"></span></div>`}}
    if(l.kind!=='camera'){
      const fs=(k,lab)=>`<div class="f"><span>${lab}</span><div class="rng"><input type="range" min="0" max="5" step="0.1" value="${l[k]||0}" data-k="${k}" data-u="s"><em>${(+(l[k]||0)).toFixed(1)}s</em></div></div>`;
      h+=fs('fin','Fade de entrada')+fs('fout','Fade de saída');
@@ -865,7 +887,7 @@ function mount(host, opt) {
        c.querySelectorAll('b').forEach(x=>x.classList.toggle('on',x===b));posSeg();setTimeout(()=>{sig='';renderList()},260)});
      else if(c.type==='range'){const u=c.dataset.u||'';
        c.oninput=()=>{l[k]=+c.value;c.nextElementSibling.textContent=(u==='s'?(+c.value).toFixed(1):c.value)+u;push(l.id,{[k]:+c.value})};
-       c.ondblclick=()=>{c.value={bri:0,con:100,sat:100,tmp:0,feather:0,fin:0,fout:0,op:100}[k];c.oninput()}}
+       c.ondblclick=()=>{const d={bri:0,con:100,sat:100,tmp:0,feather:0,fin:0,fout:0,op:100,rot:0,ckb:10,ckw:10,cks:90,ckch:0,cksf:1}[k];if(d!==undefined){c.value=d;c.oninput()}}}
    });
    el.querySelectorAll('[data-a]').forEach(b=>b.onclick=e=>{e.stopPropagation();act(b.dataset.a,l,b,el)});
    const sc=el.querySelector('[data-mk=scrub]');
@@ -920,6 +942,22 @@ function mount(host, opt) {
    else if(a==='fit'){setL(l.id,{x:0,y:0,scale:1});drawOv()}
    else if(a==='one'){const s=l.sw/l.w;setL(l.id,{scale:s});drawOv();toast('Tamanho real do arquivo ('+l.sw+'×'+l.sh+'): qualidade original, pixel por pixel.','ok')}
    else if(a==='pen'||a==='rect'||a==='ell'){startPen(l,a)}
+   else if(a==='ckpick'){startPick(l)}
+   else if(a==='ckauto'){setL(l.id,{ckc:null,ck:true});setTimeout(()=>{sig='';poll()},400);toast('Cor do fundo pega pelas bordas.','ok')}
+   else if(a==='front'){
+     let r={};try{r=await api('/api/front','POST',{id:l.id})}catch(e){}
+     if(!r.ok){toast('Não deu pra ligar','bad');return}
+     sig='';await poll();select(r.id,true);
+     toast('<b>Pessoa na frente</b> ligada. Agora fotografe a <b>sala vazia</b> pra cadeira ficar na frente também.','ok',8000)}
+   else if(a==='plate'){
+     if(!S.live){toast('Ligue a câmera primeiro.','bad');return}
+     if(b.classList.contains('busy'))return;b.classList.add('busy');
+     for(let n=5;n>0;n--){toast('Saia da frente da câmera e tire a cadeira… <b>'+n+'</b>','',1000);await sleep(1000)}
+     let r={};try{r=await api('/api/plate','POST',{})}catch(e){}
+     b.classList.remove('busy');
+     if(!r.ok){toast(esc(r.msg||'Não deu pra fotografar'),'bad');return}
+     sig='';await poll();toast('<b>Sala vazia fotografada.</b> Pode voltar. Ligue "Ver recorte" pra conferir.','ok',7000)}
+   else if(a==='plateclr'){await api('/api/plate','POST',{clear:true});sig='';await poll();toast('Foto da sala apagada: só você fica na frente.')}
    else if(a==='mlib'){
      let r={};try{r=await api('/api/lib_mask','POST',{id:l.id})}catch(e){}
      if(!r.ok){toast(esc(r.msg||'Não deu pra salvar'),'bad',5000);return}
@@ -1096,23 +1134,25 @@ function mount(host, opt) {
  new ResizeObserver(()=>{if(active&&connected)layout()}).observe($('#wrap'));
  function rect(l){const bw=l.w*l.scale*f,bh=l.h*l.scale*f,cx=(l.x+.5)*S.W*f,cy=(l.y+.5)*S.H*f;return{x:cx-bw/2,y:cy-bh/2,w:bw,h:bh}}
  function hit(px,py){
-   const s=byId(sel);if(s){const r=rect(s);if(px>=r.x&&px<=r.x+r.w&&py>=r.y&&py<=r.y+r.h)return s}
-   for(const l of front()){if(!l.visible)continue;const r=rect(l);if(px>=r.x&&px<=r.x+r.w&&py>=r.y&&py<=r.y+r.h)return l}
+   const s=byId(sel);if(s&&inR(s,px,py))return s;
+   for(const l of front()){if(!l.visible)continue;if(inR(l,px,py))return l}
    return null;
  }
  let selEl=null,selShown=null;
  function drawOv(){
    const l=byId(sel);
    if(!l||pen){if(selEl){selEl.remove();selEl=null;selShown=null}drawMask();return}
-   if(!selEl){selEl=document.createElement('div');selEl.innerHTML='<div class="tag"></div>'+['tl','tr','bl','br'].map(c=>`<div class="h ${c}" data-c="${c}"></div>`).join('');ov.insertBefore(selEl,$('#mk'))}
+   if(!selEl){selEl=document.createElement('div');selEl.innerHTML='<div class="tag"></div>'+['tl','tr','bl','br'].map(c=>`<div class="h ${c}" data-c="${c}"></div>`).join('')+'<div class="h rt" data-c="rt" title="Girar (Shift: de 15 em 15°)"></div>';ov.insertBefore(selEl,$('#mk'))}
    const r=rect(l);selEl.className='selbox'+(l.visible?'':' hid');
    if(selShown!==l.id){selShown=l.id;selEl.classList.add('pop');setTimeout(()=>selEl&&selEl.classList.remove('pop'),300)}
-   Object.assign(selEl.style,{left:r.x+'px',top:r.y+'px',width:r.w+'px',height:r.h+'px'});
-   const tg=selEl.querySelector('.tag');tg.className='tag'+(r.y<30?' below':'');const nat=l.sw&&Math.abs(l.w*l.scale-l.sw)<=1.5;tg.textContent=l.name+' · '+(nat?'1:1 original':Math.round(l.scale*100)+'%');
+   Object.assign(selEl.style,{left:r.x+'px',top:r.y+'px',width:r.w+'px',height:r.h+'px',transform:l.rot?`rotate(${l.rot}deg)`:''});
+   const tg=selEl.querySelector('.tag');tg.className='tag'+(r.y<30?' below':'');const nat=l.sw&&Math.abs(l.w*l.scale-l.sw)<=1.5;tg.textContent=l.name+' · '+(nat?'1:1 original':Math.round(l.scale*100)+'%')+(l.rot?' · '+Math.round(l.rot)+'°':'');
    drawMask();
  }
- const local=(l,px,py)=>{const r=rect(l);return[(px-r.x)/r.w,(py-r.y)/r.h]};
- const toPx=(l,u,v)=>{const r=rect(l);return[r.x+u*r.w,r.y+v*r.h]};
+ function rotP(l,px,py,dir){const a=(l.rot||0)*Math.PI/180*dir;if(!a)return[px,py];const r=rect(l),cx=r.x+r.w/2,cy=r.y+r.h/2,c=Math.cos(a),s=Math.sin(a),dx=px-cx,dy=py-cy;return[cx+dx*c-dy*s,cy+dx*s+dy*c]}
+ const local=(l,px,py)=>{const r=rect(l);[px,py]=rotP(l,px,py,-1);return[(px-r.x)/r.w,(py-r.y)/r.h]};
+ const toPx=(l,u,v)=>{const r=rect(l);return rotP(l,r.x+u*r.w,r.y+v*r.h,1)};
+ const inR=(l,px,py)=>{const r=rect(l);[px,py]=rotP(l,px,py,-1);return px>=r.x&&px<=r.x+r.w&&py>=r.y&&py<=r.y+r.h};
  const K=0.5523;
  function vpx(l,v,h){const q=h?[v.p[0]+v[h][0],v.p[1]+v[h][1]]:v.p;return toPx(l,q[0],q[1])}
  function pathD(l,vs,closed){
@@ -1142,10 +1182,13 @@ function mount(host, opt) {
  ov.addEventListener('pointerdown',e=>{
    if(e.button!==0)return;const [px,py]=spt(e);
    if(pen){penDown(px,py);ov.setPointerCapture(e.pointerId);return}
+   if(picking){const l=byId(picking);endPick();if(l&&inR(l,px,py)){const [u,v]=local(l,px,py);api('/api/layer/'+l.id+'/pick','POST',{u,v}).then(r=>{if(r&&r.ok){l.ck=true;l.ckc=r.c;sig='';renderList(true);toast('Cor do fundo pega.','ok')}})}else toast('Clique em cima da camada.','bad');return}
    const mh=e.target.closest('.hd');if(mh){drag={mode:'hd',l:byId(sel),i:+mh.dataset.i,k:mh.dataset.h};ov.setPointerCapture(e.pointerId);return}
    const mp=e.target.closest('.pt');
    if(mp&&mp.dataset.i!==undefined){const l=byId(sel),i=+mp.dataset.i;if(e.altKey){toggleSmooth(l,i);return}drag={mode:'pt',l,i};ov.setPointerCapture(e.pointerId);return}
    const hd=e.target.closest('.h'),l0=byId(sel);
+   if(hd&&l0&&hd.dataset.c==='rt'){const r=rect(l0),cx=r.x+r.w/2,cy=r.y+r.h/2;drag={mode:'rot',l:l0,cx,cy,a0:Math.atan2(py-cy,px-cx),r0:l0.rot||0};ov.setPointerCapture(e.pointerId);return}
+   if(hd&&l0&&l0.rot){const r=rect(l0),cx=r.x+r.w/2,cy=r.y+r.h/2;drag={mode:'scale2',l:l0,cx,cy,d0:Math.hypot(px-cx,py-cy)||1,s0:l0.scale};ov.setPointerCapture(e.pointerId);return}
    if(hd&&l0){const r=rect(l0),c=hd.dataset.c,ax=c.includes('l')?r.x+r.w:r.x,ay=c.includes('t')?r.y+r.h:r.y;
      drag={mode:'scale',l:l0,ax,ay,sx:c.includes('l')?-1:1,sy:c.includes('t')?-1:1,ar:r.w/r.h};ov.setPointerCapture(e.pointerId);return}
    const l=hit(px,py);if(!l){select(null,false);return}
@@ -1157,7 +1200,7 @@ function mount(host, opt) {
    if(pen){penMove(px,py,e);return}
    if(!drag){const l=hit(px,py),hv=$('#hov');
      hv.classList.remove('on');
-     ov.style.cursor=l?'move':'default';return}
+     ov.style.cursor=picking?'crosshair':l?'move':'default';return}
    const l=drag.l;
    if(drag.mode==='move'){let dx=px-drag.px,dy=py-drag.py;
      if(e.shiftKey){if(Math.abs(dx)>=Math.abs(dy))dy=0;else dx=0}   // Shift: anda reto, so na horizontal ou so na vertical
@@ -1166,6 +1209,9 @@ function mount(host, opt) {
      l.x=x;l.y=y;push(l.id,{x,y})}
    else if(drag.mode==='scale'){const w=Math.max(Math.abs(px-drag.ax),Math.abs(py-drag.ay)*drag.ar,12),h=w/drag.ar,cx=drag.ax+drag.sx*w/2,cy=drag.ay+drag.sy*h/2;
      l.scale=w/(l.w*f);l.x=cx/(S.W*f)-.5;l.y=cy/(S.H*f)-.5;push(l.id,{x:l.x,y:l.y,scale:l.scale})}
+   else if(drag.mode==='rot'){let a=drag.r0+(Math.atan2(py-drag.cy,px-drag.cx)-drag.a0)*180/Math.PI;a=((a+180)%360+360)%360-180;
+     if(e.shiftKey)a=Math.round(a/15)*15;else if(Math.abs(a)<2)a=0;l.rot=+a.toFixed(1);push(l.id,{rot:l.rot});const ri=$(`.item[data-id="${l.id}"] [data-k=rot]`);if(ri){ri.value=l.rot;ri.nextElementSibling.textContent=Math.round(l.rot)+'°'}}
+   else if(drag.mode==='scale2'){l.scale=Math.max(.02,drag.s0*Math.hypot(px-drag.cx,py-drag.cy)/drag.d0);push(l.id,{scale:l.scale})}
    else if(drag.mode==='pt'){const [u,v]=local(l,px,py);edM(l)[drag.i].p=[u,v];pushMask(l)}
    else if(drag.mode==='hd'){const vx=edM(l)[drag.i],[u,v]=local(l,px,py),d=[u-vx.p[0],v-vx.p[1]];vx[drag.k]=d;
      if(!e.altKey){const ok=drag.k==='i'?'o':'i',ln=Math.hypot(...vx[ok]),dl=Math.hypot(...d)||1,Lr=ln||dl;vx[ok]=[-d[0]/dl*Lr,-d[1]/dl*Lr]}
@@ -1214,6 +1260,9 @@ function mount(host, opt) {
  }
  function closePen(){const id=pen.id,vs=pen.verts;endPen();
    if(vs.length>1){setL(id,{mask:vs,mask_keys:[]});sig='';renderList();drawOv();toast('Máscara aplicada. Arraste pontos e alças · <kbd>Alt</kbd>+clique num ponto vira canto/curva.','ok',5000)}}
+ let picking=null;
+ function startPick(l){if(pen)endPen();picking=l.id;select(l.id,true);ov.style.cursor='crosshair';hint('<span><b>Conta-gotas</b> clique no fundo verde</span><span><kbd>Esc</kbd></span>')}
+ function endPick(){picking=null;ov.style.cursor='default';hint('')}
  function endPen(){pen=null;ov.classList.remove('pen','t-pen','t-rect','t-ell','close');hint('');drawOv()}
 
  /* ---------- teclas ---------- */
@@ -1242,6 +1291,7 @@ function mount(host, opt) {
    const ae=R.activeElement,da=document.activeElement;
    if(ae&&ae.matches&&ae.matches('input,select,[contenteditable=true]'))return;
    if(da&&da!==host&&da.matches&&da.matches('input,textarea,select,[contenteditable=true]'))return;
+   if(picking&&e.key==='Escape'){endPick();e.preventDefault();return}
    if(pen){if(e.key==='Escape')endPen();if(e.key==='Enter'&&pen.verts.length>1)closePen();e.preventDefault();e.stopPropagation();return}
    if((e.ctrlKey||e.metaKey)&&!e.altKey&&(e.code==='KeyZ'||e.code==='KeyY')){e.preventDefault();e.stopPropagation();undoRedo(e.code==='KeyY'||e.shiftKey);return}
    const l=byId(sel);

@@ -40,7 +40,7 @@ try:
 except Exception:
     HAVE_KB = False
 
-VERSION = "1.14.1"
+VERSION = "1.16.0"
 VIDEO_EXT = (".mp4", ".mov", ".webm", ".avi", ".mkv", ".m4v")
 
 # ---------------- arquivos (aceitam acento no caminho) --------------------------
@@ -270,7 +270,22 @@ class VideoPlayer:
         self._stop = False
         self._seek = None           # ir pra este segundo (editar mascara animada)
         self.hold = False           # pausado pra editar (independe de visivel)
+        self.post = None            # recorte de fundo verde (roda nesta linha, a camera nao espera)
+        self.raw = None             # quadro original
+        self.fa = (None, None)      # (imagem, alpha) prontos pra desenhar
+        self.rekey = False          # mudou o ajuste do fundo verde: refaz o quadro atual
         threading.Thread(target=self._run, daemon=True).start()
+
+    def _out(self, fr):
+        self.raw = fr
+        a = None
+        if self.post is not None:
+            try:
+                fr, a = self.post(fr)
+            except Exception as e:
+                print("[aviso] fundo verde:", e)
+        self.fa = (fr, a)
+        self.frame = fr
 
     def seek(self, t):
         self.ended = False
@@ -297,17 +312,20 @@ class VideoPlayer:
         if ok:
             self.h, self.w = fr.shape[:2]
             self.thumb = fr
-            self.frame = fr
+            self._out(fr)
         idx = 0
         t0 = time.time()
         while not self._stop:
+            if self.rekey and self.raw is not None:
+                self.rekey = False
+                self._out(self.raw); self.n += 1
             if self._seek is not None:
                 t = min(self._seek, max(0.0, self.dur - 1.0 / fps)) if self.dur else self._seek
                 self._seek = None
                 cap.set(cv2.CAP_PROP_POS_FRAMES, int(round(t * fps)))
                 ok, fr = cap.read()
                 if ok:
-                    self.frame = fr; self.n += 1
+                    self._out(fr); self.n += 1
                 idx = int(round(t * fps)) + 1
                 self.pos = t
                 t0 = time.time() - idx / fps
@@ -317,7 +335,7 @@ class VideoPlayer:
                 cap.set(cv2.CAP_PROP_POS_FRAMES, 0)
                 ok, fr = cap.read()
                 if ok:
-                    self.frame = fr; self.n += 1
+                    self._out(fr); self.n += 1
                 idx = 1
                 self.pos = idx / fps
                 t0 = time.time()
@@ -343,7 +361,7 @@ class VideoPlayer:
                 continue
             idx += 1
             self.pos = idx / fps
-            self.frame = fr
+            self._out(fr)
             self.n += 1
         cap.release()
 
@@ -377,6 +395,19 @@ class Layer:
         self.excl = ""              # grupo de troca: so uma camada do grupo aparece por vez
         self.lib = ""               # id do item da biblioteca de onde veio
         self.mlink = ""             # mascara ligada: camadas com o mesmo mlink usam a mesma mascara
+        self.front = False          # "pessoa na frente": copia da webcam so com a pessoa (+ o que nao esta na sala vazia), sempre no topo
+        self.follow = ""            # id da webcam que esta copia acompanha (posicao, tamanho, cor)
+        self.sens = 50              # sensibilidade da comparacao com a sala vazia (0..100)
+        self.showcut = False        # pinta o recorte de rosa pra conferir (nao salva)
+        self.rot = 0.0              # rotacao em graus (horario)
+        self.ck = False             # tirar fundo verde
+        self.ckc = None             # cor do fundo [b,g,r] (None = descobre sozinho)
+        self.ckb = 10               # limpar fundo 0..100
+        self.ckw = 10               # limpar personagem 0..100
+        self.cks = 90               # tirar verde das bordas 0..100
+        self.ckch = 0               # encolher (+) / crescer (-) a borda, px
+        self.cksf = 1               # suavizar borda, px
+        self.ckv = False            # ver o recorte em preto e branco (nao salva)
         self.mask_keys = []         # mascara animada: [{"t": segundos do video, "mask": [...]}]
         self.bri = 0                # brilho -100..100
         self.con = 100              # contraste % (50..150)
@@ -391,6 +422,7 @@ class Layer:
         self._pc = (None, None)
         self._mk = None
         self._mv = None
+        self._rc = None
         self._lutk = None
         self._lut = None
         self._segn = -1
@@ -458,6 +490,14 @@ class Layer:
                 self.opaque = bool(im[:, :, 3].min() == 255)
         elif self.kind == "video" and self.path and self.player is None:
             self.player = VideoPlayer(self.path, self.loop, self.trigger == "always" and self.visible)
+            self.ck_apply()
+
+    def ck_apply(self):
+        """liga/desliga o recorte de fundo verde no video e refaz o quadro atual"""
+        self._fitc = (None, None); self._pc = (None, None)
+        if self.player is not None:
+            self.player.post = (lambda fr, ly=self: chroma(fr, ly)) if self.ck else None
+            self.player.rekey = True
 
     def release(self):
         if self.player:
@@ -491,7 +531,8 @@ class Layer:
                 "sw": (self.src_size() or (bw, bh))[0], "sh": (self.src_size() or (bw, bh))[1],
                 "bri": self.bri, "con": self.con, "sat": self.sat, "tmp": self.tmp,
                 "fin": self.fin, "fout": self.fout, "op": self.alpha, "flip": self.flip, "excl": self.excl, "folder": self.folder, "off": self.off, "then": self.then,
-                "lib": self.lib, "mlink": self.mlink,
+                "lib": self.lib, "mlink": self.mlink, "front": self.front, "follow": self.follow, "sens": self.sens, "showcut": self.showcut, "rot": self.rot,
+                "ck": self.ck, "ckc": self.ckc, "ckb": self.ckb, "ckw": self.ckw, "cks": self.cks, "ckch": self.ckch, "cksf": self.cksf, "ckv": self.ckv,
                 "ended": bool(self.player and self.player.ended),
                 "pos": round(self.player.pos, 3) if self.player else 0, "dur": round(self.player.dur, 3) if self.player else 0,
                 "hold": bool(self.player and self.player.hold)}
@@ -561,7 +602,7 @@ def mask_poly(mask, w, h, steps=28):
 
 def layer_to_save(l, W, H):
     d = l.to_dict(W, H)
-    for k in ("w", "h", "ended", "sw", "sh", "pos", "dur", "hold"):
+    for k in ("w", "h", "ended", "sw", "sh", "pos", "dur", "hold", "showcut", "ckv"):
         d.pop(k, None)
     p = l.path
     if p and os.path.abspath(p).startswith(DATA):
@@ -595,11 +636,90 @@ def layer_from(ld, new_id=False):
     ly.then = str(ld.get("then", ""))[:16]
     ly.lib = str(ld.get("lib", ""))[:60]
     ly.mlink = str(ld.get("mlink", ""))[:40]
+    ly.front = bool(ld.get("front", False)) and kind == "camera"
+    ly.follow = str(ld.get("follow", ""))[:16]
+    ly.sens = max(0, min(int(ld.get("sens", 50)), 100))
+    ly.rot = norm_rot(ld.get("rot", 0))
+    ck_set(ly, ld)
     lib_tag(ly)
     ly.trigger = ld.get("trigger", "always")
     ly.hotkey = ld.get("hotkey", "")
     ly.visible = bool(ld.get("visible", True)) if ly.trigger == "always" else False
     return ly
+
+CK_KEYS = ("ck", "ckc", "ckb", "ckw", "cks", "ckch", "cksf", "ckv")
+
+def norm_rot(v):
+    try:
+        v = float(v)
+    except Exception:
+        return 0.0
+    v = (v + 180.0) % 360.0 - 180.0
+    return 0.0 if abs(v) < 0.05 else round(v, 2)
+
+def ck_set(ly, d):
+    """aplica os ajustes de fundo verde que vierem em d (devolve True se mudou algo)"""
+    ch = False
+    if "ck" in d: ly.ck = bool(d["ck"]); ch = True
+    if "ckc" in d:
+        c = d["ckc"]
+        ly.ckc = [max(0, min(int(x), 255)) for x in c][:3] if isinstance(c, (list, tuple)) and len(c) >= 3 else None
+        ch = True
+    for k, lo, hi in (("ckb", 0, 100), ("ckw", 0, 100), ("cks", 0, 100), ("ckch", -10, 10), ("cksf", 0, 10)):
+        if k in d:
+            setattr(ly, k, max(lo, min(int(round(float(d[k]))), hi))); ch = True
+    if "ckv" in d: ly.ckv = bool(d["ckv"]); ch = True
+    return ch
+
+def ck_auto(fr):
+    """cor do fundo: mediana das bordas do quadro (o fundo verde costuma encher as bordas)"""
+    h, w = fr.shape[:2]
+    b = max(2, min(h, w) // 40)
+    px = np.concatenate([fr[:b].reshape(-1, 3), fr[-b:].reshape(-1, 3), fr[:, :b].reshape(-1, 3), fr[:, -b:].reshape(-1, 3)])
+    g = px.astype(np.int16)
+    sat = g.max(1) - g.min(1)
+    if (sat > 40).sum() > len(px) * 0.2:                  # usa so os pixels bem coloridos (o fundo)
+        px = px[sat > 40]
+    return [int(x) for x in np.median(px, 0)]
+
+def chroma(fr, ly):
+    """recorte de fundo verde no estilo Keylight: matte pela diferenca de cor + limpar fundo/personagem + tirar o verde das bordas"""
+    c = ly.ckc or ck_auto(fr)
+    p = int(np.argmax(c)); o1, o2 = [i for i in range(3) if i != p]
+    f = fr.astype(np.int16)
+    P = f[:, :, p]
+    mx = np.maximum(f[:, :, o1], f[:, :, o2])
+    diff = P - mx                                          # quanto "mais verde" que o resto
+    sd = float(max(c[p] - max(c[o1], c[o2]), 24))
+    a = 1.0 - diff.astype(np.float32) / sd                 # 1 = personagem, 0 = fundo
+    cb = ly.ckb / 100.0 * 0.6; cw = 1.0 - ly.ckw / 100.0 * 0.6
+    a = np.clip((a - cb) / max(cw - cb, 0.05), 0, 1)
+    if ly.ckch:
+        k = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * abs(ly.ckch) + 1, 2 * abs(ly.ckch) + 1))
+        a = cv2.erode(a, k) if ly.ckch > 0 else cv2.dilate(a, k)
+    if ly.cksf:
+        a = cv2.GaussianBlur(a, (0, 0), ly.cksf * 0.6)
+    a8 = (a * 255).astype(np.uint8)
+    if ly.ckv:                                             # conferir: o recorte em preto e branco
+        return cv2.cvtColor(a8, cv2.COLOR_GRAY2BGR), None
+    if ly.cks:
+        sp = np.clip(diff, 0, None) * (ly.cks / 100.0)
+        f[:, :, p] = P - sp.astype(np.int16)
+        fr = np.clip(f, 0, 255).astype(np.uint8)
+    return fr, a8
+
+def rot_img(r, a, deg):
+    """gira imagem + alpha em volta do centro, aumentando a area pra nao cortar as pontas"""
+    h, w = r.shape[:2]
+    M = cv2.getRotationMatrix2D((w / 2.0, h / 2.0), -deg, 1.0)
+    cs, sn = abs(M[0, 0]), abs(M[0, 1])
+    nw, nh = int(round(h * sn + w * cs)), int(round(h * cs + w * sn))
+    M[0, 2] += nw / 2.0 - w / 2.0; M[1, 2] += nh / 2.0 - h / 2.0
+    if a is None:
+        a = np.full((h, w), 255, np.uint8)
+    r2 = cv2.warpAffine(r, M, (nw, nh), flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_CONSTANT, borderValue=(0, 0, 0))
+    a2 = cv2.warpAffine(a, M, (nw, nh), flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_CONSTANT, borderValue=0)
+    return r2, a2, nw, nh
 
 MASK_KEYS = ("mask", "mask_keys", "feather", "mask_inv")
 LIB_MAP = {}            # nome do arquivo baixado -> {"lib":..,"mlink":..} (liga camadas antigas a biblioteca)
@@ -663,6 +783,11 @@ class Engine:
         self.cam_cmd = None
         self.cam_frame = None
         self.cam_mask = None
+        self.cam_mask_f = None      # mascara da "pessoa na frente" (pessoa + o que nao esta na foto da sala vazia)
+        self.plate = None           # foto da sala vazia, pequena e suavizada (float32 270x480x3)
+        self.plate_t = 0
+        self.plate_mirror = False
+        self._pmf = None
         self.cam_n = 0
         self.need_seg = False
         self._pm = None
@@ -671,6 +796,7 @@ class Engine:
         self.cam_released = False
         self.stats = {"out": 0, "cam": 0, "seg": 0}
         self.cam_info = ""
+        self.load_plate()
         self.exp_manual = False     # exposicao manual (trava 30fps no escuro)
         self.exp = -6               # 2^-6 s = 1/64 s
         self.cam_cmd2 = None        # 'exposure' -> reaplicar exposicao
@@ -943,6 +1069,9 @@ class Engine:
         with self.lock:
             if kind == "camera":
                 self.layers.append(ly)                  # webcam entra na frente
+            elif any(l.front for l in self.layers):     # tem "pessoa na frente": midia entra logo abaixo dela
+                fi = next(i for i, l in enumerate(self.layers) if l.front)
+                self.layers.insert(fi, ly)
             else:
                 cams = [i for i, l in enumerate(self.layers) if l.kind == "camera"]
                 if cams:
@@ -965,7 +1094,7 @@ class Engine:
         self.remember()
         with self.lock:
             order = {i: n for n, i in enumerate(ids)}
-            self.layers.sort(key=lambda l: order.get(l.id, 999))
+            self.layers.sort(key=lambda l: (l.front, order.get(l.id, 999)))   # "pessoa na frente" sempre no topo
         self.save_scene()
 
     def mask_sync(self, ly):
@@ -981,6 +1110,14 @@ class Engine:
         ly = self.find(lid)
         if not ly:
             return
+        if ly.front and ly.follow:                      # mexer na "pessoa na frente" = mexer na webcam (ficam sempre alinhadas)
+            base = self.find(ly.follow)
+            fk = {"x", "y", "scale", "flip", "rot", "bri", "con", "sat", "tmp", "mask", "mask_inv", "feather"}
+            if base is not None and fk & set(p):
+                self.update_layer(base.id, {k: v for k, v in p.items() if k in fk}, hist)
+                p = {k: v for k, v in p.items() if k not in fk}
+                if not p:
+                    return
         if hist and not set(p) <= {"seek", "hold"}:     # pausar/andar no video nao vira passo de desfazer
             self.remember((lid, tuple(sorted(k for k in p if k not in ("seek", "hold")))))
         if ly.player is not None:
@@ -1012,6 +1149,16 @@ class Engine:
             if len(ly.mask) < 2: ly.mask_keys = []
         if "feather" in p: ly.feather = max(0, min(int(p["feather"]), 300))
         if "mask_inv" in p: ly.mask_inv = bool(p["mask_inv"])
+        if "sens" in p: ly.sens = max(0, min(int(p["sens"]), 100))
+        if "rot" in p: ly.rot = norm_rot(p["rot"]); ly._pc = (None, None)
+        if any(k in p for k in CK_KEYS):
+            ck_set(ly, p)
+            if ly.ck and ly.ckc is None:                # ligou agora: descobre a cor do fundo sozinho
+                src = ly.player.raw if ly.player is not None else (ly.img[:, :, :3] if ly.img is not None else None)
+                if src is not None:
+                    ly.ckc = ck_auto(src)
+            ly.ck_apply()
+        if "showcut" in p: ly.showcut = bool(p["showcut"])
         if "mlink" in p: ly.mlink = str(p["mlink"] or "").strip().lower()[:40]
         if ly.mlink and any(k in p for k in MASK_KEYS):
             self.mask_sync(ly)                      # mudou a mascara: muda nas ligadas tambem
@@ -1047,9 +1194,84 @@ class Engine:
                     ly.player.restart()
             if ly.visible:
                 self.solo(ly)
+        if ly.kind == "camera" and not ly.front:      # a copia da frente acompanha a webcam
+            for o in self.layers:
+                if o.front and o.follow == ly.id:
+                    o.x, o.y, o.scale, o.flip, o.rot = ly.x, ly.y, ly.scale, ly.flip, ly.rot
+                    o.bri, o.con, o.sat, o.tmp = ly.bri, ly.con, ly.sat, ly.tmp
+                    o.mask, o.mask_inv, o.feather = ly.mask, ly.mask_inv, ly.feather
+                    if o.visible != ly.visible and ly.trigger == "always":
+                        o.set_visible(ly.visible)
         if "hotkey" in p or "trigger" in p:
             self.rebind_hotkeys()
         self.save_scene()
+
+    def make_front(self, lid):
+        """webcam vira fundo real (inteira, la atras) + copia so com a pessoa no topo: as coisas passam por tras dela"""
+        base = self.find(lid)
+        if not base or base.kind != "camera" or base.front:
+            return None
+        old = next((o for o in self.layers if o.front and o.follow == base.id), None)
+        if old:
+            return old
+        self.remember()
+        self._hold += 1
+        try:
+            fr = Layer("camera", "Pessoa na frente")
+            for k in ("x", "y", "scale", "flip", "rot", "bri", "con", "sat", "tmp", "trigger", "hotkey", "fin", "fout"):
+                setattr(fr, k, getattr(base, k))
+            fr.visible = base.visible
+            fr.remove_bg = True; fr.front = True; fr.follow = base.id
+            fr.setup()
+            with self.lock:
+                base.remove_bg = False                  # o fundo continua sendo a sala de verdade
+                self.layers.remove(base)
+                self.layers.insert(0, base)             # webcam inteira vai pro fundo
+                self.layers.append(fr)
+        finally:
+            self._hold -= 1
+        self.rebind_hotkeys(); self.save_scene()
+        return fr
+
+    # ---- foto da sala vazia ----
+    def _plate_small(self, img):
+        s = cv2.resize(img, (480, 270), interpolation=cv2.INTER_AREA).astype(np.float32)
+        return cv2.GaussianBlur(s, (5, 5), 0)
+
+    def load_plate(self):
+        try:
+            img = cv2.imdecode(np.fromfile(os.path.join(DATA, "sala-vazia.png"), np.uint8), cv2.IMREAD_COLOR)
+            if img is not None:
+                self.plate = self._plate_small(img)
+                self.plate_t = os.path.getmtime(os.path.join(DATA, "sala-vazia.png"))
+                with open(os.path.join(DATA, "sala-vazia.json"), encoding="utf-8") as f:
+                    self.plate_mirror = bool(json.load(f).get("mirror", False))
+        except Exception:
+            pass
+
+    def shoot_plate(self):
+        fr = self.cam_frame
+        if fr is None or not self.live:
+            return False
+        img = cv2.resize(fr, (960, 540), interpolation=cv2.INTER_AREA)
+        ok, buf = cv2.imencode(".png", img)
+        if not ok:
+            return False
+        os.makedirs(DATA, exist_ok=True)
+        buf.tofile(os.path.join(DATA, "sala-vazia.png"))
+        with open(os.path.join(DATA, "sala-vazia.json"), "w", encoding="utf-8") as f:
+            json.dump({"mirror": self.mirror}, f)
+        self.plate = self._plate_small(img); self.plate_t = time.time(); self.plate_mirror = self.mirror
+        self._pmf = None
+        return True
+
+    def clear_plate(self):
+        self.plate = None; self.plate_t = 0; self._pmf = None
+        for fn in ("sala-vazia.png", "sala-vazia.json"):
+            try:
+                os.remove(os.path.join(DATA, fn))
+            except Exception:
+                pass
 
     def trigger_layer(self, lid):
         ly = self.find(lid)
@@ -1315,7 +1537,7 @@ class Engine:
             c.release()
 
     def _seg_loop(self):
-        # recorte do fundo sempre no quadro mais novo
+        # recorte sempre no quadro mais novo, em linha separada: a camera nunca espera por ele
         done = -1
         while self._cam_run:
             fr, n = self.cam_frame, self.cam_n
@@ -1326,12 +1548,37 @@ class Engine:
                 time.sleep(0.2); continue
             t = time.time()
             H, W = fr.shape[:2]
+            fronts = [l for l in self.layers if l.front and l.visible]
+            plain = any(l.kind == "camera" and l.remove_bg and l.visible and not l.front for l in self.layers)
             m = f(cv2.resize(fr, (256, 144), interpolation=cv2.INTER_AREA))
             if self._pm is not None and self._pm.shape == m.shape:
                 m = m * 0.65 + self._pm * 0.35   # suaviza entre quadros (borda nao treme)
             self._pm = m
-            m = cv2.resize(cv2.GaussianBlur(m, (3, 3), 0), (W, H), interpolation=cv2.INTER_LINEAR)
-            self.cam_mask = (np.clip(m, 0, 1) * 255).astype(np.uint8)
+            if plain or not fronts:
+                mm = cv2.resize(cv2.GaussianBlur(m, (3, 3), 0), (W, H), interpolation=cv2.INTER_LINEAR)
+                self.cam_mask = (np.clip(mm, 0, 1) * 255).astype(np.uint8)
+            if fronts:
+                pm = cv2.resize(m, (480, 270), interpolation=cv2.INTER_LINEAR)
+                pl = self.plate
+                if pl is not None:
+                    if self.plate_mirror != self.mirror:
+                        pl = cv2.flip(pl, 1)
+                    sm = self._plate_small(fr)
+                    sub = (slice(None, None, 4), slice(None, None, 4))
+                    g = np.median(sm[sub].reshape(-1, 3), 0) / np.maximum(np.median(pl[sub].reshape(-1, 3), 0), 1.0)
+                    g = np.clip(g, 0.5, 2.0)                       # webcam mudou o brilho sozinha: compensa
+                    d = np.abs(sm - pl * g).max(axis=2)
+                    lo = 48.0 - fronts[0].sens * 0.36              # sens 50 -> 30
+                    dm = np.clip((d - lo) / 18.0, 0, 1)
+                    d8 = (dm * 255).astype(np.uint8)
+                    d8 = cv2.morphologyEx(d8, cv2.MORPH_OPEN, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (3, 3)))
+                    d8 = cv2.morphologyEx(d8, cv2.MORPH_CLOSE, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (9, 9)))
+                    pm = np.maximum(pm, d8.astype(np.float32) / 255.0)
+                if self._pmf is not None and self._pmf.shape == pm.shape:
+                    pm = pm * 0.6 + self._pmf * 0.4
+                self._pmf = pm
+                mf = cv2.resize(cv2.GaussianBlur(pm, (5, 5), 0), (W, H), interpolation=cv2.INTER_LINEAR)
+                self.cam_mask_f = (np.clip(mf, 0, 1) * 255).astype(np.uint8)
             done = n
             self.stats["seg"] = int((time.time() - t) * 1000)
             self.kick.set()
@@ -1378,6 +1625,7 @@ class Engine:
             self.warn = ""
             self.stats = {"out": 0, "cam": 0, "seg": 0}
             self.cam_mask = None
+            self.cam_mask_f = None
 
     # ---- render ----
     # Qualidade original: cada camada e redimensionada UMA vez, direto do arquivo original
@@ -1420,6 +1668,14 @@ class Engine:
                     r = cv2.flip(r, 1); a = cv2.flip(a, 1) if a is not None else None
                 a = apply_mask(ly, a, (nh, nw))
                 ly._pc = (key, (r, a))
+        if ly.rot:                                           # girar (depois da mascara: a mascara gira junto)
+            rk = (id(r), ly.rot)
+            if ly.kind != "camera" and ly._rc is not None and ly._rc[0] == rk:
+                r, a, nw, nh = ly._rc[1]
+            else:
+                r, a, nw, nh = rot_img(r, a, ly.rot)
+                if ly.kind != "camera":
+                    ly._rc = (rk, (r, a, nw, nh))
         if op < 0.999:                                       # fade: multiplica a opacidade
             a = np.full((nh, nw), int(round(255 * op)), np.uint8) if a is None else cv2.convertScaleAbs(a, alpha=op)
         x0 = int(round((ly.x + 0.5) * W - nw / 2)); y0 = int(round((ly.y + 0.5) * H - nh / 2))
@@ -1439,7 +1695,7 @@ class Engine:
         """devolve (imagem original, alpha ou None, fator pra caber na tela, ajustar cor depois?)"""
         if ly.kind == "camera":
             if cam_frame is None:
-                if self.live:
+                if self.live or ly.front:
                     return None, None, 1, False
                 ph = np.full((H, W, 3), 60, np.uint8)       # marcador da webcam (so no preview)
                 sc = W / 1280
@@ -1447,17 +1703,28 @@ class Engine:
                             1.7 * sc, (200, 200, 210), max(1, int(3 * sc)), cv2.LINE_AA)
                 return ph, np.full((H, W), 70, np.uint8), 1.0, False
             cf = adjust(ly, cam_frame)
-            m = self.cam_mask if ly.remove_bg else None
+            m = (self.cam_mask_f if ly.front else self.cam_mask) if ly.remove_bg else None
+            if ly.front and ly.showcut:                    # conferir o recorte: pinta de rosa
+                cf = cv2.addWeighted(cf, 0.45, np.full_like(cf, (180, 40, 255)), 0.55, 0)
             if m is not None and m.shape[:2] != cam_frame.shape[:2]:
                 m = None
+            if ly.front and m is None:                     # recorte ainda nao saiu: nao cobre a cena com a webcam inteira
+                return None, None, 1, False
             return cf, m, 1.0, False
         if ly.kind == "image":
             if ly.img is None:
                 return None, None, 1, False
-            ck = color_key(ly)
+            ck = (color_key(ly), (ly.ck, tuple(ly.ckc or ()), ly.ckb, ly.ckw, ly.cks, ly.ckch, ly.cksf, ly.ckv) if ly.ck else None)
             if ly._fitc[0] != ck:                      # cor aplicada no original (uma vez)
-                ly._fitc = (ck, (adjust(ly, np.ascontiguousarray(ly.img[:, :, :3])),
-                                 None if ly.opaque else np.ascontiguousarray(ly.img[:, :, 3])))
+                rgb0 = np.ascontiguousarray(ly.img[:, :, :3])
+                a0 = None if ly.opaque else np.ascontiguousarray(ly.img[:, :, 3])
+                if ly.ck:
+                    rgb0, ak = chroma(rgb0, ly)
+                    if ak is not None:
+                        a0 = ak if a0 is None else np.minimum(a0, ak)
+                    elif ly.ckv:
+                        a0 = None
+                ly._fitc = (ck, (adjust(ly, rgb0) if not ly.ckv else rgb0, a0))
             rgb, a = ly._fitc[1]
             h, w = rgb.shape[:2]
             return rgb, a, min(W / w, H / h), False
@@ -1472,9 +1739,9 @@ class Engine:
                 if nxt is not None and nxt is not ly and not nxt.off:
                     self.chain_to(nxt)                 # emenda: mostra a proxima na hora, sem fade
                 return None, None, 1, False
-            fr = p.frame
+            fr, fa = p.fa if p.fa[0] is not None else (p.frame, None)
             h, w = fr.shape[:2]
-            return fr, None, min(W / w, H / h), True   # cor ajustada depois de redimensionar (mais leve)
+            return fr, (fa if ly.ck else None), min(W / w, H / h), not (ly.ck and ly.ckv)   # cor ajustada depois de redimensionar (mais leve)
         return None, None, 1, False
 
     def compose(self, cam_frame, W, H):
@@ -1637,6 +1904,7 @@ def state():
                     "mirror": ENG.mirror, "have_kb": HAVE_KB, "admin": is_admin(),
                     "pnp_id": ENG.pnp_id, "rec": round(time.time() - ENG.rec["t0"], 1) if ENG.rec else None, "ometv": ENG.ometv, "ometv_left": max(0, round(ENG.ometv_until - time.time())) if ENG.ometv_until else 0, "port": PORT, "stats": ENG.stats,
                     "cam_info": ENG.cam_info, "exp_manual": ENG.exp_manual, "exp": ENG.exp,
+                    "plate": ENG.plate is not None, "plate_t": int(ENG.plate_t),
                     "engine": "meikam", "version": VERSION, "vcam": VCAM_NAME})
 
 @app.route("/api/live", methods=["POST"])
@@ -1718,7 +1986,7 @@ def lib_fetch(url):
             return None, "nao consegui baixar: %s" % str(e)[:80]
     return dst, None
 
-LIB_PROPS = ("trigger", "loop", "fin", "fout", "hotkey", "op", "excl", "folder", "mlink") + MASK_KEYS
+LIB_PROPS = ("trigger", "loop", "fin", "fout", "hotkey", "op", "excl", "folder", "mlink", "rot", "ck", "ckc", "ckb", "ckw", "cks", "ckch", "cksf") + MASK_KEYS
 
 def lib_dir():
     d = os.path.join(MIDIA, "biblioteca"); os.makedirs(d, exist_ok=True); return d
@@ -1753,6 +2021,40 @@ def lib_tag_all():
     with ENG.lock:
         for ly in ENG.layers:
             lib_tag(ly)
+
+@app.route("/api/layer/<lid>/pick", methods=["POST"])
+def layer_pick(lid):
+    """conta-gotas do fundo verde: pega a cor no ponto (u,v 0..1 da camada)"""
+    ly = ENG.find(lid)
+    d = request.json or {}
+    if not ly:
+        return jsonify(ok=False)
+    src = ly.player.raw if ly.player is not None else (ly.img[:, :, :3] if ly.img is not None else None)
+    if src is None:
+        return jsonify(ok=False, msg="sem imagem ainda")
+    u, v = float(d.get("u", 0.5)), float(d.get("v", 0.5))
+    if ly.flip:
+        u = 1.0 - u
+    h, w = src.shape[:2]
+    x, y = int(min(max(u, 0), 0.999) * w), int(min(max(v, 0), 0.999) * h)
+    r = max(2, min(w, h) // 200)
+    patch = src[max(0, y - r):y + r + 1, max(0, x - r):x + r + 1].reshape(-1, 3)
+    c = [int(q) for q in np.median(patch, 0)]
+    ENG.update_layer(lid, {"ck": True, "ckc": c})
+    return jsonify(ok=True, c=c)
+
+@app.route("/api/front", methods=["POST"])
+def api_front():
+    ly = ENG.make_front(str((request.json or {}).get("id", "")))
+    return jsonify(ok=bool(ly), id=ly.id if ly else None)
+
+@app.route("/api/plate", methods=["POST"])
+def api_plate():
+    if (request.json or {}).get("clear"):
+        ENG.clear_plate(); return jsonify(ok=True)
+    if not ENG.shoot_plate():
+        return jsonify(ok=False, msg="ligue a câmera primeiro")
+    return jsonify(ok=True)
 
 @app.route("/api/lib_link", methods=["POST"])
 def lib_link():
@@ -1840,7 +2142,11 @@ def lib_pack():
             if t and str(t) in refs:
                 ly.then = refs[str(t)].id
         ids = [l.id for l in new]
-        ENG.reorder(ids + [l.id for l in ENG.layers if l.id not in ids])   # o pacote vai pro fundo, na ordem certa
+        rest = [l.id for l in ENG.layers if l.id not in ids]
+        if any(l.front for l in ENG.layers):             # webcam e o fundo real: o pacote fica entre ela e a pessoa
+            ENG.reorder(rest + ids)
+        else:
+            ENG.reorder(ids + rest)                      # o pacote vai pro fundo, na ordem certa
         for ly in new:
             if ly.visible:
                 ENG.solo(ly)
