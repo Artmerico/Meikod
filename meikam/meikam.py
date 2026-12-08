@@ -40,7 +40,7 @@ try:
 except Exception:
     HAVE_KB = False
 
-VERSION = "1.14.0"
+VERSION = "1.14.1"
 VIDEO_EXT = (".mp4", ".mov", ".webm", ".avi", ".mkv", ".m4v")
 
 # ---------------- arquivos (aceitam acento no caminho) --------------------------
@@ -1198,33 +1198,39 @@ class Engine:
         return True
 
     def _open_cam(self):
-        # testa jeitos diferentes de abrir e fica com o que der mais fps
-        tries = [(cv2.CAP_DSHOW, "mjpg_first", None), (cv2.CAP_DSHOW, "size_first", None),
-                 (cv2.CAP_MSMF, "mjpg_first", None), (cv2.CAP_DSHOW, "plain", None)]
-        if self.W > 1280:   # se a webcam nao aguentar 1080p rapido, captura em 720p (a cena continua 1080p)
-            tries += [(cv2.CAP_DSHOW, "mjpg_first", (1280, 720)), (cv2.CAP_MSMF, "mjpg_first", (1280, 720))]
-        best, best_fps, info = None, 0.0, ""
+        # qualidade primeiro (igual o OBS): fica na resolucao cheia se ela der pelo menos ~24 fps.
+        # so cai pra 720p se a webcam nao aguentar a resolucao cheia nem a 24 fps.
+        full = [(cv2.CAP_DSHOW, "mjpg_first", None), (cv2.CAP_DSHOW, "size_first", None),
+                (cv2.CAP_MSMF, "mjpg_first", None), (cv2.CAP_DSHOW, "plain", None)]
+        small = [(cv2.CAP_DSHOW, "mjpg_first", (1280, 720)), (cv2.CAP_MSMF, "mjpg_first", (1280, 720))] if self.W > 1280 else []
         good = self.FPS * 0.85                              # 30 -> 25,5 · 60 -> 51
-        for be, order, size in tries:
-            if best_fps >= good:
+        ok = min(good, 24.0)                                # fps minimo pra ficar na qualidade maxima
+        best, bkey, info = None, None, ""
+        for group in (full, small):
+            if best is not None and bkey[0]:                # a resolucao cheia ja deu fps bom: nao testa 720p
                 break
-            try:
-                c, fps = self._try_open(be, order, size)
-            except Exception:
-                c, fps = None, 0.0
-            if c is None:
-                continue
-            fc = int(c.get(cv2.CAP_PROP_FOURCC))
-            fcs = "".join(chr((fc >> 8 * i) & 0xFF) for i in range(4)).strip("\x00 ") or "?"
-            name = {cv2.CAP_DSHOW: "DSHOW", cv2.CAP_MSMF: "MSMF"}.get(be, str(be))
-            desc = "%s %s %dx%d %.0ffps" % (name, fcs, c.get(cv2.CAP_PROP_FRAME_WIDTH), c.get(cv2.CAP_PROP_FRAME_HEIGHT), fps)
-            print("[webcam] teste:", desc)
-            if fps > best_fps:
-                if best is not None:
-                    best.release()
-                best, best_fps, info = c, fps, desc
-            else:
-                c.release()
+            for be, order, size in group:
+                if best is not None and bkey[0] and bkey[2] >= good:
+                    break
+                try:
+                    c, fps = self._try_open(be, order, size)
+                except Exception:
+                    c, fps = None, 0.0
+                if c is None:
+                    continue
+                w, h = c.get(cv2.CAP_PROP_FRAME_WIDTH), c.get(cv2.CAP_PROP_FRAME_HEIGHT)
+                fc = int(c.get(cv2.CAP_PROP_FOURCC))
+                fcs = "".join(chr((fc >> 8 * i) & 0xFF) for i in range(4)).strip("\x00 ") or "?"
+                name = {cv2.CAP_DSHOW: "DSHOW", cv2.CAP_MSMF: "MSMF"}.get(be, str(be))
+                desc = "%s %s %dx%d %.0ffps" % (name, fcs, w, h, fps)
+                print("[webcam] teste:", desc)
+                key = (fps >= ok, int(w * h), fps)          # 1o: fps aceitavel, 2o: maior resolucao, 3o: mais fps
+                if bkey is None or key > bkey:
+                    if best is not None:
+                        best.release()
+                    best, bkey, info = c, key, desc
+                else:
+                    c.release()
         self.cam_info = info
         if best is not None:
             print("[webcam] usando:", info)
@@ -1295,7 +1301,7 @@ class Engine:
                 self.warn = ""
             W, H = self.W, self.H
             if fr.shape[1] != W or fr.shape[0] != H:
-                fr = cv2.resize(fr, (W, H), interpolation=cv2.INTER_AREA if fr.shape[1] > W else cv2.INTER_LINEAR)
+                fr = cv2.resize(fr, (W, H), interpolation=cv2.INTER_AREA if fr.shape[1] > W else cv2.INTER_CUBIC)
             if self.mirror:
                 fr = cv2.flip(fr, 1)
             self.cam_frame = fr
