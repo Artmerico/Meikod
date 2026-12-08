@@ -5,7 +5,7 @@
 (function () {
 'use strict';
 const DL_URL = 'https://github.com/Artmerico/Meikod/releases/download/meikam/Meikam.zip';
-const LATEST = '1.17.0';            // versao mais nova do Meikam.exe (atualize junto com o VERSION do meikam.py)
+const LATEST = '1.18.0';            // versao mais nova do Meikam.exe (atualize junto com o VERSION do meikam.py)
 
 const CSS = `
 :host{display:block;height:100%;min-height:0;min-width:0;color:var(--tx,#f1f1f1);font-family:var(--fb,'Ubuntu',system-ui,sans-serif);font-size:13px;
@@ -91,6 +91,7 @@ svg{display:block}
 .selbox .h{position:absolute;width:11px;height:11px;background:#0a0a0a;border:1.5px solid var(--a);pointer-events:auto;transition:transform .15s}
 .selbox .h:hover{transform:scale(1.3);background:var(--a)}
 .selbox .h.rt{left:50%;top:-30px;margin-left:-6px;border-radius:50%;cursor:grab}.selbox .h.rt::after{content:'';position:absolute;left:50%;top:10px;width:1.5px;height:17px;background:var(--a);transform:translateX(-50%)}
+.updbar{display:none;align-items:center;gap:12px;justify-content:space-between;padding:8px 14px;border-bottom:1px solid var(--ln);font-size:12px;background:rgba(195,240,43,.07)}.updbar.on{display:flex}.updbar small{color:var(--dm)}
 .stp{display:flex;align-items:center;gap:6px;margin:0 0 8px}.stp input[type=range]{flex:1;min-width:60px}.stp em{font:10px var(--mono);color:var(--dm);min-width:38px}.stp select{background:#0d0d0d;color:inherit;border:1px solid var(--ln);font:10px var(--mono);padding:3px}.stp .key{min-width:44px}.stp .stl{flex:1;font-size:11px;color:var(--dm)}
 .cksw{display:inline-block;width:18px;height:18px;border:1px solid rgba(255,255,255,.3);margin-right:6px;vertical-align:middle}
 .h.tl{left:-6px;top:-6px;cursor:nwse-resize}.h.tr{right:-6px;top:-6px;cursor:nesw-resize}
@@ -388,6 +389,7 @@ const HTML = `
     <button class="btn live" id="liveBtn"><i></i><span class="a1">Ligar câmera</span><span class="a2">Desligar</span></button>
     <button class="ib" id="setBtn" title="Configurações"></button>
    </div>
+   <div class="updbar" id="updBar"></div>
    <div class="wrap" id="wrap">
     <div class="stage" id="stage">
      <canvas id="prev"></canvas>
@@ -652,7 +654,8 @@ function mount(host, opt) {
    $('#guide').classList.toggle('on',!!S.ometv);if(S.ometv&&S.ometv_left)$('#omeLeft').textContent=S.ometv_left;
    if(omeWas&&!S.ometv)toast('Webcam de volta, ao vivo. Pode clicar em Iniciar no OmeTV.','ok',4500);omeWas=!!S.ometv;
    $('.sfoot b').textContent='v'+(S.version||'1');
-   if(S.version&&!oldWarned&&verLt(S.version,LATEST)){oldWarned=true;toast('Seu Meikam está desatualizado (v'+esc(S.version)+', a nova é '+LATEST+'): <a href="'+(opt.download||DL_URL)+'" style="color:var(--a)">baixar Meikam</a>, feche o antigo e abra o novo.','bad',14000)}
+   updBar();
+   if(S.version&&!S.upd&&!oldWarned&&verLt(S.version,LATEST)){oldWarned=true;toast('Seu Meikam está desatualizado (v'+esc(S.version)+', a nova é '+LATEST+'): <a href="'+(opt.download||DL_URL)+'" style="color:var(--a)">baixar Meikam</a>, feche o antigo e abra o novo.','bad',14000)}
    $('#kbinfo').innerHTML=S.have_kb&&S.admin?'<b style="color:var(--ok2)">teclas globais</b>':'teclas: só aqui';
    $('#cnt').textContent=S.layers.length?String(S.layers.length).padStart(2,'0'):'';
    $('#empty').classList.toggle('on',!S.layers.length);
@@ -686,6 +689,17 @@ function mount(host, opt) {
  };
  $('#omeMore').onclick=()=>{api('/api/ometv','POST',{extend:15});S.ometv_left=(S.ometv_left||0)+15;$('#omeLeft').textContent=S.ometv_left};
 
+ /* atualizacao automatica (Meikam 1.18+): baixa sozinho, aqui so o botao de instalar */
+ let updShown='';
+ function updBar(){
+   const u=S.upd,b=$('#updBar');if(!b)return;
+   const st=u&&u.state==='pronto'?'p':u&&u.state==='baixando'?'b':'';
+   if(st+((u&&u.v)||'')+(st==='b'?Math.floor((u.pct||0)/10):'')===updShown)return;updShown=st+((u&&u.v)||'')+(st==='b'?Math.floor((u.pct||0)/10):'');
+   if(st==='p'){b.innerHTML='<span><b>Meikam '+esc(u.v)+'</b> pronto pra instalar.'+(S.live?' A câmera desliga uns segundos.':'')+'</span><button class="mini dot" id="updGo">Atualizar agora</button>';b.classList.add('on');
+     $('#updGo').onclick=async()=>{$('#updGo').textContent='Instalando…';try{await api('/api/update','POST',{})}catch(e){}toast('Atualizando: o Meikam fecha e abre de novo sozinho em alguns segundos.','ok',9000)}}
+   else if(st==='b'){b.innerHTML='<span>Baixando o Meikam <b>'+esc(u.v)+'</b>… '+(u.pct||0)+'% <small>(pode continuar usando)</small></span>';b.classList.add('on')}
+   else b.classList.remove('on');
+ }
  const pendName={};let oldWarned=false;function verLt(a,b){const x=String(a).split('.').map(Number),y=String(b).split('.').map(Number);for(let i=0;i<3;i++){if((x[i]||0)!==(y[i]||0))return (x[i]||0)<(y[i]||0)}return false}
  /* ---------- cenas ---------- */
  let scSig='';

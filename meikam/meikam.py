@@ -40,7 +40,7 @@ try:
 except Exception:
     HAVE_KB = False
 
-VERSION = "1.17.0"
+VERSION = "1.18.0"
 VIDEO_EXT = (".mp4", ".mov", ".webm", ".avi", ".mkv", ".m4v")
 
 # ---------------- arquivos (aceitam acento no caminho) --------------------------
@@ -2076,7 +2076,7 @@ def state():
                     "mirror": ENG.mirror, "have_kb": HAVE_KB, "admin": is_admin(),
                     "pnp_id": ENG.pnp_id, "rec": round(time.time() - ENG.rec["t0"], 1) if ENG.rec else None, "ometv": ENG.ometv, "ometv_left": max(0, round(ENG.ometv_until - time.time())) if ENG.ometv_until else 0, "port": PORT, "stats": ENG.stats,
                     "cam_info": ENG.cam_info, "exp_manual": ENG.exp_manual, "exp": ENG.exp,
-                    "plate": ENG.plate is not None, "plate_t": int(ENG.plate_t),
+                    "plate": ENG.plate is not None, "plate_t": int(ENG.plate_t), "upd": UPD,
                     "engine": "meikam", "version": VERSION, "vcam": VCAM_NAME})
 
 @app.route("/api/live", methods=["POST"])
@@ -2709,6 +2709,124 @@ def selftest():
     print("SELFTEST", "OK" if ok else "FALHOU")
     sys.exit(0 if ok else 1)
 
+# ---------------- atualizacao automatica ----------------
+LATEST_URL = "https://artmerico.github.io/Meikod/meikam/latest.json"     # {"v": versao, "t": quando foi publicada (UTC)}
+API_REL = "https://api.github.com/repos/Artmerico/Meikod/releases/tags/meikam"
+UPD = {"v": "", "state": "", "pct": 0, "dir": ""}      # state: '' | 'baixando' | 'pronto' | 'erro'
+UPD_DIR = os.path.join(DATA, "atualizacao")
+
+def ver_t(v):
+    try:
+        return tuple(int(x) for x in str(v).strip().split(".")[:3])
+    except Exception:
+        return (0,)
+
+def _upd_ready_dir():
+    """atualizacao ja baixada e extraida, mais nova que esta versao? devolve (versao, pasta do Meikam)"""
+    best = None
+    try:
+        for n in os.listdir(UPD_DIR):
+            d = os.path.join(UPD_DIR, n, "Meikam")
+            if os.path.isfile(os.path.join(d, "Meikam.exe")) and os.path.isfile(os.path.join(UPD_DIR, n, "ok")) \
+                    and not os.path.isfile(os.path.join(UPD_DIR, n, "tentou")) and ver_t(n) > ver_t(VERSION):   # ja tentou e nao deu: nao fica em loop
+                if best is None or ver_t(n) > ver_t(best[0]):
+                    best = (n, d)
+    except Exception:
+        pass
+    return best
+
+def update_worker():
+    """procura versao nova no GitHub e baixa em segundo plano (a camera continua funcionando)"""
+    if not FROZEN or os.name != "nt":
+        return
+    import urllib.request
+    while True:
+        try:
+            r = _upd_ready_dir()
+            if r:
+                UPD.update(v=r[0], state="pronto", pct=100, dir=r[1])
+            else:
+                with urllib.request.urlopen(LATEST_URL + "?t=%d" % time.time(), timeout=15) as f:
+                    lt = json.loads(f.read().decode("utf-8", "replace"))
+                nv = str(lt.get("v", ""))[:20]
+                zurl = None
+                if nv and ver_t(nv) > ver_t(VERSION):
+                    # o zip so vale se o GitHub ja terminou de gerar esta versao (asset mais novo que a data da versao)
+                    rq = urllib.request.Request(API_REL, headers={"User-Agent": "Meikam", "Accept": "application/vnd.github+json"})
+                    with urllib.request.urlopen(rq, timeout=15) as f:
+                        rel = json.loads(f.read().decode("utf-8", "replace"))
+                    for a in rel.get("assets", []):
+                        if a.get("name") == "Meikam.zip" and str(a.get("updated_at", "")) >= str(lt.get("t", "")):
+                            zurl = a.get("browser_download_url")
+                    if not zurl:
+                        time.sleep(600); continue       # ainda gerando: tenta de novo em 10 min
+                if zurl:
+                    UPD.update(v=nv, state="baixando", pct=0)
+                    os.makedirs(UPD_DIR, exist_ok=True)
+                    zp = os.path.join(UPD_DIR, "Meikam-%s.zip" % nv)
+                    with urllib.request.urlopen(zurl, timeout=60) as f, open(zp + ".part", "wb") as o:
+                        tot = int(f.headers.get("Content-Length") or 0); got = 0
+                        while True:
+                            b = f.read(1 << 18)
+                            if not b:
+                                break
+                            o.write(b); got += len(b)
+                            if tot:
+                                UPD["pct"] = int(got * 100 / tot)
+                    os.replace(zp + ".part", zp)
+                    dst = os.path.join(UPD_DIR, nv)
+                    shutil.rmtree(dst, ignore_errors=True)
+                    with zipfile.ZipFile(zp) as z:
+                        z.extractall(dst)
+                    os.remove(zp)
+                    if not os.path.isfile(os.path.join(dst, "Meikam", "Meikam.exe")):
+                        raise RuntimeError("zip sem Meikam.exe")
+                    open(os.path.join(dst, "ok"), "w").close()
+                    UPD.update(state="pronto", pct=100, dir=os.path.join(dst, "Meikam"))
+                    print("[atualizacao] Meikam %s pronto. Clique em 'Atualizar agora' no painel (ou abra o Meikam de novo)." % nv)
+        except Exception as e:
+            print("[aviso] procurando atualizacao:", str(e)[:100])
+            if UPD["state"] == "baixando":
+                UPD.update(state="erro")
+        time.sleep(3 * 3600)
+
+def apply_update(src, save=True):
+    """fecha este Meikam, copia a versao nova por cima e abre de novo (cenas e midias ficam no AppData)"""
+    import base64
+    app = HERE
+    old = [os.path.join(UPD_DIR, n) for n in os.listdir(UPD_DIR) if os.path.join(UPD_DIR, n) != os.path.dirname(src)] if os.path.isdir(UPD_DIR) else []
+    q = lambda x: "'" + x.replace("'", "''") + "'"
+    ps = ("$ErrorActionPreference='SilentlyContinue';"
+          "while(Get-Process -Id %d){Start-Sleep -Milliseconds 400};Start-Sleep -Milliseconds 600;"
+          "$ok=$true;try{Copy-Item -Path (Join-Path %s '*') -Destination %s -Recurse -Force -ErrorAction Stop}catch{$ok=$false;$_|Out-File (Join-Path %s 'erro.txt')};"
+          "Start-Process -FilePath (Join-Path %s 'Meikam.exe') -WorkingDirectory %s;"
+          "if($ok){Remove-Item -Recurse -Force %s}"
+          % (os.getpid(), q(src), q(app), q(UPD_DIR), q(app), q(app), q(os.path.dirname(src))))
+    for o in old:
+        ps += ";Remove-Item -Recurse -Force " + q(o)
+    try:
+        open(os.path.join(os.path.dirname(src), "tentou"), "w").close()
+    except Exception:
+        pass
+    enc = base64.b64encode(ps.encode("utf-16-le")).decode()
+    subprocess.Popen(["powershell", "-NoProfile", "-WindowStyle", "Hidden", "-EncodedCommand", enc],
+                     creationflags=0x00000008 | 0x00000200, close_fds=True)   # DETACHED_PROCESS | NEW_PROCESS_GROUP
+    print("\n[atualizacao] Instalando Meikam %s... ele abre de novo sozinho." % UPD.get("v"))
+    if save:
+        try:
+            ENG.save_scene()
+        except Exception:
+            pass
+    time.sleep(0.3)
+    os._exit(0)
+
+@app.route("/api/update", methods=["POST"])
+def api_update():
+    if UPD.get("state") != "pronto" or not UPD.get("dir"):
+        return jsonify(ok=False, msg="nenhuma atualização pronta")
+    threading.Timer(0.5, apply_update, args=(UPD["dir"],)).start()
+    return jsonify(ok=True)
+
 def register_protocol():
     """registra o link meikam:// no Windows: o site consegue abrir o Meikam com um botao."""
     if os.name != "nt" or not FROZEN:
@@ -2762,6 +2880,10 @@ def main():
         ctypes.windll.kernel32.SetConsoleTitleW("Meikam - nao feche esta janela")
     except Exception:
         pass
+    r = _upd_ready_dir() if FROZEN and os.name == "nt" else None
+    if r:                                               # atualizacao ja baixada: instala antes de abrir
+        UPD.update(v=r[0], state="pronto", dir=r[1])
+        apply_update(r[1], save=False)
     print("\n==== Meikam %s ====  designed by Matheus Americo" % VERSION)
     print("Painel: " + url)
     print("Painel offline: " + local)
@@ -2778,6 +2900,7 @@ def main():
         print("[aviso] conferindo a webcam:", e)
     ENG.rebind_hotkeys()
     threading.Thread(target=_ometv_timer, daemon=True).start()
+    threading.Thread(target=update_worker, daemon=True).start()
     threading.Thread(target=ENG.loop, daemon=True).start()
     threading.Thread(target=ENG._preview_loop, daemon=True).start()
     threading.Thread(target=ENG._saver, daemon=True).start()

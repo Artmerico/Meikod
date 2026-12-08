@@ -74,3 +74,8 @@ PARADAS (ex.: mulher espiando)
 Na camada de video, "+ Parada": escolha a tecla, arraste ate o momento e a velocidade (camera lenta).
 Apertando a tecla, o video anda ate ali devagar e fica parado. Outra parada: vai pra frente ou pra tras.
 A mesma tecla de novo (ou "+ Esconder"): o video volta (rewind) e some.
+
+ATUALIZACAO AUTOMATICA (a partir da 1.18)
+O Meikam procura versao nova sozinho e baixa enquanto voce usa. Quando estiver pronta aparece
+"Atualizar agora" no painel: ele fecha e abre de novo ja atualizado. Se nao clicar, instala
+sozinho na proxima vez que abrir. Cenas e midias continuam salvas.
