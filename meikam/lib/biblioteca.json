@@ -1,5 +1,49 @@
 {
  "v": 2,
- "cats": [],
- "items": []
+ "cats": [
+  "Terror"
+ ],
+ "items": [
+  {
+   "id": "terror-mulher-espiando",
+   "name": "Espiando da quina",
+   "cat": "Terror",
+   "group": "Mulher",
+   "type": "video",
+   "file": "terror/mulher/mulher-espiando.alpha.mp4",
+   "thumb": "thumbs/terror/mulher-espiando.jpg",
+   "w": 220,
+   "h": 740,
+   "dur": 7.9,
+   "props": {
+    "trigger": "hotkey",
+    "loop": false,
+    "fin": 0,
+    "fout": 0,
+    "stops": [
+     {
+      "k": "1",
+      "t": 0.85,
+      "sp": 0.35
+     },
+     {
+      "k": "2",
+      "t": 1.25,
+      "sp": 0.35
+     },
+     {
+      "k": "3",
+      "t": 2.3,
+      "sp": 0.5
+     },
+     {
+      "k": "0",
+      "t": 0,
+      "sp": 0.6
+     }
+    ]
+   },
+   "desc": "sem fundo · teclas 1 (só o olho), 2 (metade do rosto), 3 (rosto e mão), 0 (se esconde)"
+  }
+ ]
 }

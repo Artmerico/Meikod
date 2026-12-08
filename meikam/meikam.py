@@ -40,7 +40,7 @@ try:
 except Exception:
     HAVE_KB = False
 
-VERSION = "1.16.0"
+VERSION = "1.17.0"
 VIDEO_EXT = (".mp4", ".mov", ".webm", ".avi", ".mkv", ".m4v")
 
 # ---------------- arquivos (aceitam acento no caminho) --------------------------
@@ -274,18 +274,68 @@ class VideoPlayer:
         self.raw = None             # quadro original
         self.fa = (None, None)      # (imagem, alpha) prontos pra desenhar
         self.rekey = False          # mudou o ajuste do fundo verde: refaz o quadro atual
+        # video com transparencia "empacotada": imagem em cima, alpha (preto e branco) embaixo
+        self.apack = str(path or "").lower().endswith((".alpha.mp4", ".alpha.mov", ".alpha.mkv"))
+        # paradas: ir ate um momento do video (pra frente ou pra tras), em camera lenta, e ficar parado la
+        self._goto = None
+        self.goal = None            # quadro alvo (float) enquanto anda ate a parada
+        self.rate = 1.0
+        self.gp = 0.0               # posicao atual em quadros (float)
+        self.parked = False         # chegou na parada: fica parado
+        self.done_hide = False      # parada "esconder" terminou: o motor some com a camada
+        self.goal_hide = False
+        self.cache = {}             # quadros ja decodificados (comprimidos) pra voltar pra tras e camera lenta
+        self.cache_on = False
         threading.Thread(target=self._run, daemon=True).start()
 
-    def _out(self, fr):
-        self.raw = fr
+    def goto(self, t, rate=0.5, from_start=False, hide=False):
+        self._goto = (float(t), max(0.05, min(float(rate), 4.0)), bool(from_start), bool(hide))
+
+    def _proc(self, fr):
+        """quadro decodificado -> (imagem, alpha)"""
         a = None
+        if self.apack:
+            h = fr.shape[0] // 2
+            a = np.ascontiguousarray(fr[h:2 * h, :, 1])
+            fr = np.ascontiguousarray(fr[:h])
+        self.raw = fr
         if self.post is not None:
             try:
-                fr, a = self.post(fr)
+                fr, a2 = self.post(fr)
+                a = a2 if a is None or a2 is None else np.minimum(a, a2)
             except Exception as e:
                 print("[aviso] fundo verde:", e)
+        return fr, a
+
+    def _show(self, fr, a):
+        if self.w is None or (self.h, self.w) != fr.shape[:2]:
+            self.h, self.w = fr.shape[:2]
         self.fa = (fr, a)
         self.frame = fr
+
+    def _out(self, fr, idx=None):
+        fr, a = self._proc(fr)
+        if self.thumb is None or (self.apack and self.thumb.shape[:2] != fr.shape[:2]):
+            self.thumb = fr
+        if self.cache_on and idx is not None:
+            self._store(idx, fr, a)
+        self._show(fr, a)
+
+    def _store(self, idx, fr, a):
+        try:
+            c = cv2.imencode(".jpg", fr, [cv2.IMWRITE_JPEG_QUALITY, 93])[1]
+            m = cv2.imencode(".png", a, [cv2.IMWRITE_PNG_COMPRESSION, 1])[1] if a is not None else None
+            self.cache[idx] = (c, m)
+        except Exception:
+            pass
+
+    def _load(self, idx):
+        e = self.cache.get(idx)
+        if e is None:
+            return None
+        fr = cv2.imdecode(e[0], cv2.IMREAD_COLOR)
+        a = cv2.imdecode(e[1], cv2.IMREAD_GRAYSCALE) if e[1] is not None else None
+        return fr, a
 
     def seek(self, t):
         self.ended = False
@@ -293,6 +343,7 @@ class VideoPlayer:
 
     def restart(self):
         self.ended = False
+        self.parked = False; self.goal = None
         self._restart = True
 
     def stop(self):
@@ -306,28 +357,90 @@ class VideoPlayer:
         fps = cap.get(cv2.CAP_PROP_FPS) or 24.0
         if fps < 1 or fps > 240:
             fps = 24.0
-        tot = cap.get(cv2.CAP_PROP_FRAME_COUNT) or 0
+        tot = int(cap.get(cv2.CAP_PROP_FRAME_COUNT) or 0)
         self.dur = tot / fps if tot > 0 else 0.0
         ok, fr = cap.read()
         if ok:
-            self.h, self.w = fr.shape[:2]
-            self.thumb = fr
-            self._out(fr)
-        idx = 0
+            self._out(fr, 0)
+        idx = 1 if ok else 0
         t0 = time.time()
+        last = time.time()
         while not self._stop:
             if self.rekey and self.raw is not None:
                 self.rekey = False
-                self._out(self.raw); self.n += 1
+                self.cache = {}                          # ajuste mudou: quadros guardados nao valem mais
+                if self.goal is None and not self.parked:
+                    self._show(*self._proc(self.raw)); self.n += 1
+                else:
+                    self._seek = self.gp / fps; self.parked = True; self.goal = None
+            if self._goto is not None:
+                t, rate, fs, hide = self._goto
+                self._goto = None
+                self.cache_on = True
+                if fs:
+                    cap.set(cv2.CAP_PROP_POS_FRAMES, 0)
+                    ok, fr = cap.read()
+                    if ok:
+                        self._out(fr, 0); self.n += 1
+                    idx = 1; self.gp = 0.0
+                elif self.goal is None and not self.parked:
+                    self.gp = float(max(idx - 1, 0))
+                last_f = max((tot or idx) - 1, 0)
+                self.goal = min(max(t * fps, 0.0), float(last_f))
+                self.rate = rate; self.goal_hide = hide
+                self.parked = False; self.ended = False; self.done_hide = False
+                last = time.time()
+                continue
+            if self.goal is not None:                    # andando ate a parada
+                now = time.time(); dt = min(now - last, 0.1); last = now
+                step = self.rate * fps * dt
+                g = self.goal
+                self.gp = min(g, self.gp + step) if self.gp < g else max(g, self.gp - step)
+                i0 = int(self.gp); w = self.gp - i0
+                i1 = i0 + 1 if w > 0.01 else i0
+                while idx <= i1:                         # decodifica o que falta (sempre pra frente)
+                    ok, fr = cap.read()
+                    if not ok:
+                        break
+                    self._store(idx, *self._proc(fr)); idx += 1
+                A = self._load(i0)
+                if A is None:                            # ainda nao guardado (ex.: voltar pra tras sem ter passado): busca
+                    cap.set(cv2.CAP_PROP_POS_FRAMES, i0)
+                    ok, fr = cap.read()
+                    if ok:
+                        self._store(i0, *self._proc(fr)); idx = i0 + 1
+                    A = self._load(i0)
+                if A is not None:
+                    B = self._load(i1) if i1 != i0 else None
+                    if B is not None and self.rate < 0.99 and B[0].shape == A[0].shape:   # camera lenta macia: mistura os quadros
+                        fr = cv2.addWeighted(A[0], 1 - w, B[0], w, 0)
+                        a = cv2.addWeighted(A[1], 1 - w, B[1], w, 0) if A[1] is not None and B[1] is not None else A[1]
+                        self._show(fr, a)
+                    else:
+                        self._show(*A)
+                    self.n += 1
+                self.pos = self.gp / fps
+                if self.gp == g:
+                    self.goal = None; self.parked = True
+                    if self.goal_hide:
+                        self.done_hide = True
+                time.sleep(1 / 60.0)
+                continue
             if self._seek is not None:
                 t = min(self._seek, max(0.0, self.dur - 1.0 / fps)) if self.dur else self._seek
                 self._seek = None
-                cap.set(cv2.CAP_PROP_POS_FRAMES, int(round(t * fps)))
-                ok, fr = cap.read()
-                if ok:
-                    self._out(fr); self.n += 1
-                idx = int(round(t * fps)) + 1
-                self.pos = t
+                fi = int(round(t * fps))
+                A = self._load(fi) if self.cache_on else None
+                if A is not None:
+                    self._show(*A); self.n += 1
+                    cap.set(cv2.CAP_PROP_POS_FRAMES, fi + 1)
+                else:
+                    cap.set(cv2.CAP_PROP_POS_FRAMES, fi)
+                    ok, fr = cap.read()
+                    if ok:
+                        self._out(fr, fi); self.n += 1
+                idx = fi + 1
+                self.pos = t; self.gp = float(fi)
                 t0 = time.time() - idx / fps
                 continue
             if self._restart:
@@ -335,13 +448,13 @@ class VideoPlayer:
                 cap.set(cv2.CAP_PROP_POS_FRAMES, 0)
                 ok, fr = cap.read()
                 if ok:
-                    self._out(fr); self.n += 1
+                    self._out(fr, 0); self.n += 1
                 idx = 1
                 self.pos = idx / fps
                 t0 = time.time()
                 self.ended = False
                 continue
-            if not self.playing or self.ended or self.hold:
+            if not self.playing or self.ended or self.hold or self.parked:
                 t0 = time.time() - idx / fps          # pausa sem perder a posicao
                 time.sleep(0.02)
                 continue
@@ -359,9 +472,9 @@ class VideoPlayer:
                 else:
                     self.ended = True
                 continue
+            self._out(fr, idx)
             idx += 1
             self.pos = idx / fps
-            self._out(fr)
             self.n += 1
         cap.release()
 
@@ -408,6 +521,7 @@ class Layer:
         self.ckch = 0               # encolher (+) / crescer (-) a borda, px
         self.cksf = 1               # suavizar borda, px
         self.ckv = False            # ver o recorte em preto e branco (nao salva)
+        self.stops = []             # paradas: [{"k": tecla, "t": segundos, "sp": velocidade}] (t=0 = esconder)
         self.mask_keys = []         # mascara animada: [{"t": segundos do video, "mask": [...]}]
         self.bri = 0                # brilho -100..100
         self.con = 100              # contraste % (50..150)
@@ -468,7 +582,7 @@ class Layer:
             if self.fin > 0 and now - self._vt < self.fin:
                 op = max(0.0, (now - self._vt) / self.fin)
             p = self.player
-            if self.kind == "video" and not self.loop and p is not None and self.fout > 0:
+            if self.kind == "video" and not self.loop and p is not None and self.fout > 0 and not (p.parked or p.goal is not None):
                 if p.ended:
                     return 0.0                        # ja terminou de sumir
                 if p.dur > 0:                         # some aos poucos nos ultimos segundos do video
@@ -532,7 +646,7 @@ class Layer:
                 "bri": self.bri, "con": self.con, "sat": self.sat, "tmp": self.tmp,
                 "fin": self.fin, "fout": self.fout, "op": self.alpha, "flip": self.flip, "excl": self.excl, "folder": self.folder, "off": self.off, "then": self.then,
                 "lib": self.lib, "mlink": self.mlink, "front": self.front, "follow": self.follow, "sens": self.sens, "showcut": self.showcut, "rot": self.rot,
-                "ck": self.ck, "ckc": self.ckc, "ckb": self.ckb, "ckw": self.ckw, "cks": self.cks, "ckch": self.ckch, "cksf": self.cksf, "ckv": self.ckv,
+                "stops": self.stops, "ck": self.ck, "ckc": self.ckc, "ckb": self.ckb, "ckw": self.ckw, "cks": self.cks, "ckch": self.ckch, "cksf": self.cksf, "ckv": self.ckv,
                 "ended": bool(self.player and self.player.ended),
                 "pos": round(self.player.pos, 3) if self.player else 0, "dur": round(self.player.dur, 3) if self.player else 0,
                 "hold": bool(self.player and self.player.hold)}
@@ -640,6 +754,7 @@ def layer_from(ld, new_id=False):
     ly.follow = str(ld.get("follow", ""))[:16]
     ly.sens = max(0, min(int(ld.get("sens", 50)), 100))
     ly.rot = norm_rot(ld.get("rot", 0))
+    ly.stops = norm_stops(ld.get("stops"))
     ck_set(ly, ld)
     lib_tag(ly)
     ly.trigger = ld.get("trigger", "always")
@@ -648,6 +763,18 @@ def layer_from(ld, new_id=False):
     return ly
 
 CK_KEYS = ("ck", "ckc", "ckb", "ckw", "cks", "ckch", "cksf", "ckv")
+
+def norm_stops(v):
+    out = []
+    for st in (v if isinstance(v, list) else [])[:12]:
+        if not isinstance(st, dict):
+            continue
+        try:
+            out.append({"k": str(st.get("k", "")).lower()[:30], "t": max(0.0, round(float(st.get("t", 0)), 2)),
+                        "sp": max(0.05, min(round(float(st.get("sp", 0.5)), 2), 4.0))})
+        except Exception:
+            pass
+    return out
 
 def norm_rot(v):
     try:
@@ -1151,6 +1278,7 @@ class Engine:
         if "mask_inv" in p: ly.mask_inv = bool(p["mask_inv"])
         if "sens" in p: ly.sens = max(0, min(int(p["sens"]), 100))
         if "rot" in p: ly.rot = norm_rot(p["rot"]); ly._pc = (None, None)
+        if "stops" in p: ly.stops = norm_stops(p["stops"])
         if any(k in p for k in CK_KEYS):
             ck_set(ly, p)
             if ly.ck and ly.ckc is None:                # ligou agora: descobre a cor do fundo sozinho
@@ -1202,9 +1330,33 @@ class Engine:
                     o.mask, o.mask_inv, o.feather = ly.mask, ly.mask_inv, ly.feather
                     if o.visible != ly.visible and ly.trigger == "always":
                         o.set_visible(ly.visible)
-        if "hotkey" in p or "trigger" in p:
+        if "hotkey" in p or "trigger" in p or "stops" in p:
             self.rebind_hotkeys()
         self.save_scene()
+
+    def stop_go(self, lid, i):
+        """parada: anda o video ate o momento escolhido (camera lenta) e fica parado la. t=0 volta pro comeco e some"""
+        ly = self.find(lid)
+        if not ly or ly.off or ly.player is None or not (0 <= i < len(ly.stops)):
+            return
+        st = ly.stops[i]
+        p = ly.player
+        self.kick.set()
+        hide = st["t"] <= 0.04
+        if not ly.visible:
+            if hide:
+                return
+            ly.set_visible(True); p.playing = True
+            p.goto(st["t"], st["sp"], from_start=True)
+            self.solo(ly)
+        elif not hide and p.parked and abs(p.pos - st["t"]) < 0.06:
+            p.goto(0, self._hide_sp(ly, st["sp"]), hide=True)   # mesma tecla de novo: volta o video (rewind) e some
+        else:
+            p.goto(st["t"], st["sp"], hide=hide)
+
+    def _hide_sp(self, ly, sp):
+        h = [x for x in ly.stops if x["t"] <= 0.04]
+        return h[0]["sp"] if h else sp
 
     def make_front(self, lid):
         """webcam vira fundo real (inteira, la atras) + copia so com a pessoa no topo: as coisas passam por tras dela"""
@@ -1281,6 +1433,15 @@ class Engine:
         if ly.trigger == "always":
             self.update_layer(lid, {"visible": not ly.visible}, hist=False)   # tecla na live nao vira passo de desfazer
             return
+        if ly.kind == "video" and ly.stops and ly.player is not None:   # tem paradas: tecla da camada mostra / esconde voltando o video
+            p = ly.player
+            if ly.visible:
+                p.goto(0, self._hide_sp(ly, 0.6), hide=True)
+            else:
+                ly.set_visible(True); p.playing = True
+                p.goto(p.dur or 999, 1.0, from_start=True)
+                self.solo(ly)
+            return
         if ly.kind == "video" and not ly.loop:
             ly.set_visible(True)                    # video sem loop: cada toque toca do inicio
             ly.player.restart(); ly.player.playing = True
@@ -1347,6 +1508,13 @@ class Engine:
                                   suppress=False, trigger_on_release=False)
                 except Exception as e:
                     print("[aviso] tecla '%s' invalida: %s" % (ly.hotkey, e))
+            for n, st in enumerate(ly.stops):
+                if st["k"]:
+                    try:
+                        kb.add_hotkey(st["k"], (lambda i, j: (lambda: self.stop_go(i, j)))(ly.id, n),
+                                      suppress=False, trigger_on_release=False)
+                    except Exception as e:
+                        print("[aviso] tecla '%s' invalida: %s" % (st["k"], e))
 
     # ---- webcam ----
     def _measure(self, c, n=14):
@@ -1732,6 +1900,10 @@ class Engine:
             p = ly.player
             if p is None or p.frame is None:
                 return None, None, 1, False
+            if p.done_hide:                            # parada "esconder" chegou no comeco: some
+                p.done_hide = False
+                ly.set_visible(False); ly._ht = 0
+                return None, None, 1, False
             if p.ended and not ly.loop and ly.trigger == "hotkey" and ly.visible:
                 nxt = self.find(ly.then) if ly.then else None
                 ly.set_visible(False)                  # terminou (o fade de saida ja aconteceu no fim do video)
@@ -1741,7 +1913,7 @@ class Engine:
                 return None, None, 1, False
             fr, fa = p.fa if p.fa[0] is not None else (p.frame, None)
             h, w = fr.shape[:2]
-            return fr, (fa if ly.ck else None), min(W / w, H / h), not (ly.ck and ly.ckv)   # cor ajustada depois de redimensionar (mais leve)
+            return fr, (fa if (ly.ck or p.apack) else None), min(W / w, H / h), not (ly.ck and ly.ckv)   # cor ajustada depois de redimensionar (mais leve)
         return None, None, 1, False
 
     def compose(self, cam_frame, W, H):
@@ -1986,7 +2158,7 @@ def lib_fetch(url):
             return None, "nao consegui baixar: %s" % str(e)[:80]
     return dst, None
 
-LIB_PROPS = ("trigger", "loop", "fin", "fout", "hotkey", "op", "excl", "folder", "mlink", "rot", "ck", "ckc", "ckb", "ckw", "cks", "ckch", "cksf") + MASK_KEYS
+LIB_PROPS = ("trigger", "loop", "fin", "fout", "hotkey", "op", "excl", "folder", "mlink", "rot", "stops", "ck", "ckc", "ckb", "ckw", "cks", "ckch", "cksf") + MASK_KEYS
 
 def lib_dir():
     d = os.path.join(MIDIA, "biblioteca"); os.makedirs(d, exist_ok=True); return d
@@ -2021,6 +2193,11 @@ def lib_tag_all():
     with ENG.lock:
         for ly in ENG.layers:
             lib_tag(ly)
+
+@app.route("/api/layer/<lid>/stop", methods=["POST"])
+def layer_stop(lid):
+    ENG.stop_go(lid, int((request.json or {}).get("i", 0)))
+    return jsonify(ok=True)
 
 @app.route("/api/layer/<lid>/pick", methods=["POST"])
 def layer_pick(lid):

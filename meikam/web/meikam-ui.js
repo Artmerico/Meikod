@@ -5,7 +5,7 @@
 (function () {
 'use strict';
 const DL_URL = 'https://github.com/Artmerico/Meikod/releases/download/meikam/Meikam.zip';
-const LATEST = '1.16.0';            // versao mais nova do Meikam.exe (atualize junto com o VERSION do meikam.py)
+const LATEST = '1.17.0';            // versao mais nova do Meikam.exe (atualize junto com o VERSION do meikam.py)
 
 const CSS = `
 :host{display:block;height:100%;min-height:0;min-width:0;color:var(--tx,#f1f1f1);font-family:var(--fb,'Ubuntu',system-ui,sans-serif);font-size:13px;
@@ -91,6 +91,7 @@ svg{display:block}
 .selbox .h{position:absolute;width:11px;height:11px;background:#0a0a0a;border:1.5px solid var(--a);pointer-events:auto;transition:transform .15s}
 .selbox .h:hover{transform:scale(1.3);background:var(--a)}
 .selbox .h.rt{left:50%;top:-30px;margin-left:-6px;border-radius:50%;cursor:grab}.selbox .h.rt::after{content:'';position:absolute;left:50%;top:10px;width:1.5px;height:17px;background:var(--a);transform:translateX(-50%)}
+.stp{display:flex;align-items:center;gap:6px;margin:0 0 8px}.stp input[type=range]{flex:1;min-width:60px}.stp em{font:10px var(--mono);color:var(--dm);min-width:38px}.stp select{background:#0d0d0d;color:inherit;border:1px solid var(--ln);font:10px var(--mono);padding:3px}.stp .key{min-width:44px}.stp .stl{flex:1;font-size:11px;color:var(--dm)}
 .cksw{display:inline-block;width:18px;height:18px;border:1px solid rgba(255,255,255,.3);margin-right:6px;vertical-align:middle}
 .h.tl{left:-6px;top:-6px;cursor:nwse-resize}.h.tr{right:-6px;top:-6px;cursor:nesw-resize}
 .h.bl{left:-6px;bottom:-6px;cursor:nesw-resize}.h.br{right:-6px;bottom:-6px;cursor:nwse-resize}
@@ -634,7 +635,7 @@ function mount(host, opt) {
      if(!probing)$('#suSeek').textContent='procurando o Meikam neste PC…';
    }finally{polling=false}
  }
- function signature(){return JSON.stringify(S.layers.map(l=>[l.id,l.name,l.visible,l.trigger,l.hotkey,l.loop,l.remove_bg,l.mask.length,(l.mask_keys||[]).length,l.excl,l.folder,l.off,l.then,l.feather,l.mask_inv,l.kind,l.lib,l.mlink,l.front,l.showcut,S.plate_t,l.ck,l.ckv,(l.ckc||[]).join(),!!(l.bri||l.con!==100||l.sat!==100||l.tmp)]))}
+ function signature(){return JSON.stringify(S.layers.map(l=>[l.id,l.name,l.visible,l.trigger,l.hotkey,l.loop,l.remove_bg,l.mask.length,(l.mask_keys||[]).length,l.excl,l.folder,l.off,l.then,l.feather,l.mask_inv,l.kind,l.lib,l.mlink,JSON.stringify(l.stops||[]),l.front,l.showcut,S.plate_t,l.ck,l.ckv,(l.ckc||[]).join(),!!(l.bri||l.con!==100||l.sat!==100||l.tmp)]))}
 
  /* ---------- topo ---------- */
  function topbar(){
@@ -779,6 +780,29 @@ function mount(host, opt) {
    if(l.trigger==='hotkey')a.push(l.hotkey?'<span class="k">'+esc(keyLabel(l.hotkey))+'</span>':'sem tecla');
    return a.join('<span style="opacity:.4">·</span>');
  }
+ /* paradas: tecla -> o video anda ate um momento (camera lenta) e fica parado la */
+ const SPS=[0.15,0.25,0.35,0.5,0.75,1,1.5];
+ function stopsUI(l){
+   const d=Math.max(l.dur||0,0.1),st=l.stops||[];
+   let h=`<div class="f" title="Cada tecla leva o vídeo até um momento, em câmera lenta, e ele fica parado lá. Ex.: 1 = só o olho, 2 = metade do rosto, 0 = se esconde. Funciona pra frente e pra trás."><span>Paradas</span><div class="r"><button class="mini" data-a="stadd">+ Parada</button>${st.some(x=>x.t<=0.04)?'':'<button class="mini" data-a="sthide">+ Esconder</button>'}</div></div>`;
+   st.forEach((x,i)=>{const hide=x.t<=0.04;
+     h+=`<div class="stp" data-si="${i}"><button class="mini key" data-sk="${i}" title="Tecla desta parada">${x.k?esc(keyLabel(x.k)):'tecla'}</button>`+
+       (hide?`<span class="stl">volta e se esconde</span>`:`<input type="range" min="0" max="${d.toFixed(2)}" step="0.05" value="${x.t}" data-st="${i}" title="Até onde o vídeo vai"><em>${x.t.toFixed(2)}s</em>`)+
+       `<select data-ss="${i}" title="Velocidade (menor = mais lento)">${SPS.map(v=>`<option value="${v}" ${Math.abs(v-x.sp)<0.001?'selected':''}>${v}x</option>`).join('')}${SPS.some(v=>Math.abs(v-x.sp)<0.001)?'':`<option value="${x.sp}" selected>${x.sp}x</option>`}</select>`+
+       `<button class="ibs" data-sg="${i}" title="Testar">${ico('play',10)}</button><button class="ibs" data-sd="${i}" title="Tirar">✕</button></div>`});
+   if(st.length)h+=`<div class="mkh" style="margin:-2px 0 10px">Arraste a barra pra ver o momento. Outra parada: ela vai pra frente ou pra trás devagar. A mesma tecla de novo: o vídeo volta (rewind) e ela some.</div>`;
+   return h;
+ }
+ function bindStops(l,el){
+   const save=()=>{setL(l.id,{stops:l.stops});};
+   el.querySelectorAll('[data-st]').forEach(r=>{const i=+r.dataset.st;
+     r.oninput=()=>{l.stops[i].t=+(+r.value).toFixed(2);r.nextElementSibling.textContent=l.stops[i].t.toFixed(2)+'s';push(l.id,{hold:true,seek:l.stops[i].t})};
+     r.onchange=()=>{save();setTimeout(()=>push(l.id,{hold:false}),1200)}});
+   el.querySelectorAll('[data-ss]').forEach(c=>c.onchange=()=>{l.stops[+c.dataset.ss].sp=+c.value;save()});
+   el.querySelectorAll('[data-sk]').forEach(b=>b.onclick=e=>{e.stopPropagation();captureKey(Object.assign({},l,{stopOf:l,si:+b.dataset.sk,name:l.name+' · parada'}),b)});
+   el.querySelectorAll('[data-sg]').forEach(b=>b.onclick=e=>{e.stopPropagation();api('/api/layer/'+l.id+'/stop','POST',{i:+b.dataset.sg})});
+   el.querySelectorAll('[data-sd]').forEach(b=>b.onclick=e=>{e.stopPropagation();l.stops.splice(+b.dataset.sd,1);save();sig='';renderList(true)});
+ }
  function frontInspector(l){
    const t=S.plate_t?new Date(S.plate_t*1000):null,hh=t?String(t.getHours()).padStart(2,'0')+':'+String(t.getMinutes()).padStart(2,'0'):'';
    let h=`<div class="mkh" style="margin:2px 0 10px">Você e o que estiver perto (cadeira) ficam <b>na frente</b>: tudo que passar por você passa por trás. O fundo continua sendo a sala de verdade. Segue sozinha a posição e a cor da webcam.</div>`;
@@ -800,6 +824,7 @@ function mount(host, opt) {
    if(l.kind!=='camera'){
      h+=`<div class="f"><span>Aparecer</span><div class="seg" data-k="trigger"><i></i><b data-v="always" class="${l.trigger==='always'?'on':''}">Sempre</b><b data-v="hotkey" class="${l.trigger==='hotkey'?'on':''}">Na tecla</b></div></div>`;
      if(l.trigger==='hotkey')h+=`<div class="f"><span>Tecla</span><div class="r"><button class="mini key" data-a="key">${l.hotkey?esc(keyLabel(l.hotkey)):'Definir'}</button><button class="mini" data-a="test">${ico('play',10)}Testar</button></div></div>`;
+     if(l.kind==='video')h+=stopsUI(l);
    }
    if(l.kind==='video'&&!l.loop){const os=S.layers.filter(x=>x.id!==l.id&&x.kind!=='camera');
      h+=`<div class="f" title="Quando este vídeo acabar, a camada escolhida aparece na hora (ex: começa a sorrir → sorriso em loop)"><span>Quando acabar, mostra</span><div class="r"><select class="gxi" data-x="then"><option value="">nada</option>${os.map(x=>`<option value="${x.id}" ${x.id===l.then?'selected':''}>${esc(x.name)}</option>`).join('')}</select></div></div>`}
@@ -924,6 +949,7 @@ function mount(host, opt) {
        c.ondblclick=()=>{const d={bri:0,con:100,sat:100,tmp:0,feather:0,fin:0,fout:0,op:100,rot:0,ckb:10,ckw:10,cks:90,ckch:0,cksf:1}[k];if(d!==undefined){c.value=d;c.oninput()}}}
    });
    el.querySelectorAll('[data-a]').forEach(b=>b.onclick=e=>{e.stopPropagation();act(b.dataset.a,l,b,el)});
+   if(l.kind==='video')bindStops(l,el);
    const sc=el.querySelector('[data-mk=scrub]');
    if(sc){sc.oninput=()=>mkSeek(l,+sc.value);sc.onpointerdown=()=>{scrubbing=true};sc.onpointerup=()=>{scrubbing=false}}
  }
@@ -977,6 +1003,10 @@ function mount(host, opt) {
    else if(a==='one'){const s=l.sw/l.w;setL(l.id,{scale:s});drawOv();toast('Tamanho real do arquivo ('+l.sw+'×'+l.sh+'): qualidade original, pixel por pixel.','ok')}
    else if(a==='pen'||a==='rect'||a==='ell'){startPen(l,a)}
    else if(a==='ckpick'){startPick(l)}
+   else if(a==='stadd'||a==='sthide'){l.stops=(l.stops||[]).slice();
+     l.stops.push(a==='sthide'?{k:'',t:0,sp:0.5}:{k:'',t:+Math.min(l.dur||0,Math.max(0.5,(l.pos||0))).toFixed(2),sp:0.35});
+     if(l.trigger!=='hotkey')setL(l.id,{trigger:'hotkey',visible:false,loop:false});
+     setL(l.id,{stops:l.stops});sig='';renderList(true);toast('Parada criada: defina a tecla e até onde vai.','ok')}
    else if(a==='ckauto'){setL(l.id,{ckc:null,ck:true});setTimeout(()=>{sig='';poll()},400);toast('Cor do fundo pega pelas bordas.','ok')}
    else if(a==='front'){
      let r={};try{r=await api('/api/front','POST',{id:l.id})}catch(e){}
@@ -1315,12 +1345,13 @@ function mount(host, opt) {
  addEventListener('keydown',e=>{
    if(!active||!connected)return;
    if(capturing){e.preventDefault();e.stopPropagation();const {l,btn}=capturing;const scn=l.scene;
-     if(e.key==='Escape'){capturing=null;hint('');btn.classList.remove('wait');if(scn)renderScenes(true);else btn.textContent=l.hotkey?keyLabel(l.hotkey):'Definir';return}
+     if(e.key==='Escape'){capturing=null;hint('');btn.classList.remove('wait');if(scn)renderScenes(true);else if(l.stopOf){sig='';renderList(true)}else btn.textContent=l.hotkey?keyLabel(l.hotkey):'Definir';return}
      const k=e.key==='Backspace'?'':keyName(e);if(k===null)return;
      const me=scn?scn.id:l.id;
      const dup=[...S.layers,...(S.scenes||[])].find(x=>x.id!==me&&x.hotkey===k);if(dup&&k)toast('A tecla '+esc(keyLabel(k))+' já está em "'+esc(dup.name)+'"','bad');
      capturing=null;hint('');
-     if(scn){scn.hotkey=k;api('/api/scene/'+scn.id,'POST',{hotkey:k});renderScenes(true)}else{setL(l.id,{hotkey:k});sig='';renderList()}
+     if(l.stopOf){const L=l.stopOf;L.stops[l.si].k=k;setL(L.id,{stops:L.stops});sig='';renderList(true)}
+     else if(scn){scn.hotkey=k;api('/api/scene/'+scn.id,'POST',{hotkey:k});renderScenes(true)}else{setL(l.id,{hotkey:k});sig='';renderList()}
      return}
    const ae=R.activeElement,da=document.activeElement;
    if(ae&&ae.matches&&ae.matches('input,select,[contenteditable=true]'))return;
@@ -1340,6 +1371,7 @@ function mount(host, opt) {
    const sc=(S.scenes||[]).find(x=>x.hotkey&&x.hotkey===k);if(sc){e.preventDefault();if(sc.id!==S.scene)goScene(sc.id);return}
    const t=S.layers.find(x=>x.hotkey&&x.hotkey===k);
    if(t){e.preventDefault();api('/api/layer/'+t.id+'/trigger','POST')}
+   S.layers.forEach(x=>(x.stops||[]).forEach((st,i)=>{if(st.k&&st.k===k){e.preventDefault();api('/api/layer/'+x.id+'/stop','POST',{i})}}));
  },true);
 
  /* ---------- adicionar ---------- */

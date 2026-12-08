@@ -69,3 +69,8 @@ ou use o Conta-gotas e clique no fundo verde na tela.
 Limpar fundo: some com resto de verde e sombras. Limpar personagem: deixa o personagem solido.
 Tirar verde da borda: tira o contorno esverdeado. Encolher/Suavizar borda: acabamento.
 "Ver recorte" mostra branco = fica, preto = some (aparece na live tambem: desligue depois).
+
+PARADAS (ex.: mulher espiando)
+Na camada de video, "+ Parada": escolha a tecla, arraste ate o momento e a velocidade (camera lenta).
+Apertando a tecla, o video anda ate ali devagar e fica parado. Outra parada: vai pra frente ou pra tras.
+A mesma tecla de novo (ou "+ Esconder"): o video volta (rewind) e some.
