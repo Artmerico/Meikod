@@ -331,7 +331,9 @@ input[type=range]:disabled{opacity:.35}
 .setup-v.known .sgrid{display:none}
 .setup-v.known .setup .card{width:min(560px,100%)}
 .setup{height:100%;display:grid;place-items:center;padding:20px}
-.setup .card{width:min(760px,100%);padding:34px 36px 30px;gap:0}
+.setup .card{width:min(760px,100%);padding:34px 36px 30px;gap:0;position:relative}
+.setup .sux{position:absolute;right:14px;top:14px;font-size:14px}
+.root.off .chip{cursor:pointer}
 .setup h2{font-family:var(--disp);font-weight:500;font-size:30px;letter-spacing:-.4px;margin:14px 0 8px}
 .setup h2 em{font-style:normal;color:var(--a)}
 .setup p.lead{color:var(--st);line-height:1.6;max-width:560px}
@@ -356,6 +358,7 @@ input[type=range]:disabled{opacity:.35}
 const HTML = `
 <div class="root">
  <div class="view setup-v" id="vSetup"><div class="setup"><div class="card">
+   <button class="ib sux" id="suX" title="Fechar">✕</button>
    <div class="lbl">Meikam <span class="n">// câmera de cena</span></div>
    <h2 id="suT">Abra o <em>Meikam</em> neste PC</h2>
    <p class="lead" id="suP">O Meikam é o programa que monta a cena (sua webcam + fundo + sustos) e cria a câmera <b>HD Pro Webcam C920</b> pro OmeTV e pras lives. Esta página é o painel de controle: ela conecta sozinha quando o programa estiver aberto.</p>
@@ -531,9 +534,39 @@ function mount(host, opt) {
  function setL(id,props){const l=byId(id);if(l)Object.assign(l,props);push(id,props)}
 
  /* ---------- conexao com o programa ---------- */
+ /* sem o programa aberto o painel continua aberto (ultima cena salva + biblioteca);
+    o aviso de abrir/baixar so aparece quando a pessoa tenta algo que precisa do programa */
+ let wantSetup=false;
  function showView(conn){
-   $('#vSetup').classList.toggle('on',!conn);$('#vApp').classList.add('on');
-   if(conn)$('#vApp').removeAttribute('inert');else{$('#vApp').setAttribute('inert','');setupMode()}
+   if(conn)wantSetup=false;
+   $('#vApp').classList.add('on');$('#vApp').removeAttribute('inert');
+   $('#vSetup').classList.toggle('on',!conn&&(wantSetup||!!opt.local));
+   R.querySelector('.root').classList.toggle('off',!conn);
+   if(!conn)setupMode();
+ }
+ function openSetup(){wantSetup=true;showView(connected);poll()}
+ $('#suX').onclick=()=>{wantSetup=false;showView(connected)};
+ const OFF_OK='#tabs2 b,[data-cat],#lpvX,.lgh,.lcats,#libw .lc';
+ ['click','pointerdown','dblclick'].forEach(ev=>$('#vApp').addEventListener(ev,e=>{
+   if(connected)return;
+   const t=e.target;if(t.closest(OFF_OK)&&!t.closest('[data-add]'))return;
+   if(t.closest('#libw')&&!t.closest('[data-add]')&&!t.closest('button'))return;
+   e.stopPropagation();e.preventDefault();if(ev==='click'||(ev==='pointerdown'&&t.closest('#stage')))openSetup();
+ },true));
+ /* ultima cena conhecida (pra mostrar o painel com o programa fechado) */
+ let snapT=0,shotT=0;
+ function saveSnap(){
+   const n=Date.now();
+   if(n-snapT>5000){snapT=n;try{LS.set('mk_snap',JSON.stringify({layers:S.layers,scenes:S.scenes,scene:S.scene,W:S.W,H:S.H,version:S.version}))}catch(e){}}
+   if(n-shotT>15000&&cv.width){shotT=n;try{const c=document.createElement('canvas');c.width=640;c.height=Math.round(640*cv.height/cv.width);c.getContext('2d').drawImage(cv,0,0,c.width,c.height);LS.set('mk_shot',c.toDataURL('image/jpeg',.72))}catch(e){}}
+ }
+ function offlineView(){
+   if(connected)return;
+   let sn=null;try{sn=JSON.parse(LS.get('mk_snap')||'null')}catch(e){}
+   if(sn&&!S.layers.length){S=Object.assign({},S,sn,{live:false,warn:''});sig=''}
+   try{topbar();renderScenes();renderList(true)}catch(e){}
+   layout();
+   const u=LS.get('mk_shot');if(u){const im=new Image();im.onload=()=>{if(connected)return;cv.width=im.width;cv.height=im.height;cx.drawImage(im,0,0)};im.src=u}
  }
  /* o site lembra se este PC ja teve o Meikam (e qual versao) */
  const LS={get:k=>{try{return localStorage.getItem(k)}catch(e){return null}},set:(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}}};
@@ -582,21 +615,21 @@ function mount(host, opt) {
      let ms=1800;
      if(!connected){
        const st=await lna();permBox(st);
-       if(st==='denied')throw 0;
-       if(st==='prompt'){                         // espera a pessoa responder o aviso: sem tempo limite
+       if(st==='denied'){if(!wantSetup&&!opt.standalone){wantSetup=true}throw 0}
+       if(st==='prompt'){wantSetup=true;showView(false);                         // espera a pessoa responder o aviso: sem tempo limite
          if(probing)throw 0;probing=true;$('#suSeek').textContent='aguardando sua permissão…';
          ms=600000;
        }
      }
      let s;try{s=await api('/api/state',null,undefined,ms)}finally{probing=false}
      if(!s||s.engine!=='meikam')throw 0;
-     if(!connected){connected=true;if(s.version)LS.set('mk_ver',s.version);suMode='';permBox('granted');showView(true);frameLoop();setTimeout(layout,30);if(firstConn&&!opt.standalone)toast('Meikam conectado','ok');firstConn=false}
+     if(!connected){connected=true;if(s.version)LS.set('mk_ver',s.version);suMode='';permBox('granted');showView(true);frameLoop();setTimeout(layout,30);if(firstConn&&!opt.standalone)toast('Meikam conectado','ok');firstConn=false;sig='';scSig=''}
      if(Date.now()<busyUntil||drag||ldrag){S.live=s.live;S.warn=s.warn;S.ometv=s.ometv;S.stats=s.stats;S.rec=s.rec;topbar();return}
      const sz=(s.W!==S.W||s.H!==S.H),chg=s.scene!==S.scene;S=s;
      if(chg){sel=null;openId=null;sig=''}
-     topbar();renderScenes();renderList();if(sz)layout();else drawOv();
+     topbar();renderScenes();renderList();if(sz)layout();else drawOv();saveSnap();
    }catch(e){
-     if(connected){connected=false;toast('O Meikam foi fechado','bad')}
+     if(connected){connected=false;S.live=false;toast('O Meikam foi fechado','bad');topbar()}
      showView(false);
      if(!probing)$('#suSeek').textContent='procurando o Meikam neste PC…';
    }finally{polling=false}
@@ -606,6 +639,7 @@ function mount(host, opt) {
  /* ---------- topo ---------- */
  function topbar(){
    const p=$('#pill'),cf=S.stats&&S.stats.cam;
+   if(!connected){p.className='chip warn';p.querySelector('span').textContent='Meikam fechado · clique pra abrir';p.title='';$('#liveBtn').classList.remove('on');$('#stage').classList.remove('live');$('#cnt').textContent=S.layers.length?String(S.layers.length).padStart(2,'0'):'';$('#empty').classList.toggle('on',!S.layers.length);return}
    p.className='chip'+(S.live?((S.warn||(cf&&cf<20))?' warn':' live'):'');
    p.querySelector('span').textContent=S.warn?S.warn:(S.live?('ao vivo'+(cf?' · webcam '+cf+' fps':'')):'desligado');
    p.title=S.live?('Saída: '+(S.vcam||'HD Pro Webcam C920')+' · '+((S.stats&&S.stats.out)||0)+' fps · '+(S.cam_info||'')+(S.stats&&S.stats.seg?' · recorte '+S.stats.seg+' ms':'')):'';
@@ -823,7 +857,7 @@ function mount(host, opt) {
      if(fo)el.style.setProperty('--fc',fcol(fo));
      if(first){el.style.animationDelay=(n*45)+'ms';el.addEventListener('animationend',()=>el.classList.remove('in'),{once:true})}
      el.dataset.id=l.id;
-     const th=l.kind==='camera'?ico('cam',15):`<img src="${BASE}/api/thumb/${l.id}" alt="">`;
+     const th=l.kind==='camera'?ico('cam',15):`<img src="${BASE}/api/thumb/${l.id}" alt="" onerror="this.style.visibility='hidden'">`;
      const eyeB=l.trigger==='hotkey'
        ?`<button class="eye play" data-a="test" title="Testar">${ico('play',12)}</button>`
        :`<button class="eye ${l.visible?'':'off'}" data-a="vis" title="Mostrar/esconder">${ico(l.visible?'eye':'eyeoff',15)}</button>`;
@@ -1131,7 +1165,7 @@ function mount(host, opt) {
    const cw=w.clientWidth-36,ch=w.clientHeight-36,ar=S.W/S.H;let sw=cw,sh=cw/ar;if(sh>ch){sh=ch;sw=ch*ar}
    stage.style.width=sw+'px';stage.style.height=sh+'px';f=sw/S.W;drawOv();
  }
- new ResizeObserver(()=>{if(active&&connected)layout()}).observe($('#wrap'));
+ new ResizeObserver(()=>{if(active)layout()}).observe($('#wrap'));
  function rect(l){const bw=l.w*l.scale*f,bh=l.h*l.scale*f,cx=(l.x+.5)*S.W*f,cy=(l.y+.5)*S.H*f;return{x:cx-bw/2,y:cy-bh/2,w:bw,h:bh}}
  function hit(px,py){
    const s=byId(sel);if(s&&inR(s,px,py))return s;
@@ -1385,7 +1419,7 @@ function mount(host, opt) {
 
  let timer=null;
  function enter(){active=true;poll();if(!timer)timer=setInterval(()=>{if(active&&!document.hidden)poll()},connected?1200:2500);
-   setTimeout(()=>{if(connected){layout();frameLoop()}},60);setTimeout(()=>{if(connected&&!libItems)loadLib()},1500)}
+   setTimeout(()=>{if(connected){layout();frameLoop()}else offlineView()},60);setTimeout(()=>{if(!connected)offlineView()},2200);setTimeout(()=>{if(!libItems)loadLib()},1500)}
  function leave(){active=false;if(timer){clearInterval(timer);timer=null}closePop();menu.classList.remove('on');if(pen)endPen()}
  showView(false);
  if(active)enter();
