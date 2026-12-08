@@ -47,6 +47,29 @@
     "scale": 0.6833
    },
    "desc": "sem fundo, já no lugar certo · teclas 1 (só o olho), 2 (metade do rosto), 3 (rosto e mão), 0 (se esconde)"
+  },
+  {
+   "id": "terror-rato-1",
+   "name": "Entra e sai pela direita",
+   "cat": "Terror",
+   "group": "Rato",
+   "type": "video",
+   "file": "terror/rato/rato-entra-e-sai.alpha.mp4",
+   "thumb": "thumbs/terror/rato-entra-e-sai.jpg",
+   "w": 808,
+   "h": 634,
+   "dur": 5.96,
+   "props": {
+    "trigger": "hotkey",
+    "hotkey": "r",
+    "loop": false,
+    "fin": 0,
+    "fout": 0,
+    "x": 0.2896,
+    "y": 0.2065,
+    "scale": 0.587
+   },
+   "desc": "sem fundo, já no lugar certo · tecla R"
   }
  ]
 }
