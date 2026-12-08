@@ -10,10 +10,10 @@
    "cat": "Terror",
    "group": "Mulher",
    "type": "video",
-   "file": "terror/mulher/mulher-espiando.alpha.mp4",
-   "thumb": "thumbs/terror/mulher-espiando.jpg",
-   "w": 220,
-   "h": 740,
+   "file": "terror/mulher/mulher-espiando-v2.alpha.mp4",
+   "thumb": "thumbs/terror/mulher-espiando-v2.jpg",
+   "w": 268,
+   "h": 738,
    "dur": 7.9,
    "props": {
     "trigger": "hotkey",
@@ -41,9 +41,12 @@
       "t": 0,
       "sp": 0.6
      }
-    ]
+    ],
+    "x": -0.251,
+    "y": 0.1583,
+    "scale": 0.6833
    },
-   "desc": "sem fundo · teclas 1 (só o olho), 2 (metade do rosto), 3 (rosto e mão), 0 (se esconde)"
+   "desc": "sem fundo, já no lugar certo · teclas 1 (só o olho), 2 (metade do rosto), 3 (rosto e mão), 0 (se esconde)"
   }
  ]
 }

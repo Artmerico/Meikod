@@ -5,7 +5,7 @@
 (function () {
 'use strict';
 const DL_URL = 'https://github.com/Artmerico/Meikod/releases/download/meikam/Meikam.zip';
-const LATEST = '1.18.0';            // versao mais nova do Meikam.exe (atualize junto com o VERSION do meikam.py)
+const LATEST = '1.18.1';            // versao mais nova do Meikam.exe (atualize junto com o VERSION do meikam.py)
 
 const CSS = `
 :host{display:block;height:100%;min-height:0;min-width:0;color:var(--tx,#f1f1f1);font-family:var(--fb,'Ubuntu',system-ui,sans-serif);font-size:13px;
@@ -552,7 +552,8 @@ function mount(host, opt) {
  const OFF_OK='#tabs2 b,[data-cat],#lpvX,.lgh,.lcats,#libw .lc';
  ['click','pointerdown','dblclick'].forEach(ev=>$('#vApp').addEventListener(ev,e=>{
    if(connected)return;
-   const t=e.target;if(t.closest(OFF_OK)&&!t.closest('[data-add]'))return;
+   const t=e.target;if(ev==='dblclick'&&t.closest('#libw .lc')){e.stopPropagation();e.preventDefault();openSetup();return}
+   if(t.closest(OFF_OK)&&!t.closest('[data-add]'))return;
    if(t.closest('#libw')&&!t.closest('[data-add]')&&!t.closest('button'))return;
    e.stopPropagation();e.preventDefault();if(ev==='click'||(ev==='pointerdown'&&t.closest('#stage')))openSetup();
  },true));
@@ -1131,7 +1132,9 @@ function mount(host, opt) {
    w.innerHTML=h;
    w.querySelectorAll('[data-cat]').forEach(b=>b.onclick=()=>{libCat=b.dataset.cat;closeLpv();renderLib()});
    w.querySelectorAll('.lc').forEach(c=>{const it=libItems[+c.dataset.n];
-     c.onclick=e=>{if(e.target.closest('[data-add]')){e.stopPropagation();libAdd(it,e.target.closest('[data-add]'));return}openLpv(it)}});
+     c.onclick=e=>{if(e.target.closest('[data-add]')){e.stopPropagation();libAdd(it,e.target.closest('[data-add]'));return}openLpv(it)};
+     c.ondblclick=e=>{if(e.target.closest('[data-add]'))return;e.stopPropagation();libAdd(it,c.querySelector('[data-add]'))};
+     c.title='Clique: ver · Duplo clique: colocar na cena'});
  }
  function openLpv(it){
    lpvItem=it;const m=$('#lpvM'),u=LIB+(it.file||'');

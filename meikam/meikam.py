@@ -40,7 +40,7 @@ try:
 except Exception:
     HAVE_KB = False
 
-VERSION = "1.18.0"
+VERSION = "1.18.1"
 VIDEO_EXT = (".mp4", ".mov", ".webm", ".avi", ".mkv", ".m4v")
 
 # ---------------- arquivos (aceitam acento no caminho) --------------------------
@@ -2158,7 +2158,7 @@ def lib_fetch(url):
             return None, "nao consegui baixar: %s" % str(e)[:80]
     return dst, None
 
-LIB_PROPS = ("trigger", "loop", "fin", "fout", "hotkey", "op", "excl", "folder", "mlink", "rot", "stops", "ck", "ckc", "ckb", "ckw", "cks", "ckch", "cksf") + MASK_KEYS
+LIB_PROPS = ("trigger", "loop", "fin", "fout", "hotkey", "op", "excl", "folder", "mlink", "rot", "stops", "x", "y", "scale", "ck", "ckc", "ckb", "ckw", "cks", "ckch", "cksf") + MASK_KEYS
 
 def lib_dir():
     d = os.path.join(MIDIA, "biblioteca"); os.makedirs(d, exist_ok=True); return d
@@ -2320,10 +2320,7 @@ def lib_pack():
                 ly.then = refs[str(t)].id
         ids = [l.id for l in new]
         rest = [l.id for l in ENG.layers if l.id not in ids]
-        if any(l.front for l in ENG.layers):             # webcam e o fundo real: o pacote fica entre ela e a pessoa
-            ENG.reorder(rest + ids)
-        else:
-            ENG.reorder(ids + rest)                      # o pacote vai pro fundo, na ordem certa
+        ENG.reorder(rest + ids)                          # o pacote vai pra cima da webcam (abaixo da "pessoa na frente"), na ordem certa
         for ly in new:
             if ly.visible:
                 ENG.solo(ly)
@@ -2351,6 +2348,8 @@ def lib_add():
         mates = ly.folder and any(o.folder == ly.folder and o is not ly for o in ENG.layers)
         if d.get("bottom") and not mates:                # fundo: vai pra tras de tudo (se a pasta ja existe, fica junto dela)
             ENG.reorder([ly.id] + [l.id for l in ENG.layers if l.id != ly.id])
+        elif not mates:                                  # o resto entra por cima da webcam (abaixo da "pessoa na frente")
+            ENG.reorder([l.id for l in ENG.layers if l.id != ly.id] + [ly.id])
         if ly.visible:
             ENG.solo(ly)
     finally:
