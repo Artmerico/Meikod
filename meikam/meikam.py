@@ -40,7 +40,7 @@ try:
 except Exception:
     HAVE_KB = False
 
-VERSION = "1.19.0"
+VERSION = "1.19.1"
 VIDEO_EXT = (".mp4", ".mov", ".webm", ".avi", ".mkv", ".m4v")
 
 # ---------------- arquivos (aceitam acento no caminho) --------------------------
@@ -2130,7 +2130,7 @@ def upload():
     return jsonify(ok=True, ids=ids)
 
 LIB_PREFIX = os.environ.get("MEIKAM_LIB_PREFIX") or "https://artmerico.github.io/Meikod/meikam/lib/"
-GER_PREFIX = "https://gerador.group-estudacarai.workers.dev/lib/"          # biblioteca do site gerador (videos que os amigos publicam)
+GER_PREFIX = "https://gerador.meikam.workers.dev/lib/"          # biblioteca do site gerador (videos que os amigos publicam)
 
 def lib_fetch(url):
     """baixa um arquivo da biblioteca (uma vez so). devolve (caminho, erro)"""

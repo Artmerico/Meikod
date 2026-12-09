@@ -5,7 +5,7 @@
 (function () {
 'use strict';
 const DL_URL = 'https://github.com/Artmerico/Meikod/releases/download/meikam/Meikam.zip';
-const LATEST = '1.19.0';            // versao mais nova do Meikam.exe (atualize junto com o VERSION do meikam.py)
+const LATEST = '1.19.1';            // versao mais nova do Meikam.exe (atualize junto com o VERSION do meikam.py)
 
 const CSS = `
 :host{display:block;height:100%;min-height:0;min-width:0;color:var(--tx,#f1f1f1);font-family:var(--fb,'Ubuntu',system-ui,sans-serif);font-size:13px;
@@ -1104,7 +1104,7 @@ function mount(host, opt) {
 
  /* ---------- biblioteca ---------- */
  const LIB=(opt.lib||'https://artmerico.github.io/Meikod/meikam/lib/').replace(/\/?$/,'/');
- const GER_LIB='https://gerador.group-estudacarai.workers.dev/lib/';   // biblioteca do site gerador de vídeos (o que os amigos publicam)
+ const GER_LIB='https://gerador.meikam.workers.dev/lib/';   // biblioteca do site gerador de vídeos (o que os amigos publicam)
  const LIBS=[LIB].concat(GER_LIB.startsWith('https://')?[GER_LIB]:[]);
  const B=it=>(it&&it.base)||LIB;
  let libItems=null,lpvItem=null,libLoading=false,libCat=null,lpvOpt=null;
