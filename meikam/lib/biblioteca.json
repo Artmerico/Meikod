@@ -70,6 +70,29 @@
     "scale": 0.587
    },
    "desc": "sem fundo, já no lugar certo · tecla R"
+  },
+  {
+   "id": "terror-aranha-1",
+   "name": "Sobe, para e some na quina",
+   "cat": "Terror",
+   "group": "Aranha",
+   "type": "video",
+   "file": "terror/aranha/aranha-sobe-para-e-some.alpha.mp4",
+   "thumb": "thumbs/terror/aranha-sobe-para-e-some.jpg",
+   "w": 492,
+   "h": 748,
+   "dur": 9.88,
+   "props": {
+    "trigger": "hotkey",
+    "hotkey": "a",
+    "loop": false,
+    "fin": 0,
+    "fout": 0,
+    "x": -0.3406,
+    "y": 0.1537,
+    "scale": 0.6926
+   },
+   "desc": "sem fundo, já no lugar certo · tecla A"
   }
  ]
 }
