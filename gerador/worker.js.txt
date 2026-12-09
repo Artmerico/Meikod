@@ -1,0 +1,804 @@
+// Gerador de vídeos (Seedance) — Cloudflare Worker
+// Precisa: banco D1 ligado como "DB", bucket R2 ligado como "BUCKET" (biblioteca do Meikam) e o segredo ARK_API_KEY.
+// A senha do painel é criada na primeira vez que você abre /admin (ou use o segredo ADMIN_PASSWORD).
+// A chave da BytePlus fica só aqui no servidor: os amigos nunca veem.
+
+const ARK = 'https://ark.ap-southeast.bytepluses.com/api/v3';
+
+// preço estimado em US$ por segundo de vídeo (dá pra mudar no painel)
+const DEFAULT_MODELS = {
+  'dreamina-seedance-2-0-fast-260128': { name: 'Seedance 2.0 Fast', on: true, min: 4, max: 15, last: false, audio: true, price: { '480p': 0.06, '720p': 0.13 } },
+  'dreamina-seedance-2-0-260128': { name: 'Seedance 2.0', on: true, min: 4, max: 15, last: false, audio: true, price: { '480p': 0.07, '720p': 0.16, '1080p': 0.39 } },
+  'dreamina-seedance-2-5-260628': { name: 'Seedance 2.5', on: true, min: 4, max: 30, last: true, audio: true, price: { '480p': 0.11, '720p': 0.24, '1080p': 0.60 } },
+};
+const DEFAULT_SETTINGS = { credit_usd: 0.05, month_cap_usd: 30, max_active: 2, models: DEFAULT_MODELS,
+  prompt_model: 'seed-1-6-250915', prompt_credits: 0 };
+
+// regras que fazem o vídeo sair certo (aprendidas na prática)
+const PROMPT_SYS = `You write prompts for an image-to-video AI model (Seedance). The user describes in Portuguese what should happen; an image of the first frame may be attached.
+Write ONE English prompt, ready to paste, following these rules:
+- Start with: "Static locked-off camera, no camera movement, same framing the whole time."
+- Describe the scene elements as they appear in the image (doors, walls, floor, people) so the model understands the space; say explicitly when something is a floor-level door and not a window.
+- Never give sizes in centimeters or meters. Give scale by comparing with things in the image (a person's hand or head, a baseboard, a door), and add words like "small", "tiny", "normal real size", "not giant".
+- Say exactly how many creatures/objects appear, e.g. "Only one rat in the whole video, no other animals."
+- If something must enter the scene, say the video starts without it and where it enters from; describe the path, pauses and how it leaves; keep it far from the camera if it should look small.
+- Describe realistic motion (how a real animal or person moves).
+- If there is a person in the image, they stay in place with only small natural movements and do not react, unless asked otherwise.
+- End with: same lighting, grain, focus and white balance as the photo; photorealistic, not cartoon, not 3D render; nothing else in the scene moves.
+Answer with the prompt only, no title, no quotes, no explanations.`;
+
+const SCHEMA = [
+  `CREATE TABLE IF NOT EXISTS users (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, code_hash TEXT UNIQUE NOT NULL,
+     credits INTEGER NOT NULL DEFAULT 0, monthly INTEGER NOT NULL DEFAULT 0, active INTEGER NOT NULL DEFAULT 1,
+     created TEXT NOT NULL, last_refill TEXT NOT NULL DEFAULT '')`,
+  `CREATE TABLE IF NOT EXISTS jobs (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, task_id TEXT,
+     model TEXT, res TEXT, dur INTEGER, credits INTEGER, usd REAL, status TEXT, prompt TEXT, video_url TEXT, error TEXT,
+     tokens INTEGER, refunded INTEGER NOT NULL DEFAULT 0, created TEXT NOT NULL, updated TEXT NOT NULL)`,
+  `CREATE TABLE IF NOT EXISTS settings (k TEXT PRIMARY KEY, v TEXT NOT NULL)`,
+  `CREATE INDEX IF NOT EXISTS jobs_user ON jobs(user_id, id)`,
+  `CREATE TABLE IF NOT EXISTS lib (id TEXT PRIMARY KEY, user_id INTEGER, job_id INTEGER, name TEXT, grp TEXT, hotkey TEXT,
+     ck INTEGER NOT NULL DEFAULT 0, loop INTEGER NOT NULL DEFAULT 0, w INTEGER, h INTEGER, dur REAL, thumb INTEGER NOT NULL DEFAULT 0, created TEXT NOT NULL)`,
+];
+
+let ready = false;
+async function init(env) {
+  if (ready) return;
+  for (const q of SCHEMA) await env.DB.prepare(q).run();
+  try { await env.DB.prepare('ALTER TABLE users ADD COLUMN can_pub INTEGER NOT NULL DEFAULT 1').run(); } catch (e) { /* ja existe */ }
+  ready = true;
+}
+
+const now = () => new Date().toISOString();
+const month = () => now().slice(0, 7);
+const J = (data, status = 200) => new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' } });
+const err = (msg, status = 400) => J({ ok: false, msg }, status);
+
+async function getSettings(env) {
+  const r = await env.DB.prepare('SELECT v FROM settings WHERE k = ?').bind('main').first();
+  let s = {};
+  try { s = r ? JSON.parse(r.v) : {}; } catch (e) { s = {}; }
+  const out = Object.assign({}, DEFAULT_SETTINGS, s);
+  out.models = Object.assign({}, DEFAULT_MODELS);
+  for (const [id, m] of Object.entries(s.models || {})) {
+    const d = DEFAULT_MODELS[id] || {};
+    out.models[id] = Object.assign({}, d, m, { min: d.min || m.min, max: d.max || m.max, price: Object.assign({}, d.price || {}, m.price || {}) });
+  }
+  return out;
+}
+async function saveSettings(env, s) {
+  await env.DB.prepare('INSERT INTO settings (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v').bind('main', JSON.stringify(s)).run();
+}
+
+// ---------- sessão (token assinado) ----------
+const enc = new TextEncoder();
+const b64u = (buf) => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const b64uStr = (s) => b64u(enc.encode(s));
+const unb64u = (s) => new TextDecoder().decode(Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0)));
+async function hmac(env, data) {
+  const key = await crypto.subtle.importKey('raw', enc.encode(env.SESSION_SECRET || (await siteSecret(env))), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  return b64u(await crypto.subtle.sign('HMAC', key, enc.encode(data)));
+}
+async function makeToken(env, payload, days) {
+  const p = b64uStr(JSON.stringify(Object.assign({}, payload, { exp: Date.now() + days * 864e5 })));
+  return p + '.' + (await hmac(env, p));
+}
+async function readToken(env, req) {
+  const h = req.headers.get('authorization') || '';
+  const t = h.startsWith('Bearer ') ? h.slice(7) : '';
+  const [p, sig] = t.split('.');
+  if (!p || !sig || (await hmac(env, p)) !== sig) return null;
+  try {
+    const d = JSON.parse(unb64u(p));
+    return d.exp > Date.now() ? d : null;
+  } catch (e) { return null; }
+}
+let _secret = null;
+async function siteSecret(env) {          // segredo da sessão criado sozinho na primeira vez (fica no banco)
+  if (_secret) return _secret;
+  const r = await env.DB.prepare('SELECT v FROM settings WHERE k = ?').bind('secret').first();
+  if (r) return (_secret = r.v);
+  const v = b64u(crypto.getRandomValues(new Uint8Array(32)));
+  await env.DB.prepare('INSERT OR IGNORE INTO settings (k, v) VALUES (?, ?)').bind('secret', v).run();
+  const r2 = await env.DB.prepare('SELECT v FROM settings WHERE k = ?').bind('secret').first();
+  return (_secret = r2.v);
+}
+async function sha(s) { return b64u(await crypto.subtle.digest('SHA-256', enc.encode(String(s).trim().toUpperCase()))); }
+function newCode() {
+  const a = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  const r = crypto.getRandomValues(new Uint8Array(8));
+  return Array.from(r, (x) => a[x % a.length]).join('');
+}
+
+// renova o saldo mensal de quem tem
+async function refill(env, u) {
+  if (u.monthly > 0 && u.last_refill !== month()) {
+    await env.DB.prepare('UPDATE users SET credits = ?, last_refill = ? WHERE id = ?').bind(u.monthly, month(), u.id).run();
+    u.credits = u.monthly; u.last_refill = month();
+  }
+  return u;
+}
+async function currentUser(env, req) {
+  const t = await readToken(env, req);
+  if (!t || !t.u) return null;
+  const u = await env.DB.prepare('SELECT * FROM users WHERE id = ?').bind(t.u).first();
+  if (!u || !u.active) return null;
+  return refill(env, u);
+}
+async function monthUsd(env) {
+  const r = await env.DB.prepare("SELECT COALESCE(SUM(usd), 0) AS s FROM jobs WHERE created >= ? AND refunded = 0 AND status != 'failed'").bind(month() + '-01').first();
+  return r ? r.s : 0;
+}
+
+function costOf(s, model, res, dur) {
+  const m = s.models[model];
+  const p = m && m.price && m.price[res];
+  if (!p) return null;
+  const usd = p * dur;
+  return { usd, credits: Math.max(1, Math.ceil(usd / s.credit_usd - 1e-9)) };
+}
+function publicModels(s) {
+  const out = [];
+  for (const [id, m] of Object.entries(s.models)) {
+    if (!m.on) continue;
+    const per = {};
+    for (const [r, p] of Object.entries(m.price || {})) per[r] = p / s.credit_usd;   // créditos por segundo
+    out.push({ id, name: m.name, min: m.min, max: m.max, last: !!m.last, audio: !!m.audio, per });
+  }
+  return out;
+}
+
+// ---------- BytePlus ModelArk ----------
+async function ark(env, path, opt = {}) {
+  const r = await fetch(ARK + path, Object.assign({}, opt, {
+    headers: { 'content-type': 'application/json', authorization: 'Bearer ' + env.ARK_API_KEY },
+  }));
+  let d = {};
+  try { d = await r.json(); } catch (e) { d = {}; }
+  if (!r.ok) {
+    const m = (d.error && (d.error.message || d.error.code)) || d.message || ('erro ' + r.status);
+    throw new Error(String(m).slice(0, 300));
+  }
+  return d;
+}
+
+async function syncJob(env, job) {
+  if (!job.task_id || !['queued', 'running'].includes(job.status)) return job;
+  let d;
+  try { d = await ark(env, '/contents/generations/tasks/' + encodeURIComponent(job.task_id)); }
+  catch (e) { return job; }                          // falha de rede: tenta de novo depois
+  const st = String(d.status || job.status);
+  const upd = { status: st, video_url: job.video_url, error: job.error, tokens: job.tokens };
+  if (st === 'succeeded') {
+    upd.video_url = (d.content && d.content.video_url) || null;
+    upd.tokens = (d.usage && (d.usage.completion_tokens || d.usage.total_tokens)) || null;
+  } else if (st === 'failed' || st === 'cancelled' || st === 'expired') {
+    upd.status = 'failed';
+    upd.error = (d.error && (d.error.message || d.error.code)) || 'a geração falhou';
+  }
+  await env.DB.prepare('UPDATE jobs SET status = ?, video_url = ?, error = ?, tokens = ?, updated = ? WHERE id = ?')
+    .bind(upd.status, upd.video_url, upd.error, upd.tokens, now(), job.id).run();
+  Object.assign(job, upd);
+  if (job.status === 'failed' && !job.refunded) await refund(env, job);
+  return job;
+}
+async function refund(env, job) {
+  const r = await env.DB.prepare('UPDATE jobs SET refunded = 1 WHERE id = ? AND refunded = 0').bind(job.id).run();
+  if (r.meta && r.meta.changes === 0) return;
+  await env.DB.prepare('UPDATE users SET credits = credits + ? WHERE id = ?').bind(job.credits, job.user_id).run();
+  job.refunded = 1;
+}
+const jobOut = (j) => ({ id: j.id, model: j.model, res: j.res, dur: j.dur, credits: j.credits, status: j.status, prompt: j.prompt,
+  video_url: j.video_url, error: j.error, refunded: !!j.refunded, created: j.created });
+
+// ---------- rotas ----------
+async function api(req, env, url) {
+  const p = url.pathname;
+  const body = req.method === 'POST' ? await req.json().catch(() => ({})) : {};
+
+  if (p === '/api/login' && req.method === 'POST') {
+    const u = await env.DB.prepare('SELECT * FROM users WHERE code_hash = ?').bind(await sha(body.code || '')).first();
+    if (!u || !u.active) return err('Código inválido.', 401);
+    return J({ ok: true, token: await makeToken(env, { u: u.id }, 60), name: u.name });
+  }
+
+  if (p.startsWith('/api/admin')) return admin(req, env, p, body);
+
+  const u = await currentUser(env, req);
+  if (!u) return err('Entre com seu código.', 401);
+  const s = await getSettings(env);
+
+  if (p === '/api/me') return J({ ok: true, id: u.id, name: u.name, credits: u.credits, monthly: u.monthly, models: publicModels(s),
+    can_pub: !!u.can_pub && !!env.BUCKET, prompt_credits: s.prompt_credits || 0 });
+
+  if (p === '/api/prompt' && req.method === 'POST') {
+    const text = String(body.text || '').trim().slice(0, 2000);
+    if (text.length < 3) return err('Descreva o que deve acontecer.');
+    const pc = Math.max(0, Math.round(s.prompt_credits || 0));
+    if (pc) {
+      const take = await env.DB.prepare('UPDATE users SET credits = credits - ? WHERE id = ? AND credits >= ?').bind(pc, u.id, pc).run();
+      if (!take.meta || take.meta.changes !== 1) return err('Créditos insuficientes.');
+    }
+    const parts = [];
+    if (typeof body.image === 'string' && body.image.startsWith('data:image/')) parts.push({ type: 'image_url', image_url: { url: body.image } });
+    let t = 'Pedido: ' + text;
+    if (body.dur) t += '\nDuração do vídeo: ' + Math.round(Number(body.dur)) + ' segundos.';
+    if (body.last) t += '\nO vídeo também tem uma imagem de último quadro definida; o movimento deve terminar nela.';
+    parts.push({ type: 'text', text: t });
+    try {
+      const d = await ark(env, '/chat/completions', { method: 'POST', body: JSON.stringify({
+        model: s.prompt_model || DEFAULT_SETTINGS.prompt_model, max_tokens: 900, temperature: 0.4,
+        thinking: { type: 'disabled' },
+        messages: [{ role: 'system', content: PROMPT_SYS }, { role: 'user', content: parts }] }) });
+      const out = String((d.choices && d.choices[0] && d.choices[0].message && d.choices[0].message.content) || '').trim();
+      if (!out) throw new Error('resposta vazia');
+      const me = await env.DB.prepare('SELECT credits FROM users WHERE id = ?').bind(u.id).first();
+      return J({ ok: true, prompt: out.replace(/^["']|["']$/g, ''), credits: me.credits });
+    } catch (e) {
+      if (pc) await env.DB.prepare('UPDATE users SET credits = credits + ? WHERE id = ?').bind(pc, u.id).run();
+      return err('Não deu pra escrever o prompt: ' + (e.message || e));
+    }
+  }
+
+  // ---- biblioteca do Meikam ----
+  if (p === '/api/lib' && req.method === 'GET') {
+    const r = await env.DB.prepare('SELECT l.*, u.name AS uname FROM lib l LEFT JOIN users u ON u.id = l.user_id ORDER BY l.created DESC LIMIT 200').all();
+    return J({ ok: true, items: (r.results || []).map((x) => ({ id: x.id, name: x.name, group: x.grp, hotkey: x.hotkey, ck: !!x.ck, loop: !!x.loop,
+      by: x.uname, mine: x.user_id === u.id, thumb: !!x.thumb, file: '/lib/files/' + x.id + '.mp4', created: x.created })) });
+  }
+  const pub = p.match(/^\/api\/jobs\/(\d+)\/publish$/);
+  if (pub && req.method === 'POST') {
+    if (!env.BUCKET) return err('A biblioteca ainda não foi ligada (R2).');
+    if (!u.can_pub) return err('Você não tem permissão pra publicar.');
+    const j = await env.DB.prepare('SELECT * FROM jobs WHERE id = ? AND user_id = ?').bind(+pub[1], u.id).first();
+    if (!j || j.status !== 'succeeded' || !j.video_url) return err('Esse vídeo não está pronto.');
+    const name = String(body.name || '').trim().slice(0, 60) || 'Vídeo';
+    const grp = String(body.group || '').trim().slice(0, 40) || 'Gerados';
+    const hk = String(body.hotkey || '').trim().toLowerCase().slice(0, 20);
+    let v;
+    try { v = await fetch(j.video_url); } catch (e) { v = null; }
+    if (!v || !v.ok) return err('O link do vídeo expirou. Gere de novo pra publicar.');
+    const id = 'g' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+    await env.BUCKET.put('lib/' + id + '.mp4', v.body, { httpMetadata: { contentType: 'video/mp4' } });
+    await env.DB.prepare('INSERT INTO lib (id, user_id, job_id, name, grp, hotkey, ck, loop, w, h, dur, created) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)')
+      .bind(id, u.id, j.id, name, grp, hk, body.ck ? 1 : 0, body.loop ? 1 : 0, Math.round(+body.w || 0), Math.round(+body.h || 0), +body.dur || j.dur, now()).run();
+    return J({ ok: true, id, file: '/lib/files/' + id + '.mp4' });
+  }
+  const th = p.match(/^\/api\/lib\/([a-z0-9]+)\/(thumb|delete)$/);
+  if (th && req.method === 'POST') {
+    const it = await env.DB.prepare('SELECT * FROM lib WHERE id = ?').bind(th[1]).first();
+    if (!it || it.user_id !== u.id) return err('Não achei.', 404);
+    if (th[2] === 'delete') {
+      if (env.BUCKET) { await env.BUCKET.delete('lib/' + it.id + '.mp4'); await env.BUCKET.delete('lib/' + it.id + '.jpg'); }
+      await env.DB.prepare('DELETE FROM lib WHERE id = ?').bind(it.id).run();
+      return J({ ok: true });
+    }
+    const m2 = String(body.image || '').match(/^data:image\/jpeg;base64,(.+)$/);
+    if (!m2 || m2[1].length > 400000) return err('Miniatura inválida.');
+    const bin = Uint8Array.from(atob(m2[1]), (c) => c.charCodeAt(0));
+    await env.BUCKET.put('lib/' + it.id + '.jpg', bin, { httpMetadata: { contentType: 'image/jpeg' } });
+    await env.DB.prepare('UPDATE lib SET thumb = 1 WHERE id = ?').bind(it.id).run();
+    return J({ ok: true });
+  }
+
+  if (p === '/api/jobs' && req.method === 'GET') {
+    const r = await env.DB.prepare('SELECT * FROM jobs WHERE user_id = ? ORDER BY id DESC LIMIT 30').bind(u.id).all();
+    return J({ ok: true, jobs: (r.results || []).map(jobOut) });
+  }
+  const m = p.match(/^\/api\/jobs\/(\d+)$/);
+  if (m && req.method === 'GET') {
+    const j = await env.DB.prepare('SELECT * FROM jobs WHERE id = ? AND user_id = ?').bind(+m[1], u.id).first();
+    if (!j) return err('Não achei esse vídeo.', 404);
+    await syncJob(env, j);
+    const me = await env.DB.prepare('SELECT credits FROM users WHERE id = ?').bind(u.id).first();
+    return J({ ok: true, job: jobOut(j), credits: me.credits });
+  }
+
+  if (p === '/api/video' && req.method === 'POST') {
+    const model = String(body.model || ''), mm = s.models[model];
+    if (!mm || !mm.on) return err('Modelo indisponível.');
+    const res = String(body.res || '720p');
+    const dur = Math.round(Number(body.dur) || 0);
+    if (dur < mm.min || dur > mm.max) return err('Duração entre ' + mm.min + ' e ' + mm.max + ' segundos.');
+    const prompt = String(body.prompt || '').trim().slice(0, 4000);
+    if (prompt.length < 3) return err('Escreva o prompt.');
+    const first = typeof body.first === 'string' && body.first.startsWith('data:image/') ? body.first : null;
+    const last = mm.last && typeof body.last === 'string' && body.last.startsWith('data:image/') ? body.last : null;
+    if ((first && first.length > 14e6) || (last && last.length > 14e6)) return err('Imagem muito grande.');
+    const c = costOf(s, model, res, dur);
+    if (!c) return err('Qualidade indisponível nesse modelo.');
+    const act = await env.DB.prepare("SELECT COUNT(*) AS n FROM jobs WHERE user_id = ? AND status IN ('queued','running')").bind(u.id).first();
+    if (act.n >= (s.max_active || 2)) return err('Espere um dos seus vídeos terminar antes de gerar outro.');
+    if (s.month_cap_usd > 0 && (await monthUsd(env)) + c.usd > s.month_cap_usd) return err('O limite do mês do site acabou. Fale com o dono do site.');
+    const take = await env.DB.prepare('UPDATE users SET credits = credits - ? WHERE id = ? AND credits >= ?').bind(c.credits, u.id, c.credits).run();
+    if (!take.meta || take.meta.changes !== 1) return err('Créditos insuficientes: precisa de ' + c.credits + ', você tem ' + u.credits + '.');
+    const ins = await env.DB.prepare("INSERT INTO jobs (user_id, model, res, dur, credits, usd, status, prompt, created, updated) VALUES (?,?,?,?,?,?, 'queued', ?, ?, ?)")
+      .bind(u.id, model, res, dur, c.credits, c.usd, prompt, now(), now()).run();
+    const jid = ins.meta.last_row_id;
+    const content = [{ type: 'text', text: prompt }];
+    if (first) content.push({ type: 'image_url', image_url: { url: first }, role: 'first_frame' });
+    if (last) content.push({ type: 'image_url', image_url: { url: last }, role: 'last_frame' });
+    const reqBody = { model, content, resolution: res, duration: dur, ratio: first ? 'adaptive' : '16:9', watermark: false };
+    if (mm.audio) reqBody.generate_audio = !!body.audio;
+    try {
+      const d = await ark(env, '/contents/generations/tasks', { method: 'POST', body: JSON.stringify(reqBody) });
+      if (!d.id) throw new Error('resposta sem id');
+      await env.DB.prepare("UPDATE jobs SET task_id = ?, status = 'queued', updated = ? WHERE id = ?").bind(d.id, now(), jid).run();
+    } catch (e) {
+      await env.DB.prepare("UPDATE jobs SET status = 'failed', error = ?, updated = ? WHERE id = ?").bind(String(e.message || e), now(), jid).run();
+      await refund(env, { id: jid, user_id: u.id, credits: c.credits, refunded: 0 });
+      return err('Não deu pra gerar: ' + (e.message || e) + ' (créditos devolvidos)');
+    }
+    const j = await env.DB.prepare('SELECT * FROM jobs WHERE id = ?').bind(jid).first();
+    return J({ ok: true, job: jobOut(j), credits: u.credits - c.credits });
+  }
+  return err('Rota não existe.', 404);
+}
+
+async function admin(req, env, p, body) {
+  const stored = await env.DB.prepare('SELECT v FROM settings WHERE k = ?').bind('admin').first();
+  if (p === '/api/admin/status') return J({ ok: true, setup: !env.ADMIN_PASSWORD && !stored });
+  if (p === '/api/admin/setup' && req.method === 'POST') {
+    if (env.ADMIN_PASSWORD || stored) return err('A senha já foi criada.', 403);
+    const pw = String(body.password || '');
+    if (pw.length < 8) return err('Use pelo menos 8 caracteres.');
+    await env.DB.prepare('INSERT OR IGNORE INTO settings (k, v) VALUES (?, ?)').bind('admin', await sha('pw:' + pw)).run();
+    return J({ ok: true, token: await makeToken(env, { a: 1 }, 14) });
+  }
+  if (p === '/api/admin/login' && req.method === 'POST') {
+    const pw = String(body.password || '');
+    const good = env.ADMIN_PASSWORD ? pw === env.ADMIN_PASSWORD : !!stored && (await sha('pw:' + pw)) === stored.v;
+    if (!good) return err('Senha errada.', 401);
+    return J({ ok: true, token: await makeToken(env, { a: 1 }, 14) });
+  }
+  const t = await readToken(env, req);
+  if (!t || !t.a) return err('Entre como dono.', 401);
+  const s = await getSettings(env);
+
+  if (p === '/api/admin/state') {
+    const us = await env.DB.prepare(`SELECT u.*, (SELECT COUNT(*) FROM jobs j WHERE j.user_id = u.id) AS n,
+        (SELECT COALESCE(SUM(usd),0) FROM jobs j WHERE j.user_id = u.id AND j.created >= ? AND j.refunded = 0 AND j.status != 'failed') AS usd_month
+        FROM users u ORDER BY u.id`).bind(month() + '-01').all();
+    const js = await env.DB.prepare('SELECT j.*, u.name AS uname FROM jobs j LEFT JOIN users u ON u.id = j.user_id ORDER BY j.id DESC LIMIT 60').all();
+    return J({ ok: true, settings: s, month: month(), month_usd: await monthUsd(env),
+      users: (us.results || []).map((x) => ({ id: x.id, name: x.name, credits: x.credits, monthly: x.monthly, active: !!x.active, can_pub: !!x.can_pub, n: x.n, usd_month: x.usd_month, created: x.created })),
+      lib: ((await env.DB.prepare('SELECT l.*, u.name AS uname FROM lib l LEFT JOIN users u ON u.id = l.user_id ORDER BY l.created DESC LIMIT 200').all()).results || [])
+        .map((x) => ({ id: x.id, name: x.name, group: x.grp, by: x.uname, ck: !!x.ck, created: x.created })), bucket: !!env.BUCKET,
+      jobs: (js.results || []).map((j) => Object.assign(jobOut(j), { user: j.uname, usd: j.usd, tokens: j.tokens })) });
+  }
+  if (p === '/api/admin/user' && req.method === 'POST') {
+    const name = String(body.name || '').trim().slice(0, 40);
+    if (!name) return err('Dê um nome.');
+    const code = newCode();
+    const credits = Math.max(0, Math.round(Number(body.credits) || 0)), monthly = Math.max(0, Math.round(Number(body.monthly) || 0));
+    await env.DB.prepare('INSERT INTO users (name, code_hash, credits, monthly, active, created, last_refill) VALUES (?,?,?,?,1,?,?)')
+      .bind(name, await sha(code), credits, monthly, now(), month()).run();
+    return J({ ok: true, code });
+  }
+  const m = p.match(/^\/api\/admin\/user\/(\d+)$/);
+  if (m && req.method === 'POST') {
+    const id = +m[1];
+    const u = await env.DB.prepare('SELECT * FROM users WHERE id = ?').bind(id).first();
+    if (!u) return err('Não achei.', 404);
+    if (body.delete) {
+      await env.DB.prepare('DELETE FROM users WHERE id = ?').bind(id).run();
+      return J({ ok: true });
+    }
+    let code = null;
+    if (body.newcode) { code = newCode(); await env.DB.prepare('UPDATE users SET code_hash = ? WHERE id = ?').bind(await sha(code), id).run(); }
+    if ('name' in body) await env.DB.prepare('UPDATE users SET name = ? WHERE id = ?').bind(String(body.name).trim().slice(0, 40) || u.name, id).run();
+    if ('credits' in body) await env.DB.prepare('UPDATE users SET credits = ? WHERE id = ?').bind(Math.max(0, Math.round(Number(body.credits) || 0)), id).run();
+    if ('add' in body) await env.DB.prepare('UPDATE users SET credits = MAX(0, credits + ?) WHERE id = ?').bind(Math.round(Number(body.add) || 0), id).run();
+    if ('monthly' in body) await env.DB.prepare('UPDATE users SET monthly = ? WHERE id = ?').bind(Math.max(0, Math.round(Number(body.monthly) || 0)), id).run();
+    if ('active' in body) await env.DB.prepare('UPDATE users SET active = ? WHERE id = ?').bind(body.active ? 1 : 0, id).run();
+    if ('can_pub' in body) await env.DB.prepare('UPDATE users SET can_pub = ? WHERE id = ?').bind(body.can_pub ? 1 : 0, id).run();
+    return J({ ok: true, code });
+  }
+  const ld = p.match(/^\/api\/admin\/lib\/([a-z0-9]+)\/delete$/);
+  if (ld && req.method === 'POST') {
+    if (env.BUCKET) { await env.BUCKET.delete('lib/' + ld[1] + '.mp4'); await env.BUCKET.delete('lib/' + ld[1] + '.jpg'); }
+    await env.DB.prepare('DELETE FROM lib WHERE id = ?').bind(ld[1]).run();
+    return J({ ok: true });
+  }
+  if (p === '/api/admin/settings' && req.method === 'POST') {
+    const n = Object.assign({}, s);
+    if ('credit_usd' in body) n.credit_usd = Math.max(0.001, Number(body.credit_usd) || s.credit_usd);
+    if ('month_cap_usd' in body) n.month_cap_usd = Math.max(0, Number(body.month_cap_usd) || 0);
+    if ('prompt_model' in body) n.prompt_model = String(body.prompt_model || '').trim().slice(0, 80) || DEFAULT_SETTINGS.prompt_model;
+    if ('prompt_credits' in body) n.prompt_credits = Math.max(0, Math.round(Number(body.prompt_credits) || 0));
+    if ('max_active' in body) n.max_active = Math.max(1, Math.min(10, Math.round(Number(body.max_active) || 2)));
+    if (body.models && typeof body.models === 'object') {
+      n.models = Object.assign({}, s.models);
+      for (const [id, mm] of Object.entries(body.models)) {
+        if (!n.models[id]) continue;
+        const cur = Object.assign({}, n.models[id]);
+        if ('on' in mm) cur.on = !!mm.on;
+        if (mm.price) { cur.price = Object.assign({}, cur.price); for (const [r, v] of Object.entries(mm.price)) if (cur.price[r] !== undefined) cur.price[r] = Math.max(0, Number(v) || 0); }
+        n.models[id] = cur;
+      }
+    }
+    await saveSettings(env, n);
+    return J({ ok: true, settings: await getSettings(env) });
+  }
+  return err('Rota não existe.', 404);
+}
+
+// biblioteca que o Meikam lê (aberta, só leitura)
+const CORS = { 'access-control-allow-origin': '*', 'access-control-allow-methods': 'GET, HEAD, OPTIONS', 'access-control-allow-headers': 'Range',
+  'access-control-expose-headers': 'Content-Length, Content-Range, Accept-Ranges' };
+async function libPublic(req, env, url) {
+  if (req.method === 'OPTIONS') return new Response(null, { headers: CORS });
+  const p = url.pathname;
+  if (p === '/lib/biblioteca.json') {
+    const r = await env.DB.prepare('SELECT l.*, u.name AS uname FROM lib l LEFT JOIN users u ON u.id = l.user_id ORDER BY l.grp, l.created').all();
+    const items = (r.results || []).map((x) => {
+      const props = { trigger: 'hotkey', loop: !!x.loop, fin: 0.15, fout: 0.15, excl: String(x.grp || '').toLowerCase(), folder: x.grp };
+      if (x.hotkey) props.hotkey = x.hotkey;
+      if (x.ck) props.ck = true;
+      return { id: 'ger-' + x.id, name: x.name, cat: 'Gerados', group: x.grp || 'Gerados', type: 'video', file: 'files/' + x.id + '.mp4',
+        thumb: x.thumb ? 'files/' + x.id + '.jpg' : undefined, w: x.w || undefined, h: x.h || undefined, dur: x.dur || undefined, props,
+        desc: (x.ck ? 'fundo verde · ' : '') + (x.hotkey ? 'tecla ' + x.hotkey.toUpperCase() + ' · ' : '') + 'por ' + (x.uname || '?') };
+    });
+    return new Response(JSON.stringify({ v: 2, cats: items.length ? ['Gerados'] : [], items }), { headers: Object.assign({ 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' }, CORS) });
+  }
+  const m = p.match(/^\/lib\/files\/([a-z0-9]+)\.(mp4|jpg)$/);
+  if (!m || !env.BUCKET) return new Response('não existe', { status: 404, headers: CORS });
+  const key = 'lib/' + m[1] + '.' + m[2];
+  const range = req.headers.get('range');
+  let obj;
+  if (range) {
+    const mm = range.match(/bytes=(\d*)-(\d*)/);
+    if (mm) {
+      const head = await env.BUCKET.head(key);
+      if (!head) return new Response('não existe', { status: 404, headers: CORS });
+      const size = head.size, start = mm[1] ? +mm[1] : Math.max(0, size - (+mm[2] || 0)), end = mm[1] && mm[2] ? Math.min(+mm[2], size - 1) : size - 1;
+      obj = await env.BUCKET.get(key, { range: { offset: start, length: end - start + 1 } });
+      if (!obj) return new Response('não existe', { status: 404, headers: CORS });
+      return new Response(obj.body, { status: 206, headers: Object.assign({ 'content-type': m[2] === 'mp4' ? 'video/mp4' : 'image/jpeg', 'accept-ranges': 'bytes',
+        'content-range': 'bytes ' + start + '-' + end + '/' + size, 'content-length': String(end - start + 1), 'cache-control': 'public, max-age=86400' }, CORS) });
+    }
+  }
+  obj = await env.BUCKET.get(key);
+  if (!obj) return new Response('não existe', { status: 404, headers: CORS });
+  return new Response(obj.body, { headers: Object.assign({ 'content-type': m[2] === 'mp4' ? 'video/mp4' : 'image/jpeg', 'accept-ranges': 'bytes',
+    'content-length': String(obj.size), 'cache-control': 'public, max-age=86400' }, CORS) });
+}
+
+export default {
+  async fetch(req, env) {
+    const url = new URL(req.url);
+    try {
+      if (!env.DB) return new Response('Falta ligar o banco D1 com o nome DB (veja o guia).', { status: 500 });
+      await init(env);
+      if (url.pathname.startsWith('/lib/')) return await libPublic(req, env, url);
+      if (url.pathname.startsWith('/api/')) {
+        if (!env.ARK_API_KEY && !url.pathname.startsWith('/api/admin') && url.pathname !== '/api/login') return err('O site ainda não tem a chave da API (ARK_API_KEY).', 500);
+        return await api(req, env, url);
+      }
+      const html = url.pathname === '/admin' ? ADMIN_HTML : APP_HTML;
+      return new Response(html, { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' } });
+    } catch (e) {
+      return err('Erro no servidor: ' + String(e.message || e).slice(0, 200), 500);
+    }
+  },
+};
+
+const APP_HTML = `<!DOCTYPE html>
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Gerador de vídeos</title>
+<style>
+:root{--bg:#0b0b0c;--card:#141416;--ln:#26262a;--tx:#f1f1f1;--dm:#8a8a90;--a:#c8ff2e;--rd:#ff5a64;--ok:#63e0a3}
+*{box-sizing:border-box}html,body{margin:0;background:var(--bg);color:var(--tx);font:14px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+button,input,select,textarea{font:inherit;color:inherit}
+.wrap{max-width:1180px;margin:0 auto;padding:22px}
+header{display:flex;align-items:center;gap:14px;margin-bottom:22px}
+header h1{font-size:19px;margin:0;font-weight:650;letter-spacing:-.2px}header h1 b{color:var(--a)}
+.grow{flex:1}.chip{border:1px solid var(--ln);border-radius:99px;padding:6px 12px;font-size:13px;color:var(--dm)}.chip b{color:var(--a);font-size:15px}
+.btn{background:var(--a);color:#0b0b0c;border:0;border-radius:10px;padding:11px 18px;font-weight:650;cursor:pointer;transition:transform .12s,opacity .2s}
+.btn:hover{transform:translateY(-1px)}.btn:disabled{opacity:.45;cursor:not-allowed;transform:none}
+.ghost{background:none;border:1px solid var(--ln);color:var(--tx);border-radius:10px;padding:8px 12px;cursor:pointer}.ghost:hover{border-color:#444}
+.grid{display:grid;grid-template-columns:420px 1fr;gap:20px;align-items:start}
+@media(max-width:900px){.grid{grid-template-columns:1fr}}
+.card{background:var(--card);border:1px solid var(--ln);border-radius:14px;padding:18px}
+.card h2{margin:0 0 14px;font-size:13px;letter-spacing:.12em;text-transform:uppercase;color:var(--dm);font-weight:600}
+label.f{display:block;margin:0 0 14px}label.f>span{display:block;font-size:12px;color:var(--dm);margin-bottom:6px}
+select,textarea,input[type=number]{width:100%;background:#0e0e10;border:1px solid var(--ln);border-radius:10px;padding:10px 12px;outline:none}
+select:focus,textarea:focus{border-color:#4a4a52}textarea{min-height:130px;resize:vertical}
+.seg{display:flex;background:#0e0e10;border:1px solid var(--ln);border-radius:10px;padding:3px;gap:3px}
+.seg b{flex:1;text-align:center;padding:7px 8px;border-radius:8px;cursor:pointer;font-weight:500;color:var(--dm)}.seg b.on{background:#24242a;color:var(--tx)}
+.seg b small{display:block;font-size:10.5px;opacity:.75;font-weight:400}
+.row{display:flex;gap:12px}.row>*{flex:1}
+input[type=range]{width:100%;accent-color:var(--a)}
+.drop{border:1.5px dashed #3a3a40;border-radius:12px;min-height:96px;display:flex;align-items:center;justify-content:center;text-align:center;color:var(--dm);cursor:pointer;position:relative;overflow:hidden;font-size:12.5px;padding:10px}
+.drop.has{border-style:solid;padding:0}.drop img{width:100%;display:block;max-height:220px;object-fit:contain;background:#000}
+.drop .x{position:absolute;top:6px;right:6px;background:rgba(0,0,0,.7);border:0;color:#fff;border-radius:99px;width:26px;height:26px;cursor:pointer}
+.drop.over{border-color:var(--a);color:var(--a)}
+.sw{display:flex;align-items:center;justify-content:space-between;margin:0 0 14px;font-size:13px}
+.tg{width:40px;height:22px;border-radius:99px;background:#2b2b31;position:relative;cursor:pointer;transition:.2s}.tg::after{content:'';position:absolute;top:3px;left:3px;width:16px;height:16px;border-radius:50%;background:#bbb;transition:.2s}
+.tg.on{background:var(--a)}.tg.on::after{left:21px;background:#0b0b0c}
+.cost{display:flex;align-items:center;justify-content:space-between;margin:6px 0 12px;font-size:13px;color:var(--dm)}.cost b{color:var(--tx);font-size:16px}
+.cost.bad b{color:var(--rd)}
+#go{width:100%;padding:13px;font-size:15px}
+.hint{font-size:12px;color:var(--dm);margin-top:10px}
+.jobs{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:16px}
+.job{background:var(--card);border:1px solid var(--ln);border-radius:14px;overflow:hidden;display:flex;flex-direction:column;animation:in .35s ease}
+@keyframes in{from{opacity:0;transform:translateY(6px)}}
+.job .v{aspect-ratio:16/9;background:#000;display:flex;align-items:center;justify-content:center;color:var(--dm);font-size:13px}
+.job video{width:100%;height:100%;display:block}
+.job .b{padding:12px 14px;display:flex;flex-direction:column;gap:8px}
+.job .p{font-size:12.5px;color:#cfcfd4;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.job .m{display:flex;gap:8px;align-items:center;font-size:11.5px;color:var(--dm);flex-wrap:wrap}
+.st{padding:2px 8px;border-radius:99px;font-size:11px;font-weight:600;background:#24242a}.st.ok{background:rgba(99,224,163,.15);color:var(--ok)}.st.bad{background:rgba(255,90,100,.14);color:var(--rd)}.st.run{color:var(--a)}
+.job .acts{display:flex;gap:8px}.job .acts a,.job .acts button{font-size:12px;padding:6px 10px}
+.spin{width:26px;height:26px;border-radius:50%;border:2.5px solid #2b2b31;border-top-color:var(--a);animation:sp 1s linear infinite;margin-bottom:8px}@keyframes sp{to{transform:rotate(360deg)}}
+.load{display:flex;flex-direction:column;align-items:center}
+.empty{color:var(--dm);text-align:center;padding:50px 10px;border:1px dashed var(--ln);border-radius:14px}
+#login{max-width:380px;margin:12vh auto 0}#login h1{font-size:24px;margin:0 0 6px}#login p{color:var(--dm);margin:0 0 18px}
+#login input{width:100%;background:#0e0e10;border:1px solid var(--ln);border-radius:10px;padding:12px 14px;font-size:18px;letter-spacing:.2em;text-transform:uppercase;outline:none;margin-bottom:12px}
+.toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:#1d1d21;border:1px solid var(--ln);border-left:3px solid var(--a);padding:11px 16px;border-radius:10px;max-width:90vw;z-index:9;animation:in .25s}
+.toast.bad{border-left-color:var(--rd)}
+.hid{display:none!important}
+.helper{background:#0e0e10;border:1px solid var(--ln);border-radius:12px;padding:10px;margin:0 0 14px}.helper>span{display:block;font-size:12px;color:var(--dm);margin-bottom:6px}
+.helper textarea{min-height:62px;border:0;padding:4px 2px;background:none}.helper button{margin-top:6px}
+input[type=text],.mbox input{width:100%;background:#0e0e10;border:1px solid var(--ln);border-radius:10px;padding:10px 12px;outline:none}
+.modal{position:fixed;inset:0;background:rgba(0,0,0,.65);display:flex;align-items:center;justify-content:center;z-index:8;padding:20px}.mbox{width:min(440px,100%)}
+.libs{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}.li{background:#0e0e10;border:1px solid var(--ln);border-radius:10px;overflow:hidden;font-size:12px}
+.li .t{aspect-ratio:16/9;background:#000 center/cover no-repeat}.li .n{padding:7px 8px}.li .n b{display:block;font-size:12.5px}.li .n span{color:var(--dm)}.li button{margin:0 8px 8px;font-size:11px;padding:4px 8px}
+.card h2 small{font-size:11px;letter-spacing:0;text-transform:none}
+</style></head><body>
+<div id="login" class="wrap hid">
+  <h1>Gerador de <b style="color:var(--a)">vídeos</b></h1>
+  <p>Digite o código que você recebeu.</p>
+  <input id="code" maxlength="12" autocomplete="off" placeholder="CÓDIGO">
+  <button class="btn" id="enter" style="width:100%">Entrar</button>
+</div>
+
+<div id="app" class="wrap hid">
+  <header>
+    <h1>Gerador de <b>vídeos</b></h1><span class="grow"></span>
+    <span class="chip" id="who"></span>
+    <span class="chip">Créditos: <b id="cred">0</b></span>
+    <button class="ghost" id="out">Sair</button>
+  </header>
+  <div class="grid">
+    <section class="card">
+      <h2>Novo vídeo</h2>
+      <label class="f"><span>Modelo</span><select id="model"></select></label>
+      <div class="f" style="margin-bottom:14px"><span style="display:block;font-size:12px;color:var(--dm);margin-bottom:6px">Qualidade</span>
+        <div class="seg" id="res"><b data-v="480p">480p<small>teste barato</small></b><b data-v="720p">720p<small>HD</small></b><b data-v="1080p">1080p<small>1920×1080</small></b></div></div>
+      <label class="f"><span>Duração: <b id="durl">5 s</b></span><div class="row" style="align-items:center"><input type="range" id="dur" min="4" max="15" value="5" style="flex:4"><input type="number" id="durn" min="4" max="15" value="5" style="flex:1;max-width:76px"></div></label>
+      <div class="row">
+        <label class="f"><span>Primeiro quadro (opcional)</span><div class="drop" id="d1">Clique ou arraste uma imagem</div></label>
+        <label class="f" id="lastBox"><span>Último quadro (opcional)</span><div class="drop" id="d2">Clique ou arraste uma imagem</div></label>
+      </div>
+      <div class="helper"><span>Descreva em português e a IA escreve o prompt (ela olha o primeiro quadro)</span>
+        <textarea id="ideia" placeholder="Ex.: um rato pequeno entra pela porta lá de trás, cheira o chão e sai correndo pela direita"></textarea>
+        <button class="ghost" id="mkp">✨ Escrever prompt</button></div>
+      <label class="f"><span>Prompt (em inglês, pode editar)</span><textarea id="prompt" placeholder="Static camera. A small rat walks along the floor..."></textarea></label>
+      <div class="sw" id="audioRow"><span>Gerar som</span><span class="tg" id="audio"></span></div>
+      <div class="cost" id="cost"><span>Custa</span><b>0 créditos</b></div>
+      <button class="btn" id="go">Gerar vídeo</button>
+      <div class="hint">Dica: teste em 480p primeiro. Se o vídeo falhar, os créditos voltam sozinhos.</div>
+    </section>
+    <section>
+      <div class="jobs" id="jobs"></div>
+      <div class="card" id="libCard" style="margin-top:20px"><h2>Biblioteca do Meikam <small id="libN"></small></h2><div class="libs" id="libs"></div></div>
+    </section>
+  </div>
+</div>
+<input type="file" id="file" accept="image/*" class="hid">
+<div class="modal hid" id="pubM"><div class="card mbox"><h2>Publicar na biblioteca do Meikam</h2>
+  <label class="f"><span>Nome</span><input id="pName" maxlength="60" placeholder="Ex.: Rato entra e sai"></label>
+  <label class="f"><span>Grupo (pasta no Meikam)</span><input id="pGrp" maxlength="40" placeholder="Ex.: Rato" list="grps"></label><datalist id="grps"></datalist>
+  <label class="f"><span>Tecla pra aparecer (opcional)</span><input id="pKey" maxlength="12" placeholder="Ex.: r"></label>
+  <div class="sw"><span>Tem fundo verde (o Meikam tira)</span><span class="tg" id="pCk"></span></div>
+  <div class="sw"><span>Repetir em loop</span><span class="tg" id="pLoop"></span></div>
+  <div class="row" style="margin-top:6px"><button class="ghost" id="pNo">Cancelar</button><button class="btn" id="pGo">Publicar</button></div>
+</div></div>
+<script>
+(()=>{
+const $=s=>document.querySelector(s);
+let tok=localStorage.getItem('gv_tok')||'',me=null,models=[],res='720p',audio=false,imgs={d1:null,d2:null},jobs=[],timer=null;
+function toast(m,bad){const t=document.createElement('div');t.className='toast'+(bad?' bad':'');t.textContent=m;document.body.appendChild(t);setTimeout(()=>t.remove(),bad?6500:3500)}
+async function api(p,b){const r=await fetch(p,{method:b?'POST':'GET',headers:Object.assign({'content-type':'application/json'},tok?{authorization:'Bearer '+tok}:{}),body:b?JSON.stringify(b):undefined});
+  let d={};try{d=await r.json()}catch(e){}if(r.status===401&&p!=='/api/login'){logout();throw new Error(d.msg||'sessão')}return d}
+function logout(){tok='';localStorage.removeItem('gv_tok');$('#app').classList.add('hid');$('#login').classList.remove('hid');clearInterval(timer)}
+async function login(code){const d=await api('/api/login',{code});if(!d.ok){toast(d.msg||'Código inválido',1);return}tok=d.token;localStorage.setItem('gv_tok',tok);start()}
+$('#enter').onclick=()=>login($('#code').value.trim());$('#code').onkeydown=e=>{if(e.key==='Enter')$('#enter').click()};
+$('#out').onclick=logout;
+async function start(){
+  let d;try{d=await api('/api/me')}catch(e){return}
+  if(!d.ok){toast(d.msg,1);if(!tok)logout();return}
+  me=d;models=d.models;$('#login').classList.add('hid');$('#app').classList.remove('hid');
+  $('#who').textContent=d.name;setCred(d.credits);
+  const sel=$('#model'),keep=sel.value;sel.innerHTML=models.map(m=>'<option value="'+m.id+'">'+m.name+'</option>').join('');if(keep&&models.some(m=>m.id===keep))sel.value=keep;
+  modelChanged();loadJobs();loadLib();clearInterval(timer);timer=setInterval(tick,6000);
+}
+function setCred(c){me.credits=c;$('#cred').textContent=c;cost()}
+const M=()=>models.find(m=>m.id===$('#model').value)||models[0];
+function modelChanged(){const m=M();if(!m)return;const d=$('#dur');d.min=m.min;d.max=m.max;$('#durn').min=m.min;$('#durn').max=m.max;if(+d.value<m.min)d.value=m.min;if(+d.value>m.max)d.value=m.max;$('#durn').value=d.value;$('#durl').textContent=d.value+' s';
+  $('#lastBox').classList.toggle('hid',!m.last);$('#audioRow').classList.toggle('hid',!m.audio);
+  if(!m.per[res])res=Object.keys(m.per)[0];document.querySelectorAll('#res b').forEach(b=>{b.classList.toggle('hid',!m.per[b.dataset.v]);b.classList.toggle('on',b.dataset.v===res)});cost()}
+$('#model').onchange=modelChanged;
+document.querySelectorAll('#res b').forEach(b=>b.onclick=()=>{res=b.dataset.v;modelChanged()});
+$('#dur').oninput=()=>{$('#durl').textContent=$('#dur').value+' s';$('#durn').value=$('#dur').value;cost()};
+$('#durn').onchange=()=>{const m=M();let v=Math.round(+$('#durn').value||5);if(m)v=Math.max(m.min,Math.min(m.max,v));$('#dur').value=v;$('#dur').oninput()};
+$('#audio').onclick=()=>{audio=!audio;$('#audio').classList.toggle('on',audio)};
+function price(){const m=M();if(!m||!m.per[res])return 0;return Math.max(1,Math.ceil(m.per[res]*(+$('#dur').value)-1e-9))}
+function cost(){if(!me)return;const c=price(),el=$('#cost');el.querySelector('b').textContent=c+' crédito'+(c>1?'s':'');el.classList.toggle('bad',c>me.credits);$('#go').disabled=c>me.credits}
+// imagens: reduz pra no maximo 1920px
+let target=null;
+function setImg(k,url){imgs[k]=url;const d=$('#'+k);if(url){d.classList.add('has');d.innerHTML='<img src="'+url+'"><button class="x" title="Tirar">✕</button>';d.querySelector('.x').onclick=e=>{e.stopPropagation();e.preventDefault();setImg(k,null)}}else{d.classList.remove('has');d.textContent='Clique ou arraste uma imagem'}}
+function readImg(k,f){if(!f||!f.type.startsWith('image/'))return;const r=new FileReader();r.onload=()=>{const im=new Image();im.onload=()=>{const s=Math.min(1,1920/Math.max(im.width,im.height)),c=document.createElement('canvas');c.width=Math.round(im.width*s);c.height=Math.round(im.height*s);c.getContext('2d').drawImage(im,0,0,c.width,c.height);setImg(k,c.toDataURL('image/jpeg',.92))};im.src=r.result};r.readAsDataURL(f)}
+['d1','d2'].forEach(k=>{const d=$('#'+k);d.onclick=e=>{e.preventDefault();target=k;$('#file').click()};
+  d.ondragover=e=>{e.preventDefault();d.classList.add('over')};d.ondragleave=()=>d.classList.remove('over');
+  d.ondrop=e=>{e.preventDefault();d.classList.remove('over');readImg(k,e.dataTransfer.files[0])}});
+$('#file').onchange=()=>{readImg(target,$('#file').files[0]);$('#file').value=''};
+$('#go').onclick=async()=>{
+  const m=M(),b=$('#go');if(!m)return;const prompt=$('#prompt').value.trim();if(prompt.length<3){toast('Escreva o prompt.',1);return}
+  b.disabled=true;b.textContent='Enviando…';
+  try{const d=await api('/api/video',{model:m.id,res,dur:+$('#dur').value,prompt,first:imgs.d1,last:m.last?imgs.d2:null,audio});
+    if(!d.ok)toast(d.msg||'Não deu pra gerar',1);else{jobs.unshift(d.job);setCred(d.credits);render();toast('Enviado! O vídeo aparece aqui quando ficar pronto (1 a 5 min).')}}
+  catch(e){toast('Sem conexão.',1)}
+  b.textContent='Gerar vídeo';cost();
+};
+$('#mkp').onclick=async()=>{const t=$('#ideia').value.trim(),b=$('#mkp');if(t.length<3){toast('Descreva o que deve acontecer.',1);return}
+  b.disabled=true;b.textContent='Escrevendo…';
+  try{const d=await api('/api/prompt',{text:t,image:imgs.d1,dur:+$('#dur').value,last:!!(M()&&M().last&&imgs.d2)});
+    if(!d.ok)toast(d.msg||'Não deu',1);else{$('#prompt').value=d.prompt;if(typeof d.credits==='number')setCred(d.credits);toast('Prompt pronto: confira e gere.')}}catch(e){toast('Sem conexão.',1)}
+  b.disabled=false;b.textContent='✨ Escrever prompt'};
+let pubJob=null,pCk=false,pLoop=false;
+$('#pCk').onclick=()=>{pCk=!pCk;$('#pCk').classList.toggle('on',pCk)};$('#pLoop').onclick=()=>{pLoop=!pLoop;$('#pLoop').classList.toggle('on',pLoop)};
+$('#pNo').onclick=()=>$('#pubM').classList.add('hid');
+function openPub(j){pubJob=j;$('#pName').value=(j.prompt||'').replace(/^static locked-off camera[^.]*\\.\\s*/i,'').slice(0,40);$('#pGrp').value='';$('#pKey').value='';pCk=false;pLoop=false;$('#pCk').classList.remove('on');$('#pLoop').classList.remove('on');$('#pubM').classList.remove('hid');$('#pName').focus()}
+$('#pGo').onclick=async()=>{const j=pubJob,b=$('#pGo');if(!j)return;const v=document.querySelector('[data-vid="'+j.id+'"]');
+  b.disabled=true;b.textContent='Publicando…';
+  try{const d=await api('/api/jobs/'+j.id+'/publish',{name:$('#pName').value,group:$('#pGrp').value,hotkey:$('#pKey').value,ck:pCk,loop:pLoop,w:v&&v.videoWidth,h:v&&v.videoHeight,dur:v&&v.duration});
+    if(!d.ok)toast(d.msg||'Não deu',1);else{$('#pubM').classList.add('hid');toast('Publicado! Já aparece na Biblioteca do Meikam (aba Gerados).');await thumbOf(d.id,d.file);loadLib()}}catch(e){toast('Sem conexão.',1)}
+  b.disabled=false;b.textContent='Publicar'};
+function thumbOf(id,file){return new Promise(res=>{const v=document.createElement('video');v.muted=true;v.preload='auto';v.src=file;
+  const done=()=>{res()};v.onerror=done;v.onloadeddata=()=>{v.currentTime=Math.min(1,(v.duration||2)/2)};
+  v.onseeked=async()=>{try{const c=document.createElement('canvas');c.width=320;c.height=Math.round(320*v.videoHeight/v.videoWidth)||180;c.getContext('2d').drawImage(v,0,0,c.width,c.height);
+    await api('/api/lib/'+id+'/thumb',{image:c.toDataURL('image/jpeg',.82)})}catch(e){}done()};setTimeout(done,15000)})}
+let libItems=[];
+async function loadLib(){if(!me||!me.can_pub){$('#libCard').classList.add('hid');return}$('#libCard').classList.remove('hid');
+  const d=await api('/api/lib');if(!d.ok)return;libItems=d.items;$('#libN').textContent='· '+libItems.length+' vídeo'+(libItems.length===1?'':'s');
+  $('#grps').innerHTML=[...new Set(libItems.map(x=>x.group))].map(g=>'<option value="'+esc(g)+'">').join('');
+  $('#libs').innerHTML=libItems.map(x=>'<div class="li"><div class="t" style="'+(x.thumb?'background-image:url('+x.file.replace('.mp4','.jpg')+')':'')+'"></div><div class="n"><b>'+esc(x.name)+'</b><span>'+esc(x.group)+(x.hotkey?' · tecla '+esc(x.hotkey.toUpperCase()):'')+(x.ck?' · verde':'')+'<br>por '+esc(x.by||'?')+'</span></div>'+(x.mine?'<button class="ghost" data-del="'+x.id+'">Tirar</button>':'')+'</div>').join('')||'<div class="dm" style="color:var(--dm)">Nada publicado ainda. Num vídeo pronto, clique em "Publicar no Meikam".</div>';
+  $('#libs').querySelectorAll('[data-del]').forEach(b=>b.onclick=async()=>{if(!confirm('Tirar da biblioteca do Meikam?'))return;await api('/api/lib/'+b.dataset.del+'/delete',{});loadLib()})}
+async function loadJobs(){const d=await api('/api/jobs');if(d.ok){jobs=d.jobs;render()}}
+async function tick(){if(document.hidden)return;for(const j of jobs.filter(j=>j.status==='queued'||j.status==='running')){
+  try{const d=await api('/api/jobs/'+j.id);if(d.ok){const was=j.status;Object.assign(j,d.job);setCred(d.credits);if(was!==j.status){render();if(j.status==='succeeded')toast('Vídeo pronto!');if(j.status==='failed')toast('Um vídeo falhou: '+(j.error||'')+' — créditos devolvidos.',1)}}}catch(e){}}}
+const esc=s=>String(s||'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const STL={queued:['na fila','run'],running:['gerando…','run'],succeeded:['pronto','ok'],failed:['falhou','bad']};
+function render(){const el=$('#jobs');if(!jobs.length){el.innerHTML='<div class="empty">Seus vídeos aparecem aqui.</div>';return}
+  el.innerHTML=jobs.map(j=>{const s=STL[j.status]||[j.status,''],mn=(models.find(m=>m.id===j.model)||{}).name||j.model;
+    const v=j.status==='succeeded'&&j.video_url?'<video data-vid="'+j.id+'" src="'+esc(j.video_url)+'" controls loop playsinline preload="metadata"></video>':
+      j.status==='failed'?'<div style="padding:16px;text-align:center">'+esc(j.error||'falhou')+(j.refunded?'<br><small>créditos devolvidos</small>':'')+'</div>':'<div class="load"><div class="spin"></div>gerando… pode fechar a página</div>';
+    return '<div class="job"><div class="v">'+v+'</div><div class="b"><div class="m"><span class="st '+s[1]+'">'+s[0]+'</span><span>'+esc(mn)+' · '+j.res+' · '+j.dur+' s · '+j.credits+' créd.</span></div><div class="p">'+esc(j.prompt)+'</div>'+
+      '<div class="acts">'+(j.status==='succeeded'&&j.video_url?'<a class="ghost" href="'+esc(j.video_url)+'" target="_blank" rel="noopener" download>Baixar</a>'+(me&&me.can_pub?'<button class="ghost" data-pub="'+j.id+'">Publicar no Meikam</button>':''):'')+'<button class="ghost" data-re="'+j.id+'">Usar de novo</button></div></div></div>'}).join('');
+  el.querySelectorAll('[data-pub]').forEach(b=>b.onclick=()=>openPub(jobs.find(x=>x.id==b.dataset.pub)));
+  el.querySelectorAll('[data-re]').forEach(b=>b.onclick=()=>{const j=jobs.find(x=>x.id==b.dataset.re);if(!j)return;$('#prompt').value=j.prompt;if(models.some(m=>m.id===j.model))$('#model').value=j.model;res=j.res;$('#dur').value=j.dur;$('#durn').value=j.dur;$('#durl').textContent=j.dur+' s';modelChanged();window.scrollTo({top:0,behavior:'smooth'})})}
+const qc=new URLSearchParams(location.search).get('c');
+if(qc){history.replaceState(null,'',location.pathname);login(qc)}else if(tok)start();else logout();
+})();
+</script></body></html>
+`;
+const ADMIN_HTML = `<!DOCTYPE html>
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Painel do dono</title>
+<style>
+:root{--bg:#0b0b0c;--card:#141416;--ln:#26262a;--tx:#f1f1f1;--dm:#8a8a90;--a:#c8ff2e;--rd:#ff5a64;--ok:#63e0a3}
+*{box-sizing:border-box}html,body{margin:0;background:var(--bg);color:var(--tx);font:14px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+button,input,select{font:inherit;color:inherit}
+.wrap{max-width:1180px;margin:0 auto;padding:22px}
+h1{font-size:19px;margin:0 0 18px}h1 b{color:var(--a)}
+.card{background:var(--card);border:1px solid var(--ln);border-radius:14px;padding:18px;margin-bottom:18px}
+.card h2{margin:0 0 14px;font-size:13px;letter-spacing:.12em;text-transform:uppercase;color:var(--dm);font-weight:600;display:flex;align-items:center;gap:10px}
+.btn{background:var(--a);color:#0b0b0c;border:0;border-radius:10px;padding:9px 16px;font-weight:650;cursor:pointer}
+.ghost{background:none;border:1px solid var(--ln);color:var(--tx);border-radius:9px;padding:6px 10px;cursor:pointer;font-size:12.5px}.ghost:hover{border-color:#444}
+.ghost.red{color:var(--rd)}
+input{background:#0e0e10;border:1px solid var(--ln);border-radius:9px;padding:8px 10px;outline:none;width:100%}
+table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:9px 8px;border-bottom:1px solid var(--ln);vertical-align:middle;font-size:13px}
+th{color:var(--dm);font-weight:500;font-size:12px}
+td input{width:80px;padding:6px 8px}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}@media(max-width:800px){.stats{grid-template-columns:1fr 1fr}}
+.stat{background:#0e0e10;border:1px solid var(--ln);border-radius:12px;padding:12px}.stat small{color:var(--dm);font-size:12px}.stat b{display:block;font-size:22px;margin-top:4px}
+.bar{height:6px;background:#24242a;border-radius:9px;overflow:hidden;margin-top:8px}.bar i{display:block;height:100%;background:var(--a)}
+.new{display:grid;grid-template-columns:2fr 1fr 1fr auto;gap:10px;align-items:end}.new label span{display:block;font-size:12px;color:var(--dm);margin-bottom:5px}
+.codebox{margin-top:14px;padding:14px;border:1px solid var(--a);border-radius:12px;background:rgba(200,255,46,.06);display:none}
+.codebox b{font-size:22px;letter-spacing:.18em;color:var(--a)}.codebox code{display:block;margin-top:6px;color:var(--dm);word-break:break-all}
+.off{opacity:.45}
+.st{padding:2px 8px;border-radius:99px;font-size:11px;font-weight:600;background:#24242a}.st.ok{color:var(--ok)}.st.bad{color:var(--rd)}
+.grid2{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}@media(max-width:800px){.grid2{grid-template-columns:1fr}}
+.grid2 label span{display:block;font-size:12px;color:var(--dm);margin-bottom:5px}
+.mod td input{width:90px}
+.toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:#1d1d21;border:1px solid var(--ln);border-left:3px solid var(--a);padding:11px 16px;border-radius:10px;z-index:9}.toast.bad{border-left-color:var(--rd)}
+.hid{display:none!important}.dm{color:var(--dm);font-size:12px}
+#login{max-width:360px;margin:14vh auto 0}
+</style></head><body>
+<div id="login" class="wrap hid"><h1>Painel do <b>dono</b></h1><p class="dm" id="lgHint"></p><input type="password" id="pw" placeholder="Senha"><div id="pw2box" class="hid"><br><input type="password" id="pw2" placeholder="Repita a senha"></div><br><button class="btn" id="enter" style="width:100%">Entrar</button></div>
+<div id="app" class="wrap hid">
+  <h1>Painel do <b>dono</b> <span class="dm" id="mon"></span></h1>
+  <div class="card"><div class="stats">
+    <div class="stat"><small>Gasto do mês (estimado)</small><b id="sUsd">US$ 0</b><div class="bar"><i id="sBar"></i></div><small id="sCap"></small></div>
+    <div class="stat"><small>Vídeos no mês</small><b id="sN">0</b></div>
+    <div class="stat"><small>Amigos ativos</small><b id="sU">0</b></div>
+    <div class="stat"><small>1 crédito vale</small><b id="sC">US$ 0</b></div>
+  </div></div>
+
+  <div class="card"><h2>Novo amigo</h2>
+    <div class="new"><label><span>Nome</span><input id="nName" placeholder="Ex.: João"></label>
+      <label><span>Créditos agora</span><input id="nCred" type="number" value="50"></label>
+      <label><span>Créditos por mês (0 = não renova)</span><input id="nMon" type="number" value="0"></label>
+      <button class="btn" id="nGo">Criar código</button></div>
+    <div class="codebox" id="codebox">Código de <span id="cbName"></span>: <b id="cbCode"></b><code id="cbLink"></code>
+      <div style="margin-top:10px;display:flex;gap:8px"><button class="ghost" id="cbCopy">Copiar link</button><span class="dm">Anote: depois não dá pra ver o código de novo (só gerar outro).</span></div></div>
+  </div>
+
+  <div class="card"><h2>Amigos</h2><table><thead><tr><th>Nome</th><th>Créditos</th><th>Por mês</th><th>Gasto no mês</th><th>Vídeos</th><th></th></tr></thead><tbody id="users"></tbody></table></div>
+
+  <div class="card"><h2>Configurações</h2>
+    <div class="grid2">
+      <label><span>Valor de 1 crédito (US$)</span><input id="cUsd" type="number" step="0.01"></label>
+      <label><span>Teto do mês pra todos juntos (US$, 0 = sem teto)</span><input id="cCap" type="number" step="1"></label>
+      <label><span>Vídeos ao mesmo tempo por amigo</span><input id="cAct" type="number" min="1" max="10"></label>
+      <label><span>Modelo que escreve os prompts</span><input id="cPm"></label>
+      <label><span>Créditos por prompt escrito (0 = grátis)</span><input id="cPc" type="number" min="0"></label>
+    </div>
+    <h2 style="margin-top:18px">Modelos e preço por segundo (US$)</h2>
+    <table class="mod"><thead><tr><th>Ligado</th><th>Modelo</th><th>480p</th><th>720p</th><th>1080p</th><th>5 s em 720p</th></tr></thead><tbody id="mods"></tbody></table>
+    <p class="dm">Use o preço da sua conta na BytePlus (com uma folga). O site cobra dos amigos em créditos com base nisso.</p>
+    <button class="btn" id="cSave">Salvar configurações</button>
+  </div>
+
+  <div class="card"><h2>Biblioteca do Meikam <span class="dm" id="libUrl" style="text-transform:none;letter-spacing:0"></span></h2><table><thead><tr><th>Nome</th><th>Grupo</th><th>Quem publicou</th><th></th></tr></thead><tbody id="libA"></tbody></table></div>
+  <div class="card"><h2>Últimos vídeos</h2><table><thead><tr><th>Quando</th><th>Quem</th><th>Modelo</th><th>Status</th><th>Créd.</th><th>US$</th><th>Prompt</th></tr></thead><tbody id="jobs"></tbody></table></div>
+</div>
+<script>
+(()=>{
+const $=s=>document.querySelector(s);let tok=localStorage.getItem('gv_adm')||'',S=null;
+function toast(m,bad){const t=document.createElement('div');t.className='toast'+(bad?' bad':'');t.textContent=m;document.body.appendChild(t);setTimeout(()=>t.remove(),3500)}
+async function api(p,b){const r=await fetch(p,{method:b?'POST':'GET',headers:Object.assign({'content-type':'application/json'},tok?{authorization:'Bearer '+tok}:{}),body:b?JSON.stringify(b):undefined});let d={};try{d=await r.json()}catch(e){}
+  if(r.status===401&&p!=='/api/admin/login'){tok='';localStorage.removeItem('gv_adm');show()}return d}
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const usd=v=>'US$ '+(+v||0).toFixed(2);
+function show(){$('#login').classList.toggle('hid',!!tok);$('#app').classList.toggle('hid',!tok);if(tok)load()}
+let setup=false;
+api('/api/admin/status').then(d=>{setup=!!(d&&d.setup);if(setup){$('#lgHint').textContent='Primeira vez: crie a senha do seu painel (mínimo 8 caracteres). Só você vai saber.';$('#pw2box').classList.remove('hid');$('#enter').textContent='Criar senha e entrar'}});
+$('#enter').onclick=async()=>{if(setup&&$('#pw').value!==$('#pw2').value){toast('As senhas não batem',1);return}
+  const d=await api(setup?'/api/admin/setup':'/api/admin/login',{password:$('#pw').value});if(!d.ok){toast(d.msg||'Senha errada',1);return}tok=d.token;localStorage.setItem('gv_adm',tok);show()};
+$('#pw').onkeydown=e=>{if(e.key==='Enter')$('#enter').click()};
+async function load(){const d=await api('/api/admin/state');if(!d.ok)return;S=d;const s=d.settings;
+  $('#mon').textContent='· '+d.month;$('#sUsd').textContent=usd(d.month_usd);$('#sCap').textContent=s.month_cap_usd>0?'teto: '+usd(s.month_cap_usd):'sem teto';
+  $('#sBar').style.width=(s.month_cap_usd>0?Math.min(100,d.month_usd/s.month_cap_usd*100):0)+'%';
+  $('#sN').textContent=d.jobs.filter(j=>j.created.startsWith(d.month)&&j.status!=='failed').length;$('#sU').textContent=d.users.filter(u=>u.active).length;$('#sC').textContent=usd(s.credit_usd);
+  $('#users').innerHTML=d.users.map(u=>'<tr class="'+(u.active?'':'off')+'" data-id="'+u.id+'"><td><b>'+esc(u.name)+'</b></td>'+
+    '<td><input type="number" value="'+u.credits+'" data-f="credits"></td><td><input type="number" value="'+u.monthly+'" data-f="monthly"></td>'+
+    '<td>'+usd(u.usd_month)+'</td><td>'+u.n+'</td><td style="white-space:nowrap"><button class="ghost" data-a="add">+10</button> <button class="ghost" data-a="code">Novo código</button> <button class="ghost" data-a="pub" title="Pode publicar na biblioteca do Meikam">'+(u.can_pub?'Publica: sim':'Publica: não')+'</button> <button class="ghost" data-a="act">'+(u.active?'Bloquear':'Liberar')+'</button> <button class="ghost red" data-a="del">Apagar</button></td></tr>').join('')||'<tr><td colspan="6" class="dm">Nenhum amigo ainda.</td></tr>';
+  document.querySelectorAll('#users tr[data-id]').forEach(tr=>{const id=tr.dataset.id,u=d.users.find(x=>x.id==id);
+    tr.querySelectorAll('input[data-f]').forEach(i=>i.onchange=async()=>{await api('/api/admin/user/'+id,{[i.dataset.f]:+i.value});toast('Salvo');load()});
+    tr.querySelectorAll('[data-a]').forEach(b=>b.onclick=async()=>{const a=b.dataset.a;
+      if(a==='add'){await api('/api/admin/user/'+id,{add:10});load()}
+      if(a==='act'){await api('/api/admin/user/'+id,{active:!u.active});load()}
+      if(a==='pub'){await api('/api/admin/user/'+id,{can_pub:!u.can_pub});load()}
+      if(a==='del'&&confirm('Apagar '+u.name+'? O código dele para de funcionar.')){await api('/api/admin/user/'+id,{delete:1});load()}
+      if(a==='code'&&confirm('Gerar código novo pra '+u.name+'? O antigo para de funcionar.')){const r=await api('/api/admin/user/'+id,{newcode:1});if(r.code)showCode(u.name,r.code)}})});
+  $('#cPm').value=s.prompt_model||'';$('#cPc').value=s.prompt_credits||0;
+  $('#libA').innerHTML=(d.bucket?'':'<tr><td colspan="4" style="color:var(--rd)">A biblioteca (R2) ainda não está ligada.</td></tr>')+(d.lib.map(x=>'<tr><td><b>'+esc(x.name)+'</b></td><td>'+esc(x.group)+(x.ck?' · verde':'')+'</td><td>'+esc(x.by||'?')+'</td><td><button class="ghost red" data-ld="'+x.id+'">Apagar</button></td></tr>').join('')||'<tr><td colspan="4" class="dm">Nada publicado.</td></tr>');
+  document.querySelectorAll('[data-ld]').forEach(b=>b.onclick=async()=>{if(confirm('Apagar da biblioteca do Meikam?')){await api('/api/admin/lib/'+b.dataset.ld+'/delete',{});load()}});
+  $('#libUrl').textContent=location.origin+'/lib/';
+  $('#cUsd').value=s.credit_usd;$('#cCap').value=s.month_cap_usd;$('#cAct').value=s.max_active;
+  $('#mods').innerHTML=Object.entries(s.models).map(([id,m])=>'<tr data-m="'+id+'"><td><input type="checkbox" '+(m.on?'checked':'')+' style="width:auto"></td><td>'+esc(m.name)+'<div class="dm">'+esc(id)+'</div></td>'+
+    ['480p','720p','1080p'].map(r=>'<td>'+(m.price[r]!==undefined?'<input type="number" step="0.01" value="'+m.price[r]+'" data-r="'+r+'">':'—')+'</td>').join('')+'<td>'+Math.ceil((m.price['720p']||0)*5/s.credit_usd)+' créd. ('+usd((m.price['720p']||0)*5)+')</td></tr>').join('');
+  $('#jobs').innerHTML=d.jobs.map(j=>'<tr><td class="dm">'+esc(j.created.slice(5,16).replace('T',' '))+'</td><td>'+esc(j.user||'?')+'</td><td class="dm">'+esc((s.models[j.model]||{}).name||j.model)+' '+j.res+' '+j.dur+'s</td>'+
+    '<td><span class="st '+(j.status==='succeeded'?'ok':j.status==='failed'?'bad':'')+'">'+esc({queued:'na fila',running:'gerando',succeeded:'pronto',failed:'falhou'}[j.status]||j.status)+(j.refunded?' (devolvido)':'')+'</span></td><td>'+j.credits+'</td><td>'+usd(j.usd)+'</td><td class="dm" style="max-width:320px">'+esc(String(j.prompt||'').slice(0,90))+'</td></tr>').join('')||'<tr><td colspan="7" class="dm">Nada ainda.</td></tr>';
+}
+function showCode(name,code){const link=location.origin+'/?c='+code;$('#cbName').textContent=name;$('#cbCode').textContent=code;$('#cbLink').textContent=link;$('#codebox').style.display='block';$('#cbCopy').onclick=()=>{navigator.clipboard.writeText(link);toast('Link copiado')}}
+$('#nGo').onclick=async()=>{const name=$('#nName').value.trim();if(!name){toast('Dê um nome',1);return}
+  const d=await api('/api/admin/user',{name,credits:+$('#nCred').value,monthly:+$('#nMon').value});if(!d.ok){toast(d.msg,1);return}showCode(name,d.code);$('#nName').value='';load()};
+$('#cSave').onclick=async()=>{const models={};document.querySelectorAll('#mods tr[data-m]').forEach(tr=>{const m={on:tr.querySelector('input[type=checkbox]').checked,price:{}};tr.querySelectorAll('input[data-r]').forEach(i=>m.price[i.dataset.r]=+i.value);models[tr.dataset.m]=m});
+  const d=await api('/api/admin/settings',{prompt_model:$('#cPm').value,prompt_credits:+$('#cPc').value,credit_usd:+$('#cUsd').value,month_cap_usd:+$('#cCap').value,max_active:+$('#cAct').value,models});if(d.ok){toast('Configurações salvas');load()}else toast(d.msg,1)};
+show();
+})();
+</script></body></html>
+`;

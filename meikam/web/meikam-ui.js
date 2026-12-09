@@ -5,7 +5,7 @@
 (function () {
 'use strict';
 const DL_URL = 'https://github.com/Artmerico/Meikod/releases/download/meikam/Meikam.zip';
-const LATEST = '1.18.2';            // versao mais nova do Meikam.exe (atualize junto com o VERSION do meikam.py)
+const LATEST = '1.19.0';            // versao mais nova do Meikam.exe (atualize junto com o VERSION do meikam.py)
 
 const CSS = `
 :host{display:block;height:100%;min-height:0;min-width:0;color:var(--tx,#f1f1f1);font-family:var(--fb,'Ubuntu',system-ui,sans-serif);font-size:13px;
@@ -1104,6 +1104,9 @@ function mount(host, opt) {
 
  /* ---------- biblioteca ---------- */
  const LIB=(opt.lib||'https://artmerico.github.io/Meikod/meikam/lib/').replace(/\/?$/,'/');
+ const GER_LIB='https://gerador.group-estudacarai.workers.dev/lib/';   // biblioteca do site gerador de vídeos (o que os amigos publicam)
+ const LIBS=[LIB].concat(GER_LIB.startsWith('https://')?[GER_LIB]:[]);
+ const B=it=>(it&&it.base)||LIB;
  let libItems=null,lpvItem=null,libLoading=false,libCat=null,lpvOpt=null;
  $('#list').addEventListener('pointerdown',e=>{if(!e.target.closest('.item')&&sel)select(null,false)});
  $$('#tabs2 b').forEach(b=>b.onclick=()=>setTab(b.dataset.t));
@@ -1113,7 +1116,9 @@ function mount(host, opt) {
  }
  async function loadLib(force){
    if((libItems&&!force)||libLoading)return;libLoading=true;const w=$('#libw');
-   try{const r=await fetch(LIB+'biblioteca.json?t='+Date.now(),{cache:'no-store'});const j=await r.json();libItems=(j.items||j||[]).filter(x=>x&&(x.file||x.type==='pack'))}
+   try{const all=await Promise.all(LIBS.map(async(base,i)=>{try{const r=await fetch(base+'biblioteca.json?t='+Date.now(),{cache:'no-store'});const j=await r.json();
+       return (j.items||j||[]).filter(x=>x&&(x.file||x.type==='pack')).map(x=>Object.assign(x,{base}))}catch(e){if(i===0)throw e;return []}}));
+     libItems=[].concat(...all)}
    catch(e){libLoading=false;w.innerHTML='<div class="lmsg">Não consegui abrir a biblioteca. Confira a internet.<br><button class="mini" id="libRe" style="margin-top:10px">Tentar de novo</button></div>';$('#libRe').onclick=()=>loadLib(true);return}
    libLoading=false;libLink();
    if(!libItems.length){w.innerHTML='<div class="lmsg">A biblioteca ainda está vazia.</div>';return}
@@ -1128,7 +1133,7 @@ function mount(host, opt) {
    let k=0;
    groups.forEach(g=>{const gi=its.filter(o=>(o.x.group||'')===g);
      h+='<section class="lgs">'+(g?`<div class="lgh"><b>${esc(g)}</b><span>${gi.length} ${gi.length>1?'itens':'item'}</span></div>`:'');
-     h+='<div class="lgrid">'+gi.map(({x,n})=>`<div class="lc${x.type==='pack'?' pk':''}" data-n="${n}" style="animation-delay:${(k++)*35}ms"><div class="im" style="background-image:url('${LIB+esc(x.thumb||x.file)}')"><span class="ty">${x.type==='pack'?'pack · '+(x.layers||[]).length+' camadas':x.type==='video'?((x.props&&x.props.loop)?'loop':'1 vez'):'imagem'}${x.dur?' · '+Math.round(x.dur)+'s':''}</span><button class="ad" data-add title="Adicionar à cena">${ico('plus',13,2.4)}</button></div><div class="nm">${esc(x.name)}</div></div>`).join('')+'</div></section>'});
+     h+='<div class="lgrid">'+gi.map(({x,n})=>`<div class="lc${x.type==='pack'?' pk':''}" data-n="${n}" style="animation-delay:${(k++)*35}ms"><div class="im" style="background-image:url('${B(x)+esc(x.thumb||x.file)}')"><span class="ty">${x.type==='pack'?'pack · '+(x.layers||[]).length+' camadas':x.type==='video'?((x.props&&x.props.loop)?'loop':'1 vez'):'imagem'}${x.dur?' · '+Math.round(x.dur)+'s':''}</span><button class="ad" data-add title="Adicionar à cena">${ico('plus',13,2.4)}</button></div><div class="nm">${esc(x.name)}</div></div>`).join('')+'</div></section>'});
    w.innerHTML=h;
    w.querySelectorAll('[data-cat]').forEach(b=>b.onclick=()=>{libCat=b.dataset.cat;closeLpv();renderLib()});
    w.querySelectorAll('.lc').forEach(c=>{const it=libItems[+c.dataset.n];
@@ -1137,10 +1142,10 @@ function mount(host, opt) {
      c.title='Clique: ver · Duplo clique: colocar na cena'});
  }
  function openLpv(it){
-   lpvItem=it;const m=$('#lpvM'),u=LIB+(it.file||'');
+   lpvItem=it;const m=$('#lpvM'),u=B(it)+(it.file||'');
    if(it.type==='pack'){
      const ls=packLayers(it);
-     m.innerHTML='<div class="pkv">'+ls.map(o=>`<div class="pkl"><div class="im" style="background-image:url('${LIB+esc(o.it.thumb||o.it.file)}')"></div><div class="tx"><b>${esc(o.it.name)}</b><small>${o.props.trigger==='always'?'aparece sempre':(o.props.hotkey?'tecla <kbd>'+esc(keyLabel(o.props.hotkey))+'</kbd>':'aparece sozinho')}${o.props.loop?' · loop':''}${o.then?' · quando acaba → '+esc(o.then.name):''}</small></div></div>`).join('')+'</div>';
+     m.innerHTML='<div class="pkv">'+ls.map(o=>`<div class="pkl"><div class="im" style="background-image:url('${B(o.it)+esc(o.it.thumb||o.it.file)}')"></div><div class="tx"><b>${esc(o.it.name)}</b><small>${o.props.trigger==='always'?'aparece sempre':(o.props.hotkey?'tecla <kbd>'+esc(keyLabel(o.props.hotkey))+'</kbd>':'aparece sozinho')}${o.props.loop?' · loop':''}${o.then?' · quando acaba → '+esc(o.then.name):''}</small></div></div>`).join('')+'</div>';
      $('#lpvT').innerHTML=esc(it.group)+' · '+esc(it.name)+`<small>${esc(it.desc||'')}</small>`;
      $('#lpvA').innerHTML=ico('plus',13,2.4)+'Usar na cena';$('#lpvO').innerHTML='<div class="mkh">Já vem tudo configurado. Dá pra trocar as teclas depois em cada camada.</div>';lpvOpt=null;
      $$('#libw .lc').forEach(c=>c.classList.toggle('on',libItems[+c.dataset.n]===it));$('#lpv').classList.add('on');return}
@@ -1167,7 +1172,7 @@ function mount(host, opt) {
  $('#lpvA').onclick=()=>{if(lpvItem)libAdd(lpvItem,$('#lpvA'))};
  const libById=id=>libItems.find(x=>x.id===id);
  function libLink(){   // liga camadas antigas aos itens da biblioteca (pela mascara ligada)
-   const map={};libItems.forEach(x=>{if(x.file)map[x.file.replace(/[^A-Za-z0-9._-]/g,'_')]={lib:x.id,mlink:(x.props&&x.props.mlink)||''}});
+   const map={};libItems.forEach(x=>{if(x.file)map[(B(x)===LIB?'':'ger_')+x.file.replace(/[^A-Za-z0-9._-]/g,'_')]={lib:x.id,mlink:(x.props&&x.props.mlink)||''}});
    api('/api/lib_link','POST',{map}).then(()=>{sig='';poll()}).catch(()=>{});
  }
  function packLayers(pk){   // [{it,props,then}] de tras pra frente
@@ -1177,7 +1182,7 @@ function mount(host, opt) {
  }
  async function libPack(list,btn,label){
    if(btn.classList.contains('busy'))return;btn.classList.add('busy');toast('Baixando <b>'+esc(label)+'</b>…');
-   const items=list.map(o=>({ref:o.it.id,url:LIB+o.it.file,name:(o.it.group?o.it.group+' · ':'')+o.it.name,props:o.props,then:o.thenId||''}));
+   const items=list.map(o=>({ref:o.it.id,url:B(o.it)+o.it.file,name:(o.it.group?o.it.group+' · ':'')+o.it.name,props:o.props,then:o.thenId||''}));
    let r={};try{r=await api('/api/lib_pack','POST',{items},300000)}catch(e){}
    btn.classList.remove('busy');
    if(!r.ok){toast(esc(r.msg||'Não deu pra adicionar'),'bad',5000);return}
@@ -1198,7 +1203,7 @@ function mount(host, opt) {
    if(props.folder===undefined&&it.group)props.folder=it.group;                // e ficam na mesma pasta
    if(opt2){props.trigger=opt2.trigger;if(it.type==='video')props.loop=opt2.loop}
    const nm=(it.group?it.group+' · ':'')+it.name;
-   let r={};try{r=await api('/api/lib_add','POST',{url:LIB+it.file,lib:it.id,name:nm,props,bottom:opt2?opt2.bottom:!!it.bottom},180000)}catch(e){}
+   let r={};try{r=await api('/api/lib_add','POST',{url:B(it)+it.file,lib:it.id,name:nm,props,bottom:opt2?opt2.bottom:!!it.bottom},180000)}catch(e){}
    btn.classList.remove('busy');
    if(!r.ok){toast(esc(r.msg||'Não deu pra adicionar'),'bad',5000);return}
    closeLpv();sig='';await poll();setTab('lay');select(r.id,true);

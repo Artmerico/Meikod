@@ -40,7 +40,7 @@ try:
 except Exception:
     HAVE_KB = False
 
-VERSION = "1.18.2"
+VERSION = "1.19.0"
 VIDEO_EXT = (".mp4", ".mov", ".webm", ".avi", ".mkv", ".m4v")
 
 # ---------------- arquivos (aceitam acento no caminho) --------------------------
@@ -2130,12 +2130,14 @@ def upload():
     return jsonify(ok=True, ids=ids)
 
 LIB_PREFIX = os.environ.get("MEIKAM_LIB_PREFIX") or "https://artmerico.github.io/Meikod/meikam/lib/"
+GER_PREFIX = "https://gerador.group-estudacarai.workers.dev/lib/"          # biblioteca do site gerador (videos que os amigos publicam)
 
 def lib_fetch(url):
     """baixa um arquivo da biblioteca (uma vez so). devolve (caminho, erro)"""
-    if not url.startswith(LIB_PREFIX) or ".." in url:
+    pre = next((p for p in (LIB_PREFIX, GER_PREFIX) if p.startswith("https://") and url.startswith(p)), None)
+    if not pre or ".." in url:
         return None, "endereco da biblioteca invalido"
-    fn = re.sub(r"[^A-Za-z0-9._-]", "_", url[len(LIB_PREFIX):])
+    fn = ("ger_" if pre == GER_PREFIX else "") + re.sub(r"[^A-Za-z0-9._-]", "_", url[len(pre):])
     libdir = os.path.join(MIDIA, "biblioteca")
     os.makedirs(libdir, exist_ok=True)
     dst = os.path.join(libdir, fn)
