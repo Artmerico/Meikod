@@ -627,7 +627,7 @@ function mount(host, opt) {
      }
      let s;try{s=await api('/api/state',null,undefined,ms)}finally{probing=false}
      if(!s||s.engine!=='meikam')throw 0;
-     if(!connected){connected=true;if(s.version)LS.set('mk_ver',s.version);suMode='';permBox('granted');showView(true);frameLoop();setTimeout(layout,30);if(firstConn&&!opt.standalone)toast('Meikam conectado','ok');firstConn=false;sig='';scSig=''}
+     if(!connected){connected=true;if(s.version)LS.set('mk_ver',s.version);suMode='';permBox('granted');showView(true);frameLoop();setTimeout(layout,30);if(firstConn&&!opt.standalone)toast('Meikam conectado','ok');firstConn=false;sig='';scSig='';setTimeout(autoLib,1500)}
      if(Date.now()<busyUntil||drag||ldrag){S.live=s.live;S.warn=s.warn;S.ometv=s.ometv;S.stats=s.stats;S.rec=s.rec;topbar();return}
      const sz=(s.W!==S.W||s.H!==S.H),chg=s.scene!==S.scene;S=s;
      if(chg){sel=null;openId=null;sig=''}
@@ -1189,6 +1189,31 @@ function mount(host, opt) {
    closeLpv();sig='';await poll();setTab('lay');
    const keys=list.filter(o=>o.props.hotkey&&!(r.clash||[]).includes(o.props.hotkey)).map(o=>'<kbd>'+esc(keyLabel(o.props.hotkey))+'</kbd> '+esc(o.it.name)).join(' · ');
    toast('<b>'+esc(label)+'</b> na cena.'+(keys?' '+keys:'')+((r.clash||[]).length?'<br>Tecla já usada, ficou sem: '+r.clash.map(k=>esc(keyLabel(k))).join(', '):''),'ok',8000);
+ }
+ // itens novos da biblioteca entram sozinhos na cena (escondidos ate apertar a tecla deles).
+ // Se a pessoa tirar um da cena, ele nao volta (fica anotado em mk_auto).
+ let autoBusy=false;
+ async function autoLib(){
+   if(autoBusy||!connected)return;autoBusy=true;
+   try{
+     if(!libItems)await loadLib();
+     if(!libItems||!S||!S.layers)return;
+     const key='mk_auto_'+(S.scene||'0');let done=[];try{done=JSON.parse(LS.get(key)||'[]')}catch(e){done=[]}
+     const have=new Set(S.layers.map(l=>l.lib).filter(Boolean));
+     const novos=libItems.filter(it=>B(it)===LIB&&it.file&&it.type!=='pack'&&it.props&&it.props.trigger==='hotkey'&&!have.has(it.id)&&!done.includes(it.id));
+     if(!novos.length)return;
+     const nomes=[];
+     for(const it of novos){
+       const props=Object.assign({},it.props);
+       if(props.excl===undefined&&it.group)props.excl=it.group.toLowerCase();
+       if(props.folder===undefined&&it.group)props.folder=it.group;
+       const nm=(it.group?it.group+' · ':'')+it.name;
+       let r={};try{r=await api('/api/lib_add','POST',{url:B(it)+it.file,lib:it.id,name:nm,props,bottom:!!it.bottom},180000)}catch(e){}
+       if(r.ok){done.push(it.id);nomes.push(nm+(props.hotkey?' <kbd>'+esc(keyLabel(props.hotkey))+'</kbd>':''))}
+     }
+     LS.set(key,JSON.stringify(done));
+     if(nomes.length){sig='';await poll();toast('Novos na cena: '+nomes.join(' · '),'ok',8000)}
+   }finally{autoBusy=false}
  }
  async function libAdd(it,btn){
    if(it.type==='pack'){libPack(packLayers(it),btn,(it.group?it.group+' · ':'')+it.name);return}
