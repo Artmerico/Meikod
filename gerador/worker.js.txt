@@ -12,7 +12,7 @@ const DEFAULT_MODELS = {
   'dreamina-seedance-2-5-260628': { name: 'Seedance 2.5', on: true, min: 4, max: 30, last: true, audio: true, price: { '480p': 0.11, '720p': 0.24, '1080p': 0.60 } },
 };
 const DEFAULT_SETTINGS = { credit_usd: 0.05, month_cap_usd: 30, max_active: 2, models: DEFAULT_MODELS,
-  prompt_model: 'seed-1-6-250915', prompt_credits: 0 };
+  prompt_model: 'seed-1-6-250915', prompt_credits: 0, fx_manual: 0 };
 
 // regras que fazem o vídeo sair certo (aprendidas na prática)
 const PROMPT_SYS = `You write prompts for an image-to-video AI model (Seedance). The user describes in Portuguese what should happen; an image of the first frame may be attached.
@@ -66,6 +66,23 @@ async function getSettings(env) {
   // todos os Seedance 2.x aceitam primeiro+último quadro e até 9 imagens de referência
   for (const m of Object.values(out.models)) { m.last = true; m.refs = 9; }
   return out;
+}
+// cotação do dólar em reais: automática (atualiza a cada 6 h) ou fixa pelo painel
+async function getFx(env, s) {
+  if (s.fx_manual > 0) return { rate: s.fx_manual, auto: false };
+  let c = null;
+  try { const r = await env.DB.prepare('SELECT v FROM settings WHERE k = ?').bind('fx').first(); c = r ? JSON.parse(r.v) : null; } catch (e) { c = null; }
+  if (c && c.rate > 0 && Date.now() - c.t < 6 * 3600e3) return { rate: c.rate, auto: true, t: c.t };
+  try {
+    const r = await fetch('https://economia.awesomeapi.com.br/json/last/USD-BRL', { cf: { cacheTtl: 3600 } });
+    const d = await r.json(); const rate = Number(d && d.USDBRL && d.USDBRL.bid);
+    if (rate > 1 && rate < 50) {
+      c = { rate: Math.round(rate * 1e4) / 1e4, t: Date.now() };
+      await env.DB.prepare('INSERT INTO settings (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v').bind('fx', JSON.stringify(c)).run();
+      return { rate: c.rate, auto: true, t: c.t };
+    }
+  } catch (e) {}
+  return { rate: (c && c.rate) || 5.5, auto: true, t: c && c.t, stale: true };
 }
 async function saveSettings(env, s) {
   await env.DB.prepare('INSERT INTO settings (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v').bind('main', JSON.stringify(s)).run();
@@ -211,6 +228,7 @@ async function api(req, env, url) {
   const s = await getSettings(env);
 
   if (p === '/api/me') return J({ ok: true, id: u.id, name: u.name, credits: u.credits, monthly: u.monthly, models: publicModels(s),
+    credit_usd: s.credit_usd, brl: (await getFx(env, s)).rate,
     can_pub: !!u.can_pub && !!env.BUCKET, prompt_credits: s.prompt_credits || 0 });
 
   if (p === '/api/prompt' && req.method === 'POST') {
@@ -375,7 +393,7 @@ async function admin(req, env, p, body) {
         (SELECT COALESCE(SUM(usd),0) FROM jobs j WHERE j.user_id = u.id AND j.created >= ? AND j.refunded = 0 AND j.status != 'failed') AS usd_month
         FROM users u ORDER BY u.id`).bind(month() + '-01').all();
     const js = await env.DB.prepare('SELECT j.*, u.name AS uname FROM jobs j LEFT JOIN users u ON u.id = j.user_id ORDER BY j.id DESC LIMIT 60').all();
-    return J({ ok: true, settings: s, month: month(), month_usd: await monthUsd(env),
+    return J({ ok: true, settings: s, fx: await getFx(env, s), month: month(), month_usd: await monthUsd(env),
       users: (us.results || []).map((x) => ({ id: x.id, name: x.name, credits: x.credits, monthly: x.monthly, active: !!x.active, can_pub: !!x.can_pub, n: x.n, usd_month: x.usd_month, created: x.created })),
       lib: ((await env.DB.prepare('SELECT l.*, u.name AS uname FROM lib l LEFT JOIN users u ON u.id = l.user_id ORDER BY l.created DESC LIMIT 200').all()).results || [])
         .map((x) => ({ id: x.id, name: x.name, group: x.grp, by: x.uname, ck: !!x.ck, created: x.created })), bucket: !!env.BUCKET,
@@ -421,6 +439,7 @@ async function admin(req, env, p, body) {
     if ('month_cap_usd' in body) n.month_cap_usd = Math.max(0, Number(body.month_cap_usd) || 0);
     if ('prompt_model' in body) n.prompt_model = String(body.prompt_model || '').trim().slice(0, 80) || DEFAULT_SETTINGS.prompt_model;
     if ('prompt_credits' in body) n.prompt_credits = Math.max(0, Math.round(Number(body.prompt_credits) || 0));
+    if ('fx_manual' in body) n.fx_manual = Math.max(0, Math.min(50, Number(body.fx_manual) || 0));
     if ('max_active' in body) n.max_active = Math.max(1, Math.min(10, Math.round(Number(body.max_active) || 2)));
     if (body.models && typeof body.models === 'object') {
       n.models = Object.assign({}, s.models);
@@ -767,6 +786,9 @@ td .dm,.dm{color:#8a8a8a;font-size:11.5px}
 .codebox .c{font-family:var(--fm);font-size:32px;font-weight:700;letter-spacing:.22em;margin:4px 0 10px}
 .codebox code{display:block;background:rgba(0,0,0,.1);padding:9px 12px;font-size:12.5px;word-break:break-all;font-family:var(--fm);font-weight:700}
 .codebox p{margin:10px 0 0;font-size:12px;color:#3d4d00}
+.costc .brl{font-family:var(--fm);font-size:14px;font-weight:700;color:#0d0d0d;background:var(--a);display:inline-block;padding:3px 10px;margin:2px 0 8px;letter-spacing:.04em}
+.tile i{font-style:normal;font-family:var(--fm);font-size:10.5px;color:#444;letter-spacing:.04em}.tile.lime i{color:#3d4d00}
+.row .cr{text-align:right}.row .cr em{display:block;font-style:normal;font-family:var(--fm);font-size:10.5px;font-weight:400;color:#555;letter-spacing:.02em}.row.sel .cr em{color:#2c3a00}
 </style></head><body>
 <div class="bgword">MEIKAM · MEIKAM · MEIKAM · MEIKAM · MEIKAM · MEIKAM · </div>
 <svg width="0" height="0" style="position:absolute"><defs>
@@ -792,7 +814,7 @@ td .dm,.dm{color:#8a8a8a;font-size:11.5px}
     <div class="logo"><svg class="mk"><use href="#mk"/></svg><div><b>Meikam</b><small>GERADOR DE VÍDEOS</small></div></div>
     <nav class="nav" id="nav"><b data-t="gen" class="on">Gerar</b><b data-t="vids">Meus vídeos <i id="nV">0</i></b><b data-t="lib" id="navLib">Biblioteca</b></nav>
     <div class="me">
-      <span class="credchip"><span>Créditos</span><b id="cred">0</b></span>
+      <span class="credchip"><span>Créditos</span><span id="credR" style="color:#fff;letter-spacing:.04em"></span><b id="cred">0</b></span>
       <span class="av" id="av">?</span>
       <button class="ico" id="out" title="Sair"><svg><use href="#out"/></svg></button>
     </div>
@@ -838,9 +860,9 @@ td .dm,.dm{color:#8a8a8a;font-size:11.5px}
       <aside class="side">
         <div class="costc">
           <span class="lbl">Este vídeo custa</span>
-          <div class="big" id="cbig">0<small>créditos</small></div>
+          <div class="big" id="cbig">0<small>créditos</small></div><div class="brl" id="cbrl"></div>
           <div class="sum" id="csum"></div>
-          <div class="tiles"><div class="tile"><small>Seus créditos</small><b id="tC">0</b></div><div class="tile lime"><small>Depois</small><b id="tA">0</b></div><div class="tile"><small>Dá mais</small><b id="tN">0</b></div></div>
+          <div class="tiles"><div class="tile"><small>Seus créditos</small><b id="tC">0</b><i id="tCr"></i></div><div class="tile lime"><small>Depois</small><b id="tA">0</b><i id="tAr"></i></div><div class="tile"><small>Dá mais</small><b id="tN">0</b><i>vídeos assim</i></div></div>
           <div class="bar" id="cbar"><i></i></div>
           <button class="pill lime go" id="go">Gerar vídeo</button>
           <div class="warn hid" id="cwarn">Créditos insuficientes. Fale com o dono do site.</div>
@@ -884,6 +906,7 @@ td .dm,.dm{color:#8a8a8a;font-size:11.5px}
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
 let tok=localStorage.getItem('gv_tok')||'',me=null,models=[],model=null,res='720p',ratio='adaptive',ratioUser=false,mode='frames',audio=false,timer=null;
 let img={first:null,last:null},refs=[],jobs=[],sel=null,vf='all';
+const R=c=>me&&me.brl?(c*me.credit_usd*me.brl).toLocaleString('pt-BR',{style:'currency',currency:'BRL'}):'';
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 function toast(m,bad){const t=document.createElement('div');t.className='toast'+(bad?' bad':'');t.textContent=m;document.body.appendChild(t);setTimeout(()=>t.remove(),bad?6500:3500)}
 async function api(p,b){const r=await fetch(p,{method:b?'POST':'GET',headers:Object.assign({'content-type':'application/json'},tok?{authorization:'Bearer '+tok}:{}),body:b?JSON.stringify(b):undefined});
@@ -909,7 +932,7 @@ async function start(){
   setCred(d.credits);sync();drawSlots();loadJobs();clearInterval(timer);timer=setInterval(tick,6000);
 }
 const M=()=>models.find(m=>m.id===model)||models[0];
-function setCred(c){me.credits=c;$('#cred').textContent=c;cost()}
+function setCred(c){me.credits=c;$('#cred').textContent=c;$('#credR').textContent=R(c);cost()}
 // opções
 function segPick(id,v){$$('#'+id+' b').forEach(b=>b.classList.toggle('on',b.dataset.v===v))}
 $$('#mode b').forEach(b=>b.onclick=()=>{mode=b.dataset.v;sync()});
@@ -937,7 +960,7 @@ function price(){const m=M();if(!m||!m.per[res])return 0;return Math.max(1,Math.
 function cost(){if(!me)return;const c=price(),m=M(),ok=c<=me.credits,left=me.credits-c;
   $('#cbig').innerHTML=c+'<small>crédito'+(c>1?'s':'')+'</small>';
   $('#csum').textContent=m?m.name+' · '+res+' · '+$('#dur').value+' s · '+(ratio==='adaptive'?'formato da imagem':ratio)+(audio&&m.audio?' · com som':''):'';
-  $('#tC').textContent=me.credits;$('#tA').textContent=ok?left:'—';$('#tN').textContent=c?Math.floor(me.credits/c)+'×':'—';
+  $('#cbrl').textContent=c?'≈ '+R(c)+' em reais':'';$('#tC').textContent=me.credits;$('#tCr').textContent=R(me.credits);$('#tA').textContent=ok?left:'—';$('#tAr').textContent=ok?R(left):'';$('#tN').textContent=c?Math.floor(me.credits/c)+'×':'—';
   $('#cbar').classList.toggle('bad',!ok);$('#cbar i').style.width=(me.credits?Math.min(100,c/me.credits*100):100)+'%';
   $('#go').disabled=!ok;$('#cwarn').classList.toggle('hid',ok)}
 // imagens
@@ -986,18 +1009,18 @@ const short=p=>String(p||'').replace(/^static locked-off camera[^.]*\\.\\s*/i,''
 const thumb=j=>j.status==='succeeded'&&j.video_url?'<video src="'+esc(j.video_url)+'#t=0.5" muted preload="metadata"></video>':(j.status==='failed'?'<span style="color:var(--rd)">✕</span>':'<span class="spin"></span>');
 function renderAll(){$('#nV').textContent=jobs.length;renderMini();if(!$('#t-vids').classList.contains('hid'))renderVids()}
 function renderMini(){const el=$('#mini');const l=jobs.slice(0,4);
-  el.innerHTML=l.map(j=>{const s=STL[j.status]||[j.status,''];return '<div class="mrow" data-j="'+j.id+'"><div class="th">'+thumb(j)+'</div><div class="tx"><div>'+esc(short(j.prompt))+'</div><small>'+esc(MN(j.model))+' · '+j.res+' · '+j.dur+' s</small></div><span class="st '+s[1]+'">'+s[0]+'</span></div>'}).join('')||'<div class="empty" style="padding:24px 10px">Seus vídeos aparecem aqui.</div>';
+  el.innerHTML=l.map(j=>{const s=STL[j.status]||[j.status,''];return '<div class="mrow" data-j="'+j.id+'"><div class="th">'+thumb(j)+'</div><div class="tx"><div>'+esc(short(j.prompt))+'</div><small>'+esc(MN(j.model))+' · '+j.res+' · '+j.dur+' s · '+R(j.credits)+'</small></div><span class="st '+s[1]+'">'+s[0]+'</span></div>'}).join('')||'<div class="empty" style="padding:24px 10px">Seus vídeos aparecem aqui.</div>';
   el.querySelectorAll('[data-j]').forEach(r=>r.onclick=()=>{sel=+r.dataset.j;tab('vids')})}
 function renderVids(){const cnt={all:jobs.length,run:jobs.filter(j=>j.status==='queued'||j.status==='running').length,ok:jobs.filter(j=>j.status==='succeeded').length};
   $('#fa').textContent=cnt.all;$('#fr').textContent=cnt.run;$('#fo').textContent=cnt.ok;
   const l=jobs.filter(j=>vf==='all'||(vf==='ok'?j.status==='succeeded':(j.status==='queued'||j.status==='running')));
   if(!l.some(j=>j.id===sel))sel=l[0]?l[0].id:null;
-  $('#vlist').innerHTML=l.map(j=>{const s=STL[j.status]||[j.status,''];return '<div class="row'+(j.id===sel?' sel':'')+'" data-j="'+j.id+'"><div class="th">'+thumb(j)+'</div><div class="tx"><b>'+esc(short(j.prompt)||'(sem prompt)')+'</b><small>'+ago(j.created)+' · '+j.res+' · '+j.dur+' s</small></div><span class="st '+s[1]+'">'+s[0]+'</span><span class="cr"><small>✦</small>'+j.credits+'</span></div>'}).join('')||'<div class="empty">Nada aqui ainda.</div>';
+  $('#vlist').innerHTML=l.map(j=>{const s=STL[j.status]||[j.status,''];return '<div class="row'+(j.id===sel?' sel':'')+'" data-j="'+j.id+'"><div class="th">'+thumb(j)+'</div><div class="tx"><b>'+esc(short(j.prompt)||'(sem prompt)')+'</b><small>'+ago(j.created)+' · '+j.res+' · '+j.dur+' s</small></div><span class="st '+s[1]+'">'+s[0]+'</span><span class="cr"><small>✦</small>'+j.credits+'<em>'+R(j.credits)+'</em></span></div>'}).join('')||'<div class="empty">Nada aqui ainda.</div>';
   $$('#vlist [data-j]').forEach(r=>r.onclick=()=>{sel=+r.dataset.j;renderVids()});
   const j=jobs.find(x=>x.id===sel),dt=$('#vdet');
   if(!j){dt.innerHTML='<div class="empty">Gere seu primeiro vídeo na aba <b style="color:var(--a)">Gerar</b>.</div>';return}
   const s=STL[j.status]||[j.status,''],ok=j.status==='succeeded'&&j.video_url;
-  dt.innerHTML='<div class="hd"><div><span class="lbl">Vídeo</span><div class="num"># '+j.id+' <span class="st '+s[1]+'" style="vertical-align:middle;font-size:11px">'+s[0]+'</span></div></div><div><span class="lbl">Modelo</span><div style="font-size:16px;font-weight:600;margin-top:6px">'+esc(MN(j.model))+'</div></div><div><span class="lbl">Custo</span><div class="num">'+j.credits+'<small>créd.</small></div></div></div>'+
+  dt.innerHTML='<div class="hd"><div><span class="lbl">Vídeo</span><div class="num"># '+j.id+' <span class="st '+s[1]+'" style="vertical-align:middle;font-size:11px">'+s[0]+'</span></div></div><div><span class="lbl">Modelo</span><div style="font-size:16px;font-weight:600;margin-top:6px">'+esc(MN(j.model))+'</div></div><div><span class="lbl">Custo</span><div class="num">'+j.credits+'<small>créd.</small></div></div><div><span class="lbl">Em reais</span><div class="num" style="color:var(--a)">'+R(j.credits)+'</div></div></div>'+
     '<div class="player">'+(ok?'<video data-vid="'+j.id+'" src="'+esc(j.video_url)+'" controls loop playsinline preload="metadata"></video>':j.status==='failed'?'<div style="padding:20px">'+esc(j.error||'falhou')+(j.refunded?'<br><small style="color:var(--ok)">créditos devolvidos</small>':'')+'</div>':'<div style="display:grid;place-items:center;gap:10px"><span class="spin" style="width:30px;height:30px"></span>gerando… pode fechar a página</div>')+'</div>'+
     '<div class="ptxt">'+esc(j.prompt)+'</div>'+
     '<div class="acts"><span class="lbl" style="padding-left:10px">'+j.res+' · '+j.dur+' s · '+ago(j.created)+'</span><span class="sp"></span>'+
@@ -1334,14 +1357,14 @@ td .dm,.dm{color:#8a8a8a;font-size:11.5px}
     <div class="ttl"><h1>Visão <em>geral</em></h1><span class="lbl" id="mon"></span><span class="sp"></span><button class="pill lime" id="newBtn"><svg><use href="#plus"/></svg>Novo amigo</button></div>
     <div class="over">
       <div class="card"><div class="stats">
-        <div><span class="lbl">Gasto do mês (estimado)</span><div class="num"><small>US$</small><span id="sUsd">0</span></div></div>
+        <div><span class="lbl">Gasto do mês (estimado)</span><div class="num" id="sBrl">R$ 0</div><span class="lbl" id="sUsd" style="text-transform:none"></span></div>
         <div><span class="lbl">Vídeos no mês</span><div class="num" id="sN">0</div></div>
-        <div><span class="lbl">Créditos com os amigos</span><div class="num" id="sCr">0</div></div>
+        <div><span class="lbl">Créditos com os amigos</span><div class="num" id="sCr">0</div><span class="lbl" id="sCrR" style="text-transform:none"></span></div>
       </div>
         <div class="track"><span class="lbl" id="sCapL">teto</span><div class="bar"><i id="sBar"></i></div><span class="lbl" id="sCap"></span></div>
         <div style="display:flex;align-items:center;gap:12px;margin-top:16px"><div class="avs" id="avs" style="margin:0"></div><span class="lbl" id="sU"></span></div>
       </div>
-      <div class="card mcard"><span class="lbl">1 crédito vale</span><div class="num"><small>US$</small><span id="sC">0</span></div>
+      <div class="card mcard"><span class="lbl">1 crédito vale</span><div class="num"><span id="sCb">R$ 0</span> <small>US$</small><span id="sC" style="font-size:18px">0</span></div><span class="lbl" id="sFx" style="text-transform:none"></span>
         <div class="mtiles" id="mtiles"></div></div>
     </div>
 
@@ -1355,7 +1378,7 @@ td .dm,.dm{color:#8a8a8a;font-size:11.5px}
 
   <section id="t-vids" class="hid">
     <div class="ttl"><h1><em>Vídeos</em></h1><span class="sp"></span><span class="lbl">últimos 60</span></div>
-    <div class="dk tbl" style="overflow:auto"><table><thead><tr><th>Quando</th><th>Quem</th><th>Modelo</th><th>Status</th><th>Créd.</th><th>US$</th><th>Prompt</th></tr></thead><tbody id="jobs"></tbody></table></div>
+    <div class="dk tbl" style="overflow:auto"><table><thead><tr><th>Quando</th><th>Quem</th><th>Modelo</th><th>Status</th><th>Créd.</th><th>R$</th><th>Prompt</th></tr></thead><tbody id="jobs"></tbody></table></div>
   </section>
 
   <section id="t-lib" class="hid">
@@ -1368,7 +1391,8 @@ td .dm,.dm{color:#8a8a8a;font-size:11.5px}
   <section id="t-cfg" class="hid">
     <div class="ttl"><h1><em>Configurações</em></h1><span class="sp"></span><button class="pill lime" id="cSave">Salvar configurações</button></div>
     <div class="cfg">
-      <label><span class="lbl">Valor de 1 crédito (US$)</span><input id="cUsd" type="number" step="0.01"></label>
+      <label><span class="lbl">Valor de 1 crédito (US$)</span><input id="cUsd" type="number" step="0.01"><span class="lbl" id="cUsdR" style="text-transform:none"></span></label>
+      <label><span class="lbl">Cotação do dólar em R$ (0 = automática)</span><input id="cFx" type="number" step="0.01" min="0"><span class="lbl" id="cFxR" style="text-transform:none"></span></label>
       <label><span class="lbl">Teto do mês pra todos juntos (US$, 0 = sem teto)</span><input id="cCap" type="number" step="1"></label>
       <label><span class="lbl">Vídeos ao mesmo tempo por amigo</span><input id="cAct" type="number" min="1" max="10"></label>
       <label><span class="lbl">Créditos por prompt escrito (0 = grátis)</span><input id="cPc" type="number" min="0"></label>
@@ -1400,7 +1424,8 @@ function toast(m,bad){const t=document.createElement('div');t.className='toast'+
 async function api(p,b){const r=await fetch(p,{method:b?'POST':'GET',headers:Object.assign({'content-type':'application/json'},tok?{authorization:'Bearer '+tok}:{}),body:b?JSON.stringify(b):undefined});let d={};try{d=await r.json()}catch(e){}
   if(r.status===401&&!/\\/api\\/admin\\/(login|setup|status)$/.test(p)){tok='';localStorage.removeItem('gv_adm');show()}return d}
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-const f2=v=>(+v||0).toFixed(2),usd=v=>'US$ '+f2(v);
+const f2=v=>(+v||0).toFixed(2),usd=v=>'US$ '+f2(v);let FX=5.5;
+const brl=v=>((+v||0)*FX).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});const cbrl=c=>brl(c*(S?S.settings.credit_usd:0.05));
 const hue=s=>{let h=0;for(const c of String(s))h=(h*31+c.charCodeAt(0))%360;return h};
 const av=(n,cls)=>'<span class="av'+(cls?' '+cls:'')+'" style="background:hsl('+hue(n)+' 85% 72%)">'+esc((String(n||'?').trim()[0]||'?').toUpperCase())+'</span>';
 const ago=s=>{const t=(Date.now()-new Date(s).getTime())/1000;if(!(t>=0))return'';if(t<3600)return Math.max(1,Math.floor(t/60))+' min';if(t<86400)return Math.floor(t/3600)+' h';return Math.floor(t/86400)+' dias'};
@@ -1413,15 +1438,15 @@ $('#pw').onkeydown=$('#pw2').onkeydown=e=>{if(e.key==='Enter')$('#enter').click(
 $('#logout').onclick=()=>{tok='';localStorage.removeItem('gv_adm');show()};
 function tab(t){$$('#nav b').forEach(b=>b.classList.toggle('on',b.dataset.t===t));['over','vids','lib','cfg'].forEach(k=>$('#t-'+k).classList.toggle('hid',k!==t));if(t==='lib')drawLib()}
 $$('#nav b').forEach(b=>b.onclick=()=>tab(b.dataset.t));
-async function load(){const d=await api('/api/admin/state');if(!d.ok)return;S=d;const s=d.settings;
-  $('#mon').textContent=d.month;$('#sUsd').textContent=f2(d.month_usd);
+async function load(){const d=await api('/api/admin/state');if(!d.ok)return;S=d;const s=d.settings;FX=(d.fx&&d.fx.rate)||5.5;
+  $('#mon').textContent=d.month;$('#sBrl').textContent=brl(d.month_usd);$('#sUsd').textContent=usd(d.month_usd);$('#sCb').textContent=brl(s.credit_usd);$('#sFx').textContent='Dólar a R$ '+FX.toFixed(2).replace('.',',')+(d.fx&&d.fx.auto?' (automático)':' (fixo)');
   const pct=s.month_cap_usd>0?Math.min(100,d.month_usd/s.month_cap_usd*100):0;$('#sBar').style.width=pct+'%';
-  $('#sCapL').textContent=s.month_cap_usd>0?Math.round(pct)+'% do teto':'sem teto';$('#sCap').textContent=s.month_cap_usd>0?usd(s.month_cap_usd):'';
+  $('#sCapL').textContent=s.month_cap_usd>0?Math.round(pct)+'% do teto':'sem teto';$('#sCap').textContent=s.month_cap_usd>0?brl(s.month_cap_usd)+' · '+usd(s.month_cap_usd):'';
   $('#sN').textContent=d.jobs.filter(j=>j.created.startsWith(d.month)&&j.status!=='failed').length;
-  $('#sCr').textContent=d.users.filter(u=>u.active).reduce((a,u)=>a+u.credits,0);$('#sC').textContent=f2(s.credit_usd);
+  const tc=d.users.filter(u=>u.active).reduce((a,u)=>a+u.credits,0);$('#sCr').textContent=tc;$('#sCrR').textContent='≈ '+brl(tc*s.credit_usd);$('#sC').textContent=f2(s.credit_usd);
   const act=d.users.filter(u=>u.active);$('#sU').textContent=act.length+' amigo'+(act.length===1?'':'s')+' ativo'+(act.length===1?'':'s');$('#avs').innerHTML=act.slice(0,8).map(u=>av(u.name)).join('')+(act.length>8?'<span class="av more">+'+(act.length-8)+'</span>':'');
   const ms=Object.entries(s.models).map(([id,m])=>({id,m,c:Math.ceil((m.price['720p']||0)*5/s.credit_usd)}));const cheap=ms.filter(x=>x.m.on).sort((a,b)=>a.c-b.c)[0];
-  $('#mtiles').innerHTML=ms.map(x=>'<div class="mt'+(cheap&&x.id===cheap.id?' lime':'')+(x.m.on?'':' off')+'"><small>5 s em 720p</small><div><b style="font-size:20px">'+x.c+'</b> <small>créd.</small><br><b>'+esc(x.m.name.replace('Seedance ',''))+'</b></div></div>').join('');
+  $('#mtiles').innerHTML=ms.map(x=>'<div class="mt'+(cheap&&x.id===cheap.id?' lime':'')+(x.m.on?'':' off')+'"><small>5 s em 720p</small><div><b style="font-size:20px">'+brl((x.m.price['720p']||0)*5)+'</b><br><small>'+x.c+' créd.</small><br><b>'+esc(x.m.name.replace('Seedance ',''))+'</b></div></div>').join('');
   $('#nL').textContent=d.lib.length;
   drawUsers();drawJobs();drawCfg();if(!$('#t-lib').classList.contains('hid'))drawLib()}
 function drawUsers(){const d=S,q=$('#q').value.trim().toLowerCase();
@@ -1429,16 +1454,16 @@ function drawUsers(){const d=S,q=$('#q').value.trim().toLowerCase();
   $('#uSum').textContent=d.users.length+' amigo'+(d.users.length===1?'':'s');
   const l=d.users.filter(u=>(uf==='all'||(uf==='act'?u.active:!u.active))&&(!q||u.name.toLowerCase().includes(q)));
   if(!l.some(u=>u.id===sel))sel=l[0]?l[0].id:null;
-  $('#ulist').innerHTML=l.map(u=>'<div class="row'+(u.id===sel?' sel':'')+'" data-u="'+u.id+'">'+av(u.name)+'<div class="tx"><b>'+esc(u.name)+'</b><small>'+u.n+' vídeo'+(u.n===1?'':'s')+' · '+usd(u.usd_month)+' no mês</small></div><span class="st '+(u.active?'ok':'bad')+'">'+(u.active?'ativo':'bloqueado')+'</span><span class="cr"><small>✦</small>'+u.credits+'</span></div>').join('')||'<div class="empty">'+(d.users.length?'Ninguém aqui.':'Nenhum amigo ainda. Clique em <b>Novo amigo</b>.')+'</div>';
+  $('#ulist').innerHTML=l.map(u=>'<div class="row'+(u.id===sel?' sel':'')+'" data-u="'+u.id+'">'+av(u.name)+'<div class="tx"><b>'+esc(u.name)+'</b><small>'+u.n+' vídeo'+(u.n===1?'':'s')+' · '+brl(u.usd_month)+' no mês</small></div><span class="st '+(u.active?'ok':'bad')+'">'+(u.active?'ativo':'bloqueado')+'</span><span class="cr"><small>✦</small>'+u.credits+'</span></div>').join('')||'<div class="empty">'+(d.users.length?'Ninguém aqui.':'Nenhum amigo ainda. Clique em <b>Novo amigo</b>.')+'</div>';
   $$('#ulist [data-u]').forEach(r=>r.onclick=()=>{sel=+r.dataset.u;drawUsers()});
   drawDetail()}
 function drawDetail(){const u=S.users.find(x=>x.id===sel),el=$('#udet');
   if(!u){el.innerHTML='<div class="empty">Crie um código pra cada amigo: ele entra no gerador com um link, sem senha.<br><br><button class="pill lime" onclick="document.getElementById(\\'newBtn\\').click()">+ Novo amigo</button></div>';return}
   const uj=S.jobs.filter(j=>j.user===u.name).slice(0,4);
   el.innerHTML='<div class="dhead">'+av(u.name)+'<div><span class="lbl">Amigo desde '+esc(String(u.created||'').slice(0,10).split('-').reverse().join('/'))+'</span><h2>'+esc(u.name)+'</h2></div><span class="sp"></span><span class="st '+(u.active?'ok':'bad')+'">'+(u.active?'ativo':'bloqueado')+'</span></div>'+
-    '<div class="dtiles"><div class="dt"><span class="lbl">Créditos</span><input type="number" id="dCred" value="'+u.credits+'"><div class="quick"><button data-add="10">+10</button><button data-add="50">+50</button><button data-add="200">+200</button></div></div>'+
+    '<div class="dtiles"><div class="dt"><span class="lbl">Créditos</span><input type="number" id="dCred" value="'+u.credits+'"><span class="lbl" style="font-size:11px;text-transform:none">≈ '+cbrl(u.credits)+'</span><div class="quick"><button data-add="10">+10</button><button data-add="50">+50</button><button data-add="200">+200</button></div></div>'+
     '<div class="dt"><span class="lbl">Por mês</span><input type="number" id="dMon" value="'+u.monthly+'"><span class="lbl" style="font-size:11px">0 = não renova</span></div>'+
-    '<div class="dt"><span class="lbl">Gasto no mês</span><div class="v">'+usd(u.usd_month)+'</div><span class="lbl" style="font-size:11px">≈ '+Math.round(u.usd_month/S.settings.credit_usd)+' créditos</span></div>'+
+    '<div class="dt"><span class="lbl">Gasto no mês</span><div class="v">'+brl(u.usd_month)+'</div><span class="lbl" style="font-size:11px;text-transform:none">'+usd(u.usd_month)+' · ≈ '+Math.round(u.usd_month/S.settings.credit_usd)+' créd.</span></div>'+
     '<div class="dt"><span class="lbl">Vídeos</span><div class="v">'+u.n+'</div><span class="lbl" style="font-size:11px">no total</span></div></div>'+
     (uj.length?'<div><span class="lbl">Últimos vídeos</span>'+uj.map(j=>'<div style="display:flex;gap:10px;align-items:center;padding:8px 2px;border-bottom:1px solid #222731;font-size:12.5px"><span class="st '+(j.status==='succeeded'?'ok':j.status==='failed'?'bad':'run')+'">'+({queued:'na fila',running:'gerando',succeeded:'pronto',failed:'falhou'}[j.status]||j.status)+'</span><span style="flex:1;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;color:#cdd1d8">'+esc(j.prompt)+'</span><span class="lbl">'+ago(j.created)+'</span></div>').join('')+'</div>':'')+
     '<div class="dfoot"><span class="togl'+(u.can_pub?' on':'')+'" id="dPub" title="Pode publicar na biblioteca do Meikam"><span class="tg"></span>Publica no Meikam</span><span class="sp"></span>'+
@@ -1452,21 +1477,21 @@ function drawDetail(){const u=S.users.find(x=>x.id===sel),el=$('#udet');
 $('#q').oninput=drawUsers;
 $$('#uf b').forEach(b=>b.onclick=()=>{uf=b.dataset.f;$$('#uf b').forEach(x=>x.classList.toggle('on',x===b));drawUsers()});
 function drawJobs(){const s=S.settings;$('#jobs').innerHTML=S.jobs.map(j=>'<tr><td class="dm">'+esc(j.created.slice(5,16).replace('T',' '))+'</td><td>'+esc(j.user||'?')+'</td><td>'+esc((s.models[j.model]||{}).name||j.model)+'<div class="dm">'+j.res+' · '+j.dur+' s</div></td>'+
-  '<td><span class="st '+(j.status==='succeeded'?'ok':j.status==='failed'?'bad':'run')+'">'+esc({queued:'na fila',running:'gerando',succeeded:'pronto',failed:'falhou'}[j.status]||j.status)+(j.refunded?' · devolvido':'')+'</span></td><td>'+j.credits+'</td><td>'+usd(j.usd)+'</td><td class="dm" style="max-width:380px">'+esc(String(j.prompt||'').slice(0,120))+'</td></tr>').join('')||'<tr><td colspan="7" class="dm">Nada ainda.</td></tr>'}
+  '<td><span class="st '+(j.status==='succeeded'?'ok':j.status==='failed'?'bad':'run')+'">'+esc({queued:'na fila',running:'gerando',succeeded:'pronto',failed:'falhou'}[j.status]||j.status)+(j.refunded?' · devolvido':'')+'</span></td><td>'+j.credits+'</td><td>'+brl(j.usd)+'<div class="dm">'+usd(j.usd)+'</div></td><td class="dm" style="max-width:380px">'+esc(String(j.prompt||'').slice(0,120))+'</td></tr>').join('')||'<tr><td colspan="7" class="dm">Nada ainda.</td></tr>'}
 async function drawLib(){$('#libUrl').textContent=location.origin+'/lib/';
   $('#libWarn').innerHTML=S&&!S.bucket?'<div class="card" style="color:var(--rd);margin-bottom:14px">A biblioteca (R2) ainda não está ligada.</div>':'';
   let pub={};try{const r=await fetch('/lib/biblioteca.json?t='+Date.now());const j=await r.json();(j.items||[]).forEach(x=>pub[x.id]=x)}catch(e){}
   $('#libA').innerHTML=S.lib.map(x=>{const p=pub['ger-'+x.id]||Object.values(pub).find(y=>String(y.file||'').includes(x.id))||{};return '<div class="li"><div class="t" style="'+(p.thumb?'background-image:url(/lib/'+esc(p.thumb)+')':'')+'"></div><div class="n"><b>'+esc(x.name)+'</b><small>'+esc(x.group)+(x.ck?' · fundo verde':'')+'</small><div class="r"><small>por '+esc(x.by||'?')+'</small><button class="pill sm red" data-ld="'+x.id+'">Apagar</button></div></div></div>'}).join('')||'<div class="empty">Nada publicado ainda.</div>';
   $$('[data-ld]').forEach(b=>b.onclick=async()=>{if(confirm('Apagar da biblioteca do Meikam?')){await api('/api/admin/lib/'+b.dataset.ld+'/delete',{});load()}})}
 $('#libCopy').onclick=()=>{navigator.clipboard.writeText(location.origin+'/lib/');toast('Copiado')};
-function drawCfg(){const s=S.settings;$('#cPm').value=s.prompt_model||'';$('#cPc').value=s.prompt_credits||0;$('#cUsd').value=s.credit_usd;$('#cCap').value=s.month_cap_usd;$('#cAct').value=s.max_active;
+function drawCfg(){const s=S.settings;$('#cPm').value=s.prompt_model||'';$('#cPc').value=s.prompt_credits||0;$('#cUsd').value=s.credit_usd;$('#cUsdR').textContent='= '+brl(s.credit_usd);$('#cFx').value=s.fx_manual||0;$('#cFxR').textContent=(S.fx&&S.fx.auto?'Agora: R$ '+FX.toFixed(2)+' (automática, atualiza a cada 6 h)':'Fixa em R$ '+FX.toFixed(2));$('#cCap').value=s.month_cap_usd;$('#cAct').value=s.max_active;
   $('#mods').innerHTML=Object.entries(s.models).map(([id,m])=>'<tr data-m="'+id+'"><td><input type="checkbox" class="sw" '+(m.on?'checked':'')+'></td><td><b>'+esc(m.name)+'</b><div class="dm">'+esc(id)+'</div></td>'+
-    ['480p','720p','1080p'].map(r=>'<td>'+(m.price[r]!==undefined?'<input type="number" step="0.01" value="'+m.price[r]+'" data-r="'+r+'">':'<span class="dm">—</span>')+'</td>').join('')+'<td><b>'+Math.ceil((m.price['720p']||0)*5/s.credit_usd)+'</b> créd. <span class="dm">('+usd((m.price['720p']||0)*5)+')</span></td></tr>').join('')}
+    ['480p','720p','1080p'].map(r=>'<td>'+(m.price[r]!==undefined?'<input type="number" step="0.01" value="'+m.price[r]+'" data-r="'+r+'">':'<span class="dm">—</span>')+'</td>').join('')+'<td><b>'+Math.ceil((m.price['720p']||0)*5/s.credit_usd)+'</b> créd. <span class="dm">('+brl((m.price['720p']||0)*5)+' · '+usd((m.price['720p']||0)*5)+')</span></td></tr>').join('')}
 $('#cSave').onclick=async()=>{const models={};$$('#mods tr[data-m]').forEach(tr=>{const m={on:tr.querySelector('input[type=checkbox]').checked,price:{}};tr.querySelectorAll('input[data-r]').forEach(i=>m.price[i.dataset.r]=+i.value);models[tr.dataset.m]=m});
-  const d=await api('/api/admin/settings',{prompt_model:$('#cPm').value,prompt_credits:+$('#cPc').value,credit_usd:+$('#cUsd').value,month_cap_usd:+$('#cCap').value,max_active:+$('#cAct').value,models});if(d.ok){toast('Configurações salvas');load()}else toast(d.msg,1)};
+  const d=await api('/api/admin/settings',{prompt_model:$('#cPm').value,prompt_credits:+$('#cPc').value,credit_usd:+$('#cUsd').value,fx_manual:+$('#cFx').value,month_cap_usd:+$('#cCap').value,max_active:+$('#cAct').value,models});if(d.ok){toast('Configurações salvas');load()}else toast(d.msg,1)};
 // novo amigo
 function hintNew(){if(!S)return;const c=+$('#nCred').value||0,s=S.settings;const m=Object.values(s.models).find(x=>/2\\.0$/.test(x.name))||Object.values(s.models)[0];const per=m?Math.ceil((m.price['720p']||0)*5/s.credit_usd):0;
-  $('#nHint').textContent='= '+usd(c*s.credit_usd)+(per?' · dá uns '+Math.floor(c/per)+' vídeos de 5 s em 720p ('+m.name+')':'')}
+  $('#nHint').textContent='= '+brl(c*s.credit_usd)+' ('+usd(c*s.credit_usd)+')'+(per?' · dá uns '+Math.floor(c/per)+' vídeos de 5 s em 720p ('+m.name+')':'')}
 $('#nCred').oninput=hintNew;
 $('#newBtn').onclick=()=>{$('#newForm').classList.remove('hid');$('#newDone').classList.add('hid');$('#nName').value='';hintNew();$('#newM').classList.remove('hid');setTimeout(()=>$('#nName').focus(),30)};
 $$('[data-close]').forEach(b=>b.onclick=()=>$('#newM').classList.add('hid'));
