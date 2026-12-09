@@ -250,10 +250,19 @@ async function api(req, env, url) {
     if (body.ratio) t += '\nFormato do vídeo: ' + String(body.ratio).slice(0, 10) + '.';
     parts.push({ type: 'text', text: t });
     try {
-      const d = await ark(env, '/chat/completions', { method: 'POST', body: JSON.stringify({
-        model: s.prompt_model || DEFAULT_SETTINGS.prompt_model, max_tokens: 900, temperature: 0.4,
-        thinking: { type: 'disabled' },
-        messages: [{ role: 'system', content: PROMPT_SYS }, { role: 'user', content: parts }] }) });
+      // tenta o modelo do painel e, se a conta não tiver acesso, outros modelos de visão da BytePlus
+      const tries = [...new Set([s.prompt_model || DEFAULT_SETTINGS.prompt_model, 'seed-1-6-250915', 'seed-1-6-flash-250715', 'seed-2-0-mini-260215', 'seed-2-0-lite-260228', 'seed-1-8-251228', 'seed-2-0-pro-260328'])];
+      let d = null, lastErr = null;
+      for (const pm of tries) {
+        try {
+          d = await ark(env, '/chat/completions', { method: 'POST', body: JSON.stringify({
+            model: pm, max_tokens: 900, temperature: 0.4, thinking: { type: 'disabled' },
+            messages: [{ role: 'system', content: PROMPT_SYS }, { role: 'user', content: parts }] }) });
+          if (pm !== s.prompt_model) { const n = Object.assign({}, s, { prompt_model: pm }); delete n.models; const raw = await env.DB.prepare('SELECT v FROM settings WHERE k = ?').bind('main').first(); const cur = raw ? JSON.parse(raw.v) : {}; cur.prompt_model = pm; await saveSettings(env, cur); }
+          break;
+        } catch (e) { lastErr = e; d = null; if (!/does not exist|not have access|not found|ModelNotOpen|not activated|InvalidEndpoint|thinking/i.test(String(e.message || e))) break; }
+      }
+      if (!d) throw lastErr || new Error('nenhum modelo de texto liberado na sua conta BytePlus');
       const out = String((d.choices && d.choices[0] && d.choices[0].message && d.choices[0].message.content) || '').trim();
       if (!out) throw new Error('resposta vazia');
       const me = await env.DB.prepare('SELECT credits FROM users WHERE id = ?').bind(u.id).first();
