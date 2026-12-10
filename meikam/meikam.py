@@ -40,7 +40,7 @@ try:
 except Exception:
     HAVE_KB = False
 
-VERSION = "1.19.4"
+VERSION = "1.19.5"
 VIDEO_EXT = (".mp4", ".mov", ".webm", ".avi", ".mkv", ".m4v")
 
 # ---------------- arquivos (aceitam acento no caminho) --------------------------
@@ -2392,11 +2392,19 @@ def api_testsrc():
             ENG.want_live = False
         return jsonify(ok=True, test="")
     name = re.sub(r"[^A-Za-z0-9._-]", "_", os.path.basename(f.filename or "teste.mp4"))[-80:]
-    d = os.path.join(DATA, "teste"); os.makedirs(d, exist_ok=True)
-    dst = os.path.join(d, name); f.save(dst)
-    c = cv2.VideoCapture(dst); ok = c.isOpened() and c.read()[0]; c.release()
+    try:
+        # pasta SEM acento (o OpenCV nao abre video com acento no caminho, ex: C:\Users\Matheus Américo)
+        d = os.path.join(os.environ.get("PUBLIC") or tempfile.gettempdir(), "Meikam_media", "teste")
+        os.makedirs(d, exist_ok=True)
+        dst = os.path.join(d, name); f.save(dst)
+        if not dst.isascii():
+            dst = ascii_media(dst)
+        c = cv2.VideoCapture(dst); ok = c.isOpened() and c.read()[0]; c.release()
+    except Exception as e:
+        print("[aviso] video de teste:", e)
+        return jsonify(ok=False, msg="erro ao abrir o vídeo: %s" % str(e)[:120])
     if not ok:
-        return jsonify(ok=False, msg="não consegui abrir esse vídeo")
+        return jsonify(ok=False, msg="não consegui ler esse vídeo (tente um .mp4 H.264)")
     ENG.set_test_src(dst)
     if not ENG.live:                     # testa sem ligar a webcam nem a camera virtual
         ENG.test_only = True

@@ -5,7 +5,7 @@
 (function () {
 'use strict';
 const DL_URL = 'https://github.com/Artmerico/Meikod/releases/download/meikam/Meikam.zip';
-const LATEST = '1.19.4';            // versao mais nova do Meikam.exe (atualize junto com o VERSION do meikam.py)
+const LATEST = '1.19.5';            // versao mais nova do Meikam.exe (atualize junto com o VERSION do meikam.py)
 
 const CSS = `
 :host{display:block;height:100%;min-height:0;min-width:0;color:var(--tx,#f1f1f1);font-family:var(--fb,'Ubuntu',system-ui,sans-serif);font-size:13px;
@@ -1047,8 +1047,8 @@ function mount(host, opt) {
    else if(a==='teston'){
      const f=await pickFile('video/*');if(!f)return;
      toast('Enviando <b>'+esc(f.name)+'</b>…');const fd=new FormData();fd.append('file',f);
-     let r={};try{r=await(await fetch(BASE+'/api/testsrc',{method:'POST',body:fd})).json()}catch(e){}
-     if(!r.ok){toast(esc(r.msg||'Não deu pra usar esse vídeo'),'bad',5000);return}
+     let r={};try{const q=await fetch(BASE+'/api/testsrc',{method:'POST',body:fd});r=q.status===404?{msg:'Seu Meikam está desatualizado: clique em Atualizar (ou abra de novo) e tente outra vez.'}:await q.json()}catch(e){r={msg:'Não deu pra enviar o vídeo pro Meikam ('+(e&&e.message||e)+')'}}
+     if(!r.ok){toast(esc(r.msg||'Não deu pra usar esse vídeo'),'bad',8000);return}
      for(let i=0;i<10&&!(S&&S.live);i++){await sleep(500);await poll()}
      sig='';await poll();layout();frameLoop();toast('<b>Testando com vídeo</b> (a webcam e a câmera virtual ficam desligadas). Pra separar pessoa e cadeira, use a <b>Sala vazia</b>: "Usar a sala padrão" ou "Usar uma imagem".','ok',9000)}
    else if(a==='testoff'){
