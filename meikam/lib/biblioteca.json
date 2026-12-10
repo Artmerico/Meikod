@@ -1,5 +1,5 @@
 {
- "v": 6,
+ "v": 7,
  "cats": [
   "Terror"
  ],
@@ -228,6 +228,29 @@
     "mask_inv": false
    },
    "desc": "sai da TV, olha a sala, olha pra câmera sorrindo e volta · tecla T"
+  },
+  {
+   "id": "terror-entidade-2",
+   "name": "Na porta da varanda",
+   "cat": "Terror",
+   "group": "Entidade",
+   "type": "video",
+   "file": "terror/entidade/entidade-na-porta.alpha.mp4",
+   "thumb": "thumbs/terror/entidade-na-porta.jpg",
+   "w": 360,
+   "h": 696,
+   "dur": 8.0,
+   "props": {
+    "trigger": "hotkey",
+    "hotkey": "p",
+    "loop": false,
+    "fin": 0,
+    "fout": 0,
+    "x": 0.3698,
+    "y": -0.1778,
+    "scale": 0.6444
+   },
+   "desc": "aparece do lado de fora da porta da varanda, encara a câmera e volta · tecla P"
   },
   {
    "id": "terror-fortao-1",
