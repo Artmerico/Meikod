@@ -5,7 +5,7 @@
 (function () {
 'use strict';
 const DL_URL = 'https://github.com/Artmerico/Meikod/releases/download/meikam/Meikam.zip';
-const LATEST = '1.19.3';            // versao mais nova do Meikam.exe (atualize junto com o VERSION do meikam.py)
+const LATEST = '1.19.4';            // versao mais nova do Meikam.exe (atualize junto com o VERSION do meikam.py)
 
 const CSS = `
 :host{display:block;height:100%;min-height:0;min-width:0;color:var(--tx,#f1f1f1);font-family:var(--fb,'Ubuntu',system-ui,sans-serif);font-size:13px;
@@ -827,7 +827,7 @@ function mount(host, opt) {
    const t=S.plate_t?new Date(S.plate_t*1000):null,hh=t?String(t.getHours()).padStart(2,'0')+':'+String(t.getMinutes()).padStart(2,'0'):'';
    let h=`<div class="mkh" style="margin:2px 0 10px">Você e o que estiver perto (cadeira) ficam <b>na frente</b>: tudo que passar por você passa por trás. O fundo continua sendo a sala de verdade. Segue sozinha a posição e a cor da webcam.</div>`;
    h+=`<div class="f" title="Foto da sala sem você e sem a cadeira. Tudo que não estiver nela (você, a cadeira onde estiver) fica na frente."><span>Sala vazia</span><div class="r"><button class="mini ${S.plate?'':'dot'}" data-a="plate">${S.plate?'Fotografar de novo':'Fotografar'}</button>${S.plate?`<button class="mini" data-a="plateclr">Apagar</button>`:''}</div></div>`;
-   h+=`<div class="f" title="Usa uma foto da sala sem ninguém (ex: tirada antes, ou gerada sem a pessoa)"><span></span><div class="r"><button class="mini" data-a="plateimg">Usar uma imagem</button></div></div>`;
+   h+=`<div class="f" title="Usa uma foto da sala sem ninguém (ex: tirada antes, ou gerada sem a pessoa)"><span></span><div class="r"><button class="mini" data-a="platelib" title="A foto da sala sem ninguém que está na biblioteca">Usar a sala padrão</button><button class="mini" data-a="plateimg">Usar uma imagem</button></div></div>`;
    h+=`<div class="mkh" style="margin:-4px 0 10px">${S.plate?'Foto de '+hh+'. Se a câmera mudar de lugar ou a luz da sala mudar, fotografe de novo.':'Sem foto: só você fica na frente (a cadeira não). Tire você e a cadeira da frente e clique em Fotografar: são 5 segundos pra sair.'}</div>`;
    if(S.plate)h+=`<div class="f" title="Mais alto: pega objetos mais parecidos com a parede, mas pode pegar sombra e chiado"><span>Sensibilidade</span><div class="rng"><input type="range" min="0" max="100" value="${l.sens??50}" data-k="sens" data-u=""><em>${l.sens??50}</em></div></div>`;
    h+=testRow();
@@ -1046,14 +1046,18 @@ function mount(host, opt) {
      sig='';await poll();toast('<b>Sala vazia fotografada.</b> Pode voltar. Ligue "Ver recorte" pra conferir.','ok',7000)}
    else if(a==='teston'){
      const f=await pickFile('video/*');if(!f)return;
-     if(!S.live){toast('Ligue a câmera primeiro: o vídeo entra no lugar dela.','bad',5000);return}
      toast('Enviando <b>'+esc(f.name)+'</b>…');const fd=new FormData();fd.append('file',f);
      let r={};try{r=await(await fetch(BASE+'/api/testsrc',{method:'POST',body:fd})).json()}catch(e){}
      if(!r.ok){toast(esc(r.msg||'Não deu pra usar esse vídeo'),'bad',5000);return}
-     sig='';await poll();toast('<b>Testando com vídeo.</b> Pra cadeira/fundo ficarem certos, use "Usar uma imagem" na Sala vazia com uma foto da sala sem ninguém. Se ficar invertido, mude o Espelhar da câmera.','ok',9000)}
+     for(let i=0;i<10&&!(S&&S.live);i++){await sleep(500);await poll()}
+     sig='';await poll();layout();frameLoop();toast('<b>Testando com vídeo</b> (a webcam e a câmera virtual ficam desligadas). Pra separar pessoa e cadeira, use a <b>Sala vazia</b>: "Usar a sala padrão" ou "Usar uma imagem".','ok',9000)}
    else if(a==='testoff'){
      const fd=new FormData();try{await fetch(BASE+'/api/testsrc',{method:'POST',body:fd})}catch(e){}
      sig='';await poll();toast('Voltou pra webcam.','ok')}
+   else if(a==='platelib'){
+     toast('Baixando a sala padrão…');let r={};try{r=await api('/api/plate_url','POST',{url:LIB+'fundos/sala-vazia.jpg'},60000)}catch(e){}
+     if(!r.ok){toast(esc(r.msg||'Não deu pra usar a sala padrão'),'bad',5000);return}
+     sig='';await poll();toast('<b>Sala vazia</b> = sala padrão. Ligue "Ver recorte" pra conferir.','ok',7000)}
    else if(a==='plateimg'){
      const f=await pickFile('image/*');if(!f)return;const fd=new FormData();fd.append('file',f);
      let r={};try{r=await(await fetch(BASE+'/api/plate_img',{method:'POST',body:fd})).json()}catch(e){}

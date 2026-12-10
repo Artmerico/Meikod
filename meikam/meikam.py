@@ -40,7 +40,7 @@ try:
 except Exception:
     HAVE_KB = False
 
-VERSION = "1.19.3"
+VERSION = "1.19.4"
 VIDEO_EXT = (".mp4", ".mov", ".webm", ".avi", ".mkv", ".m4v")
 
 # ---------------- arquivos (aceitam acento no caminho) --------------------------
@@ -946,6 +946,7 @@ class Engine:
         self.plate = None           # foto da sala vazia, pequena e suavizada (float32 270x480x3)
         self.plate_t = 0
         self.test_src = ""       # video no lugar da webcam (teste)
+        self.test_only = False   # ligou so pra testar (sem webcam e sem camera virtual)
         self.plate_mirror = False
         self._pmf = None
         self.cam_n = 0
@@ -1462,7 +1463,7 @@ class Engine:
             except Exception: pass
         if self.test_src:
             self.cam = self._open_cam()
-        else:
+        elif not self.test_only:
             threading.Thread(target=self._grab_worker, daemon=True).start()
 
     def plate_from_image(self, img):
@@ -1758,7 +1759,7 @@ class Engine:
             W, H = self.W, self.H
             if fr.shape[1] != W or fr.shape[0] != H:
                 fr = cv2.resize(fr, (W, H), interpolation=cv2.INTER_AREA if fr.shape[1] > W else cv2.INTER_CUBIC)
-            if self.mirror:
+            if self.mirror and not self.test_src:   # video de teste ja vem como a live mostra
                 fr = cv2.flip(fr, 1)
             self.cam_frame = fr
             self.cam_n += 1
@@ -1830,7 +1831,7 @@ class Engine:
             if self.cam is None and not self.warn:
                 self.warn = "webcam nao abriu: troque a camera nas configuracoes"
             self.vcam = None
-            for attempt in (1, 2):
+            for attempt in ((1, 2) if not self.test_only else ()):
                 try:
                     self.vcam = pyvirtualcam.Camera(width=self.W, height=self.H, fps=self.FPS,
                                                     backend=self.backend, fmt=pyvirtualcam.PixelFormat.BGR)
@@ -2152,6 +2153,11 @@ def live():
     on = bool((request.json or {}).get("on"))
     if not on and ENG.ometv:
         ometv_off()
+    if ENG.test_only:                    # estava so testando com video: desliga o teste
+        ENG.set_test_src("")
+        ENG.test_only = False
+        ENG.want_live = False
+        ENG.wait(lambda: not ENG.live, 10)
     ENG.want_live = on
     ENG.wait(lambda: ENG.live == on, 20)
     return jsonify(ok=True, live=ENG.live, warn=ENG.warn)
@@ -2381,6 +2387,9 @@ def api_testsrc():
     f = request.files.get("file")
     if f is None:
         ENG.set_test_src("")
+        if ENG.test_only:                # tinha ligado so pro teste: desliga
+            ENG.test_only = False
+            ENG.want_live = False
         return jsonify(ok=True, test="")
     name = re.sub(r"[^A-Za-z0-9._-]", "_", os.path.basename(f.filename or "teste.mp4"))[-80:]
     d = os.path.join(DATA, "teste"); os.makedirs(d, exist_ok=True)
@@ -2389,7 +2398,21 @@ def api_testsrc():
     if not ok:
         return jsonify(ok=False, msg="não consegui abrir esse vídeo")
     ENG.set_test_src(dst)
+    if not ENG.live:                     # testa sem ligar a webcam nem a camera virtual
+        ENG.test_only = True
+        ENG.want_live = True
     return jsonify(ok=True, test=name)
+
+@app.route("/api/plate_url", methods=["POST"])
+def api_plate_url():
+    """usa uma foto da biblioteca como sala vazia"""
+    path, err = lib_fetch((request.get_json(force=True, silent=True) or {}).get("url", ""))
+    if err:
+        return jsonify(ok=False, msg=err)
+    img = cv2.imdecode(np.fromfile(path, np.uint8), cv2.IMREAD_COLOR)
+    if img is None:
+        return jsonify(ok=False, msg="não consegui abrir essa imagem")
+    return jsonify(ok=bool(ENG.plate_from_image(img)))
 
 @app.route("/api/plate_img", methods=["POST"])
 def api_plate_img():
