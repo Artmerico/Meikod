@@ -4,3 +4,4 @@ numpy
 pyvirtualcam
 keyboard
 comtypes
+av

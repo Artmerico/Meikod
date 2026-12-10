@@ -40,7 +40,7 @@ try:
 except Exception:
     HAVE_KB = False
 
-VERSION = "1.19.2"
+VERSION = "1.19.3"
 VIDEO_EXT = (".mp4", ".mov", ".webm", ".avi", ".mkv", ".m4v")
 
 # ---------------- arquivos (aceitam acento no caminho) --------------------------
@@ -2183,6 +2183,74 @@ def settings():
         ENG.wait(lambda: ENG.live, 8)
     return jsonify(ok=True)
 
+def to_packed_alpha(path):
+    """webm/mov COM transparencia -> .alpha.mp4 (imagem em cima, transparencia embaixo), que o Meikam toca.
+    Sem transparencia (ou sem o conversor) devolve None e o arquivo fica como esta."""
+    try:
+        import av
+    except Exception:
+        return None
+    try:
+        src = av.open(path)
+        st = src.streams.video[0]
+        name = st.codec_context.name
+        pf = str(st.codec_context.format.name if st.codec_context.format else "")
+        alpha_tag = str((st.metadata or {}).get("alpha_mode", (st.metadata or {}).get("ALPHA_MODE", ""))) == "1"
+        if name in ("vp8", "vp9"):
+            if not alpha_tag:
+                src.close(); return None
+            dec = av.CodecContext.create("libvpx-vp9" if name == "vp9" else "libvpx", "r")
+            if st.codec_context.extradata:
+                dec.extradata = st.codec_context.extradata
+            def frames():
+                for pkt in src.demux(st):
+                    for f in dec.decode(pkt):
+                        yield f
+        else:
+            if not any(k in pf for k in ("yuva", "rgba", "bgra", "argb", "abgr", "ya")):
+                src.close(); return None
+            def frames():
+                for f in src.decode(st):
+                    yield f
+        fps = st.average_rate or st.guessed_rate or 30
+        out_path = os.path.splitext(path)[0] + ".alpha.mp4"
+        out = None; ost = None; seen_alpha = False; n = 0
+        for f in frames():
+            a = f.to_ndarray(format="bgra")
+            if n == 0 and int(a[:, :, 3].min()) >= 250:
+                # 1o quadro sem nada transparente: confere mais alguns antes de desistir
+                pass
+            seen_alpha = seen_alpha or int(a[:, :, 3].min()) < 250
+            h, w = a.shape[:2]; W2, H2 = w - w % 2, h - h % 2
+            a = a[:H2, :W2]
+            al = a[:, :, 3]
+            col = a[:, :, :3].copy(); col[al == 0] = 0
+            packed = np.vstack([col, cv2.cvtColor(al, cv2.COLOR_GRAY2BGR)])
+            if out is None:
+                out = av.open(out_path, "w")
+                ost = out.add_stream("libx264", rate=fps)
+                ost.width, ost.height, ost.pix_fmt = W2, H2 * 2, "yuv420p"
+                ost.options = {"crf": "15", "preset": "medium"}
+            for pk in ost.encode(av.VideoFrame.from_ndarray(packed, format="bgr24")):
+                out.mux(pk)
+            n += 1
+            if n == 30 and not seen_alpha:     # 30 quadros e nada transparente: nao e video com fundo transparente
+                break
+        if out is not None:
+            for pk in ost.encode():
+                out.mux(pk)
+            out.close()
+        src.close()
+        if not seen_alpha or n == 0:
+            try: os.remove(out_path)
+            except Exception: pass
+            return None
+        print("[video] transparencia convertida:", os.path.basename(out_path))
+        return out_path
+    except Exception as e:
+        print("[aviso] nao deu pra converter a transparencia:", e)
+        return None
+
 @app.route("/api/upload", methods=["POST"])
 def upload():
     ids = []
@@ -2194,6 +2262,10 @@ def upload():
             dst = os.path.join(MIDIA, "%s_%d%s" % (base, n, ext)); n += 1
         f.save(dst)
         kind = "video" if ext.lower() in VIDEO_EXT else "image"
+        if ext.lower() in (".webm", ".mov", ".mkv"):           # video com fundo transparente: vira .alpha.mp4
+            pk = to_packed_alpha(dst)
+            if pk:
+                dst = pk
         ids.append(ENG.add_layer(kind, base, dst).id)
     return jsonify(ok=True, ids=ids)
 
