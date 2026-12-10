@@ -40,7 +40,7 @@ try:
 except Exception:
     HAVE_KB = False
 
-VERSION = "1.19.7"
+VERSION = "1.19.8"
 VIDEO_EXT = (".mp4", ".mov", ".webm", ".avi", ".mkv", ".m4v")
 
 # ---------------- arquivos (aceitam acento no caminho) --------------------------
@@ -1004,6 +1004,8 @@ class Engine:
         self.cam_cmd = None
         self.cam_frame = None
         self.cam_mask = None
+        self.seg_pair = None        # (quadro, mascara, mascara da frente) do ultimo recorte
+        self._mk = None             # recortes usados neste quadro de saida (sincronizado)
         self.cam_mask_f = None      # mascara da "pessoa na frente" (pessoa + o que nao esta na foto da sala vazia)
         self.plate = None           # foto da sala vazia, pequena e suavizada (float32 270x480x3)
         self.plate_t = 0
@@ -1902,6 +1904,7 @@ class Engine:
                     cf = cv2.resize(np.clip((c - 0.3) / 0.4, 0, 1), (W, H), interpolation=cv2.INTER_LINEAR)
                     person = np.maximum(person, cf)
                 self.cam_mask_f = (np.clip(person, 0, 1) * 255).astype(np.uint8)
+            self.seg_pair = (fr, self.cam_mask, self.cam_mask_f)   # quadro + recortes feitos dele (pra sincronizar)
             done = n
             self.stats["seg"] = int((time.time() - t) * 1000)
             self.kick.set()
@@ -1951,6 +1954,7 @@ class Engine:
             self.stats = {"out": 0, "cam": 0, "seg": 0}
             self.cam_mask = None
             self.cam_mask_f = None
+            self.seg_pair = None
 
     # ---- render ----
     # Qualidade original: cada camada e redimensionada UMA vez, direto do arquivo original
@@ -2028,7 +2032,9 @@ class Engine:
                             1.7 * sc, (200, 200, 210), max(1, int(3 * sc)), cv2.LINE_AA)
                 return ph, np.full((H, W), 70, np.uint8), 1.0, False
             cf = adjust(ly, cam_frame)
-            m = (self.cam_mask_f if ly.front else self.cam_mask) if ly.remove_bg else None
+            mk = self._mk
+            m = (((mk[1] if ly.front else mk[0]) if mk else (self.cam_mask_f if ly.front else self.cam_mask))
+                 if ly.remove_bg else None)
             if ly.front and ly.showcut:                    # conferir o recorte: pinta de rosa
                 cf = cv2.addWeighted(cf, 0.45, np.full_like(cf, (180, 40, 255)), 0.55, 0)
             if m is not None and m.shape[:2] != cam_frame.shape[:2]:
@@ -2104,6 +2110,15 @@ class Engine:
                 W, H = self.W, self.H
                 self.need_seg = any(l.kind == "camera" and l.remove_bg and l.visible for l in self.layers)
                 cam_frame = self.cam_frame if self.live else None
+                # "pessoa na frente": usa o MESMO quadro de onde saiu o recorte, senao o recorte fica atrasado em
+                # relacao a imagem (a pessoa se mexe e o recorte vem depois). So quando o recorte e rapido (<= 45 ms),
+                # pra imagem nao ficar travada; o video atrasa esse tanto (compense o audio no OBS).
+                sp, self._mk = self.seg_pair, None
+                sync = (cam_frame is not None and sp is not None and sp[0] is not None and self.need_seg
+                        and 0 < self.stats.get("seg", 999) <= 45 and any(l.front and l.visible for l in self.layers))
+                if sync:
+                    cam_frame, self._mk = sp[0], (sp[1], sp[2])
+                self.stats["sync"] = bool(sync)
                 if cam_frame is not None and cam_frame.shape[:2] != (H, W):
                     cam_frame = cv2.resize(cam_frame, (W, H))
                 canvas = self.compose(cam_frame, W, H)
