@@ -40,7 +40,7 @@ try:
 except Exception:
     HAVE_KB = False
 
-VERSION = "1.19.9"
+VERSION = "1.19.10"
 VIDEO_EXT = (".mp4", ".mov", ".webm", ".avi", ".mkv", ".m4v")
 
 # ---------------- arquivos (aceitam acento no caminho) --------------------------
@@ -280,7 +280,8 @@ class RVM:
         dt = time.time() - now
         self.avg = dt if self.n == 0 else self.avg * 0.9 + dt * 0.1
         self.n += 1
-        if self.n > 30 and self.avg > 0.09 and self.lv < len(SIZES) - 1:   # lento (< ~11 recortes/s): diminui
+        if self.n > 30 and self.avg > 0.045 and self.lv < len(SIZES) - 1:   # lento (< ~22 recortes/s): diminui
+            # (a imagem espera o recorte pra ficar sincronizada, entao recorte lento = video travado)
             self.lv += 1; self.rec = None; self.n = 0
             print("[recorte] ficou lento, usando", self.name())
         return o[1][0, 0]
@@ -2123,11 +2124,11 @@ class Engine:
                 self.need_seg = any(l.kind == "camera" and l.remove_bg and l.visible for l in self.layers)
                 cam_frame = self.cam_frame if self.live else None
                 # "pessoa na frente": usa o MESMO quadro de onde saiu o recorte, senao o recorte fica atrasado em
-                # relacao a imagem (a pessoa se mexe e o recorte vem depois). So quando o recorte e rapido (<= 45 ms),
-                # pra imagem nao ficar travada; o video atrasa esse tanto (compense o audio no OBS).
+                # relacao a imagem (a pessoa se mexe e o recorte vem depois). Igual ao filtro do OBS: o video atrasa
+                # o tempo do recorte (compense o audio no OBS). Se o recorte for lento, o RVM baixa a resolucao sozinho.
                 sp, self._mk = self.seg_pair, None
                 sync = (cam_frame is not None and sp is not None and sp[0] is not None and self.need_seg
-                        and 0 < self.stats.get("seg", 999) <= 45 and any(l.front and l.visible for l in self.layers))
+                        and any(l.front and l.visible for l in self.layers))
                 if sync:
                     cam_frame, self._mk = sp[0], (sp[1], sp[2])
                 self.stats["sync"] = bool(sync)
