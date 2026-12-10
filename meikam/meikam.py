@@ -40,7 +40,7 @@ try:
 except Exception:
     HAVE_KB = False
 
-VERSION = "1.19.10"
+VERSION = "1.19.11"
 VIDEO_EXT = (".mp4", ".mov", ".webm", ".avi", ".mkv", ".m4v")
 
 # ---------------- arquivos (aceitam acento no caminho) --------------------------
@@ -280,8 +280,7 @@ class RVM:
         dt = time.time() - now
         self.avg = dt if self.n == 0 else self.avg * 0.9 + dt * 0.1
         self.n += 1
-        if self.n > 30 and self.avg > 0.045 and self.lv < len(SIZES) - 1:   # lento (< ~22 recortes/s): diminui
-            # (a imagem espera o recorte pra ficar sincronizada, entao recorte lento = video travado)
+        if self.n > 30 and self.avg > 0.09 and self.lv < len(SIZES) - 1:   # lento (< ~11 recortes/s): diminui
             self.lv += 1; self.rec = None; self.n = 0
             print("[recorte] ficou lento, usando", self.name())
         return o[1][0, 0]
@@ -1920,7 +1919,43 @@ class Engine:
             self.seg_pair = (fr, self.cam_mask, self.cam_mask_f)   # quadro + recortes feitos dele (pra sincronizar)
             done = n
             self.stats["seg"] = int((time.time() - t) * 1000)
+            tl = getattr(self, "_tlog", None)
+            if tl is None:
+                tl = self._tlog = [time.time(), 0, 0.0, 0.0]
+            tl[1] += 1; tl[2] += time.time() - t; tl[3] += (rv.avg if rv is not None else 0)
+            if time.time() - tl[0] >= 10:
+                print("[recorte] %s: modelo %d ms, total %d ms, %d recortes/s | webcam %s fps, saida %s fps%s" % (
+                    rv.name() if rv is not None else "simples", tl[3] / tl[1] * 1000, tl[2] / tl[1] * 1000,
+                    tl[1] / (time.time() - tl[0]), self.stats.get("cam"), self.stats.get("out"),
+                    " (sincronizado)" if self.stats.get("sync") else ""))
+                self._tlog = [time.time(), 0, 0.0, 0.0]
             self.kick.set()
+
+    def _flow_mask(self, old_fr, old_mask, cur_fr):
+        """recorte atrasado -> posicao atual: mede o movimento entre o quadro do recorte e o atual e arrasta a mascara"""
+        try:
+            key = (id(old_fr), id(cur_fr))
+            c = getattr(self, "_flc", None)
+            if c and c[0] == key:
+                return c[1]
+            if not hasattr(self, "_dis"):
+                self._dis = cv2.DISOpticalFlow_create(cv2.DISOPTICAL_FLOW_PRESET_ULTRAFAST)
+                gx, gy = np.meshgrid(np.arange(480, dtype=np.float32), np.arange(270, dtype=np.float32))
+                self._grid = (gx, gy)
+            g = lambda f: cv2.cvtColor(cv2.resize(f, (320, 180), interpolation=cv2.INTER_AREA), cv2.COLOR_BGR2GRAY)
+            fl = self._dis.calc(g(cur_fr), g(old_fr), None)            # pra cada ponto de agora, onde ele estava
+            if float(np.abs(fl).mean()) < 0.15:                       # quase parado: nao mexe
+                out = old_mask
+            else:
+                fu = cv2.resize(fl, (480, 270)) * 1.5
+                small = cv2.resize(old_mask, (480, 270), interpolation=cv2.INTER_AREA)
+                w = cv2.remap(small, self._grid[0] + fu[..., 0], self._grid[1] + fu[..., 1], cv2.INTER_LINEAR,
+                              borderMode=cv2.BORDER_REPLICATE)
+                out = cv2.resize(w, (old_mask.shape[1], old_mask.shape[0]), interpolation=cv2.INTER_LINEAR)
+            self._flc = (key, out)
+            return out
+        except Exception:
+            return None
 
     def _sync_live(self):
         if self.want_live and not self.live:
@@ -2125,12 +2160,18 @@ class Engine:
                 cam_frame = self.cam_frame if self.live else None
                 # "pessoa na frente": usa o MESMO quadro de onde saiu o recorte, senao o recorte fica atrasado em
                 # relacao a imagem (a pessoa se mexe e o recorte vem depois). Igual ao filtro do OBS: o video atrasa
-                # o tempo do recorte (compense o audio no OBS). Se o recorte for lento, o RVM baixa a resolucao sozinho.
+                # o tempo do recorte. So quando o recorte e rapido (<= 45 ms); mais lento que isso a imagem travaria,
+                # entao o video fica em tempo real e o recorte e "empurrado" pro quadro atual pelo movimento (fluxo optico).
                 sp, self._mk = self.seg_pair, None
                 sync = (cam_frame is not None and sp is not None and sp[0] is not None and self.need_seg
-                        and any(l.front and l.visible for l in self.layers))
+                        and 0 < self.stats.get("seg", 999) <= 45 and any(l.front and l.visible for l in self.layers))
                 if sync:
                     cam_frame, self._mk = sp[0], (sp[1], sp[2])
+                elif (cam_frame is not None and sp is not None and sp[0] is not None and sp[2] is not None
+                      and sp[0] is not cam_frame and any(l.front and l.visible for l in self.layers)):
+                    mf = self._flow_mask(sp[0], sp[2], cam_frame)
+                    if mf is not None:
+                        self._mk = (sp[1], mf)
                 self.stats["sync"] = bool(sync)
                 if cam_frame is not None and cam_frame.shape[:2] != (H, W):
                     cam_frame = cv2.resize(cam_frame, (W, H))
@@ -2261,7 +2302,7 @@ def state():
                     "mirror": ENG.mirror, "have_kb": HAVE_KB, "admin": is_admin(),
                     "pnp_id": ENG.pnp_id, "rec": round(time.time() - ENG.rec["t0"], 1) if ENG.rec else None, "ometv": ENG.ometv, "ometv_left": max(0, round(ENG.ometv_until - time.time())) if ENG.ometv_until else 0, "port": PORT, "stats": ENG.stats,
                     "cam_info": ENG.cam_info, "exp_manual": ENG.exp_manual, "exp": ENG.exp,
-                    "plate": ENG.plate is not None, "plate_t": int(ENG.plate_t), "test_src": os.path.basename(ENG.test_src), "upd": UPD,
+                    "plate": ENG.plate is not None, "plate_t": int(ENG.plate_t), "test_src": os.path.basename(ENG.test_src), "test_only": bool(ENG.test_only), "upd": UPD,
                     "engine": "meikam", "version": VERSION, "vcam": VCAM_NAME})
 
 @app.route("/api/live", methods=["POST"])

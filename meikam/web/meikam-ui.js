@@ -5,7 +5,7 @@
 (function () {
 'use strict';
 const DL_URL = 'https://github.com/Artmerico/Meikod/releases/download/meikam/Meikam.zip';
-const LATEST = '1.19.10';            // versao mais nova do Meikam.exe (atualize junto com o VERSION do meikam.py)
+const LATEST = '1.19.11';            // versao mais nova do Meikam.exe (atualize junto com o VERSION do meikam.py)
 
 const CSS = `
 :host{display:block;height:100%;min-height:0;min-width:0;color:var(--tx,#f1f1f1);font-family:var(--fb,'Ubuntu',system-ui,sans-serif);font-size:13px;
@@ -648,7 +648,7 @@ function mount(host, opt) {
    p.className='chip'+(S.live?((S.warn||(cf&&cf<20))?' warn':' live'):'');
    p.querySelector('span').textContent=S.warn?S.warn:(S.live?('ao vivo'+(cf?' · webcam '+cf+' fps':'')):'desligado');
    p.title=S.live?('Saída: '+(S.vcam||'HD Pro Webcam C920')+' · '+((S.stats&&S.stats.out)||0)+' fps · '+(S.cam_info||'')+(S.stats&&S.stats.seg?' · recorte '+S.stats.seg+' ms'+(S.stats.segm?' ('+S.stats.segm+')':'')+(S.stats.sync?' · sincronizado':''):'')):'';
-   const b=$('#liveBtn');if(!b.classList.contains('busy'))b.classList.toggle('on',!!S.live);
+   const b=$('#liveBtn');if(!b.classList.contains('busy'))b.classList.toggle('on',!!S.live&&!S.test_only);
    $('#stage').classList.toggle('live',!!S.live);
    const o=$('#omeBtn');if(!o.dataset.busy)o.classList.toggle('on',!!S.ometv);
    const rb=$('#recBtn');if(!rb.dataset.busy){const on=S.rec!=null;rb.classList.toggle('on',on);$('#stage').classList.toggle('recording',on);
@@ -663,7 +663,8 @@ function mount(host, opt) {
    $('#empty').classList.toggle('on',!S.layers.length);
  }
  $('#liveBtn').onclick=async()=>{
-   const b=$('#liveBtn'),on=!S.live;b.classList.add('busy');b.querySelector('.a1').textContent=on?'Ligando…':'Desligando…';
+   const b=$('#liveBtn'),on=!S.live||!!S.test_only;   // so testando com video: o botao liga a webcam de verdade
+   b.classList.add('busy');b.querySelector('.a1').textContent=on?'Ligando…':'Desligando…';
    let r={};try{r=await api('/api/live','POST',{on},30000)}catch(e){}
    b.classList.remove('busy');b.querySelector('.a1').textContent='Ligar câmera';
    S.live=!!r.live;S.warn=r.warn;topbar();
