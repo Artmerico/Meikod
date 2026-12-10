@@ -77,22 +77,22 @@
    "cat": "Terror",
    "group": "Aranha",
    "type": "video",
-   "file": "terror/aranha/aranha-sobe-para-e-some-v2.alpha.mp4",
-   "thumb": "thumbs/terror/aranha-sobe-para-e-some-v2.jpg",
-   "w": 494,
-   "h": 750,
-   "dur": 9.88,
+   "file": "terror/aranha/aranha-sobe-para-e-some-v3.alpha.mp4",
+   "thumb": "thumbs/terror/aranha-sobe-para-e-some-v3.jpg",
+   "w": 472,
+   "h": 734,
+   "dur": 9.42,
    "props": {
     "trigger": "hotkey",
     "hotkey": "a",
     "loop": false,
     "fin": 0,
     "fout": 0,
-    "x": -0.339,
-    "y": 0.1528,
-    "scale": 0.6944
+    "x": -0.3427,
+    "y": 0.1602,
+    "scale": 0.6796
    },
-   "desc": "com o pedaço de parede branca, já no lugar certo · tecla A"
+   "desc": "sem fundo, já no lugar certo · tecla A"
   }
  ]
 }
