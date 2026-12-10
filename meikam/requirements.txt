@@ -5,3 +5,4 @@ pyvirtualcam
 keyboard
 comtypes
 av
+onnxruntime-directml; sys_platform == 'win32'

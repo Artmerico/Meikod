@@ -40,7 +40,7 @@ try:
 except Exception:
     HAVE_KB = False
 
-VERSION = "1.19.6"
+VERSION = "1.19.7"
 VIDEO_EXT = (".mp4", ".mov", ".webm", ".avi", ".mkv", ".m4v")
 
 # ---------------- arquivos (aceitam acento no caminho) --------------------------
@@ -252,6 +252,68 @@ def get_seg():
             print("[aviso] sem recorte de fundo: a webcam aparece inteira.", e2)
             _seg = False
     return _seg or None
+
+# ---------------- recorte bom: RVM (Robust Video Matting, PeterL1n, GPL-3.0) ----
+# recorta a pessoa com borda limpa e sem tremer (usa os quadros anteriores). Placa de video pelo DirectML; sem ela, processador.
+RVM_MODEL = os.path.join(RES, "models", "rvm_mobilenetv3_fp32.onnx")
+SIZES = ((1280, 720, 0.375), (960, 540, 0.4), (640, 360, 0.5))
+
+class RVM:
+    def __init__(self, sess, gpu):
+        self.s, self.gpu = sess, gpu
+        self.lv = 0 if gpu else 1            # nivel de resolucao (cai sozinho se ficar lento)
+        self.rec = None; self.last = 0.0; self.avg = 0.0; self.n = 0
+    def name(self):
+        w, h, _ = SIZES[self.lv]
+        return "%s %dx%d" % ("placa de video" if self.gpu else "processador", w, h)
+    def __call__(self, fr):
+        w, h, ds = SIZES[self.lv]
+        now = time.time()
+        if self.rec is None or now - self.last > 1.0:
+            self.rec = [np.zeros((1, 1, 1, 1), np.float32)] * 4
+        self.last = now
+        x = cv2.cvtColor(cv2.resize(fr, (w, h), interpolation=cv2.INTER_AREA), cv2.COLOR_BGR2RGB)
+        x = x.transpose(2, 0, 1)[None].astype(np.float32) * (1 / 255.0)
+        o = self.s.run(None, {"src": x, "r1i": self.rec[0], "r2i": self.rec[1], "r3i": self.rec[2], "r4i": self.rec[3],
+                              "downsample_ratio": np.array([ds], np.float32)})
+        self.rec = o[2:]
+        dt = time.time() - now
+        self.avg = dt if self.n == 0 else self.avg * 0.9 + dt * 0.1
+        self.n += 1
+        if self.n > 30 and self.avg > 0.09 and self.lv < len(SIZES) - 1:   # lento (< ~11 recortes/s): diminui
+            self.lv += 1; self.rec = None; self.n = 0
+            print("[recorte] ficou lento, usando", self.name())
+        return o[1][0, 0]
+
+_rvm = None
+def get_rvm():
+    global _rvm
+    if _rvm is not None:
+        return _rvm or None
+    _rvm = False
+    if not os.path.exists(RVM_MODEL):
+        return None
+    try:
+        import onnxruntime as ort
+    except Exception as e:
+        print("[aviso] recorte bom indisponivel (onnxruntime):", e)
+        return None
+    av = ort.get_available_providers()
+    for prov in ((["DmlExecutionProvider", "CPUExecutionProvider"],) if "DmlExecutionProvider" in av else ()) + (["CPUExecutionProvider"],):
+        try:
+            so = ort.SessionOptions()
+            if prov[0] == "DmlExecutionProvider":
+                so.enable_mem_pattern = False
+                so.execution_mode = ort.ExecutionMode.ORT_SEQUENTIAL
+            sess = ort.InferenceSession(RVM_MODEL, so, providers=prov)
+            r = RVM(sess, prov[0] == "DmlExecutionProvider")
+            r(np.zeros((360, 640, 3), np.uint8)); r.rec = None; r.n = 0
+            _rvm = r
+            print("[ok] recorte bom pronto (%s)" % r.name())
+            return r
+        except Exception as e:
+            print("[aviso] recorte bom (%s) falhou: %s" % (prov[0], str(e)[:150]))
+    return None
 
 # ---------------- player de video (thread propria: nunca trava a camera) --------
 class LoopCap:
@@ -1421,8 +1483,8 @@ class Engine:
 
     # ---- foto da sala vazia ----
     def _plate_small(self, img):
-        s = cv2.resize(img, (480, 270), interpolation=cv2.INTER_AREA).astype(np.float32)
-        return cv2.GaussianBlur(s, (5, 5), 0)
+        s = cv2.resize(img, (960, 540), interpolation=cv2.INTER_AREA).astype(np.float32)
+        return cv2.GaussianBlur(s, (7, 7), 0)
 
     def load_plate(self):
         try:
@@ -1774,28 +1836,44 @@ class Engine:
     def _seg_loop(self):
         # recorte sempre no quadro mais novo, em linha separada: a camera nunca espera por ele
         done = -1
+        K3 = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (3, 3))
+        K9 = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (9, 9))
+        K15 = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (15, 15))
         while self._cam_run:
             fr, n = self.cam_frame, self.cam_n
             if not self.need_seg or fr is None or n == done:
                 time.sleep(0.004); continue
-            f = get_seg()
-            if f is None:
+            rv = get_rvm()
+            f = None if rv else get_seg()
+            if rv is None and f is None:
                 time.sleep(0.2); continue
             t = time.time()
             H, W = fr.shape[:2]
             fronts = [l for l in self.layers if l.front and l.visible]
             plain = any(l.kind == "camera" and l.remove_bg and l.visible and not l.front for l in self.layers)
-            m = f(cv2.resize(fr, (256, 144), interpolation=cv2.INTER_AREA))
-            if self._pm is not None and self._pm.shape == m.shape:
-                m = m * 0.65 + self._pm * 0.35   # suaviza entre quadros (borda nao treme)
-            self._pm = m
+            if rv is not None:
+                try:
+                    m = rv(fr)                               # pessoa, 0..1, ja estavel entre quadros
+                except Exception as e:
+                    print("[aviso] recorte bom parou:", str(e)[:120])
+                    globals()["_rvm"] = False; continue
+                self.stats["segm"] = rv.name()
+            else:
+                m = f(cv2.resize(fr, (256, 144), interpolation=cv2.INTER_AREA))
+                if self._pm is not None and self._pm.shape == m.shape:
+                    m = m * 0.65 + self._pm * 0.35   # suaviza entre quadros (borda nao treme)
+                self._pm = m
+                m = cv2.GaussianBlur(m, (3, 3), 0)
+                self.stats["segm"] = "simples"
             if plain or not fronts:
-                mm = cv2.resize(cv2.GaussianBlur(m, (3, 3), 0), (W, H), interpolation=cv2.INTER_LINEAR)
+                mm = cv2.resize(m, (W, H), interpolation=cv2.INTER_LINEAR)
                 self.cam_mask = (np.clip(mm, 0, 1) * 255).astype(np.uint8)
             if fronts:
-                pm = cv2.resize(m, (480, 270), interpolation=cv2.INTER_LINEAR)
+                person = cv2.resize(m, (W, H), interpolation=cv2.INTER_LINEAR)
                 pl = self.plate
-                if pl is not None:
+                if pl is not None and pl.shape[:2] == (540, 960):
+                    # cadeira (e o que mais nao esta na foto da sala vazia), MAS so o que encosta na pessoa:
+                    # reflexo na janela, desenho na parede etc. ficam de fora
                     if self.plate_mirror != self.mirror:
                         pl = cv2.flip(pl, 1)
                     sm = self._plate_small(fr)
@@ -1810,16 +1888,20 @@ class Engine:
                             break
                         g = np.clip(np.median(r4[bg], 0), 0.5, 2.0)
                     d = np.abs(sm - pl * g).max(axis=2)
-                    dm = np.clip((d - lo) / 18.0, 0, 1)
-                    d8 = (dm * 255).astype(np.uint8)
-                    d8 = cv2.morphologyEx(d8, cv2.MORPH_OPEN, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (3, 3)))
-                    d8 = cv2.morphologyEx(d8, cv2.MORPH_CLOSE, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (9, 9)))
-                    pm = np.maximum(pm, d8.astype(np.float32) / 255.0)
-                if self._pmf is not None and self._pmf.shape == pm.shape:
-                    pm = pm * 0.6 + self._pmf * 0.4
-                self._pmf = pm
-                mf = cv2.resize(cv2.GaussianBlur(pm, (5, 5), 0), (W, H), interpolation=cv2.INTER_LINEAR)
-                self.cam_mask_f = (np.clip(mf, 0, 1) * 255).astype(np.uint8)
+                    dm = ((d > lo) * 255).astype(np.uint8)
+                    dm = cv2.morphologyEx(dm, cv2.MORPH_OPEN, K3)
+                    dm = cv2.morphologyEx(dm, cv2.MORPH_CLOSE, K9)
+                    per = ((cv2.resize(m, (960, 540), interpolation=cv2.INTER_LINEAR) > 0.5) * 255).astype(np.uint8)
+                    _, lab = cv2.connectedComponents(cv2.bitwise_or(dm, per), connectivity=8)
+                    touch = np.unique(lab[cv2.dilate(per, K15) > 0])
+                    c = (np.isin(lab, touch[touch > 0]) & (dm > 0)).astype(np.float32)
+                    c = cv2.GaussianBlur(c, (9, 9), 0)
+                    if self._pmf is not None and self._pmf.shape == c.shape:
+                        c = c * 0.6 + self._pmf * 0.4
+                    self._pmf = c
+                    cf = cv2.resize(np.clip((c - 0.3) / 0.4, 0, 1), (W, H), interpolation=cv2.INTER_LINEAR)
+                    person = np.maximum(person, cf)
+                self.cam_mask_f = (np.clip(person, 0, 1) * 255).astype(np.uint8)
             done = n
             self.stats["seg"] = int((time.time() - t) * 1000)
             self.kick.set()
@@ -2907,6 +2989,7 @@ def selftest():
     chk("pyvirtualcam", pyvirtualcam is not None)
     chk("painel web", os.path.exists(os.path.join(RES, "web", "index.html")) and os.path.exists(os.path.join(RES, "web", "meikam-ui.js")))
     chk("modelo de recorte", get_seg() is not None)
+    print("  [info] recorte bom (RVM):", get_rvm().name() if get_rvm() else "indisponivel (usa o simples)")
     chk("dlls da camera virtual", all(os.path.exists(os.path.join(RES, "unitycapture", d)) for d in ("UnityCaptureFilter32.dll", "UnityCaptureFilter64.dll")))
     e = Engine(); e.compose(None, 640, 360)
     chk("motor", True)

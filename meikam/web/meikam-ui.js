@@ -5,7 +5,7 @@
 (function () {
 'use strict';
 const DL_URL = 'https://github.com/Artmerico/Meikod/releases/download/meikam/Meikam.zip';
-const LATEST = '1.19.6';            // versao mais nova do Meikam.exe (atualize junto com o VERSION do meikam.py)
+const LATEST = '1.19.7';            // versao mais nova do Meikam.exe (atualize junto com o VERSION do meikam.py)
 
 const CSS = `
 :host{display:block;height:100%;min-height:0;min-width:0;color:var(--tx,#f1f1f1);font-family:var(--fb,'Ubuntu',system-ui,sans-serif);font-size:13px;
@@ -647,7 +647,7 @@ function mount(host, opt) {
    if(!connected){p.className='chip warn';p.querySelector('span').textContent='Meikam fechado · clique pra abrir';p.title='';$('#liveBtn').classList.remove('on');$('#stage').classList.remove('live');$('#cnt').textContent=S.layers.length?String(S.layers.length).padStart(2,'0'):'';$('#empty').classList.toggle('on',!S.layers.length);return}
    p.className='chip'+(S.live?((S.warn||(cf&&cf<20))?' warn':' live'):'');
    p.querySelector('span').textContent=S.warn?S.warn:(S.live?('ao vivo'+(cf?' · webcam '+cf+' fps':'')):'desligado');
-   p.title=S.live?('Saída: '+(S.vcam||'HD Pro Webcam C920')+' · '+((S.stats&&S.stats.out)||0)+' fps · '+(S.cam_info||'')+(S.stats&&S.stats.seg?' · recorte '+S.stats.seg+' ms':'')):'';
+   p.title=S.live?('Saída: '+(S.vcam||'HD Pro Webcam C920')+' · '+((S.stats&&S.stats.out)||0)+' fps · '+(S.cam_info||'')+(S.stats&&S.stats.seg?' · recorte '+S.stats.seg+' ms'+(S.stats.segm?' ('+S.stats.segm+')':''):'')):'';
    const b=$('#liveBtn');if(!b.classList.contains('busy'))b.classList.toggle('on',!!S.live);
    $('#stage').classList.toggle('live',!!S.live);
    const o=$('#omeBtn');if(!o.dataset.busy)o.classList.toggle('on',!!S.ometv);
@@ -1480,7 +1480,7 @@ function mount(host, opt) {
    pop.classList.add('on');$('#setBtn').classList.add('act');
    const c=$('#cfCam'),nm=S.cam_names||[];c.innerHTML='';const n=nm.length||6;for(let i=0;i<n;i++)c.innerHTML+=`<option value="${i}">${nm[i]?esc(nm[i])+(nm[i]===S.vcam?' (Meikam)':''):'Câmera '+i}</option>`;c.value=S.cam_index;
    $('#cfRes').value=S.W+'x'+S.H;$('#cfFps').value=String(S.fps>=50?60:30);cfMir=!!S.mirror;$('#cfMir').classList.toggle('on',cfMir);expUI();
-   $('#cfCamInfo').innerHTML=S.live?('Webcam: <b>'+((S.stats&&S.stats.cam)||0)+' fps</b>'+(S.cam_info?' · '+esc(S.cam_info):'')+(S.stats&&S.stats.seg?' · recorte '+S.stats.seg+' ms':'')):'Ligue a câmera pra ver os fps da webcam.';
+   $('#cfCamInfo').innerHTML=S.live?('Webcam: <b>'+((S.stats&&S.stats.cam)||0)+' fps</b>'+(S.cam_info?' · '+esc(S.cam_info):'')+(S.stats&&S.stats.seg?' · recorte '+S.stats.seg+' ms'+(S.stats.segm?' ('+S.stats.segm+')':''):'')):'Ligue a câmera pra ver os fps da webcam.';
    $('#cfNote').className='note'+(S.admin?' ok':' bad');
    $('#cfNote').innerHTML=S.admin?'Rodando como administrador: Modo OmeTV e teclas em qualquer janela funcionam.':'Sem administrador: feche o Meikam e abra de novo clicando <b>Sim</b> no aviso do Windows.';
    const p=$('#cfPnp');p.innerHTML='<option>carregando…</option>';
