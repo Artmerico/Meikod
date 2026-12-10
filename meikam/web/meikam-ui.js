@@ -385,6 +385,7 @@ const HTML = `
     <span class="chip" id="pill"><i class="dot"></i><span>desligado</span></span>
     <span class="grow"></span>
     <button class="tog rec" id="recBtn" title="Grava sua webcam e vira uma camada de vídeo (ex.: reflexo no espelho)"><i class="rd"></i><span>Gravar</span></button>
+    <button class="tog" id="omePrev" title="Mostra como a sua câmera aparece no OmeTV (ele corta as laterais)">Ver no OmeTV</button>
     <button class="tog" id="omeBtn" title="Desliga a webcam real, abre o OmeTV e devolve a webcam sozinho">Abrir OmeTV<span class="sw"></span></button>
     <button class="btn live" id="liveBtn"><i></i><span class="a1">Ligar câmera</span><span class="a2">Desligar</span></button>
     <button class="ib" id="setBtn" title="Configurações"></button>
@@ -1500,6 +1501,36 @@ function mount(host, opt) {
    await api('/api/settings','POST',{cam_index:+$('#cfCam').value,W,H,fps:+$('#cfFps').value,mirror:cfMir,pnp_id:$('#cfPnp').value},30000);
    $('#cfSave').textContent='Salvar';closePop();await poll();layout();toast('Configurações salvas','ok');
  };
+
+ /* ---------- previa do OmeTV: a tela do OmeTV com a camera cortada igual ele corta ---------- */
+ const OME={x:953,y:0,w:953,h:799,W:1920,H:1080},OMEURL='https://artmerico.github.io/Meikod/meikam/web/ometv/';
+ let omeOn=false,omeMir=false;
+ function omePreview(){
+   if(omeOn)return;omeOn=true;
+   const d=document.createElement('div');d.id='omeV';
+   d.style.cssText='position:fixed;inset:0;z-index:99;background:rgba(0,0,0,.92);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px';
+   d.innerHTML=`<div id="omeBox" style="position:relative;width:min(96vw,calc((100vh - 90px)*16/9));aspect-ratio:16/9;background:#111 url('${OMEURL}ometv-tela.jpg') center/100% 100% no-repeat;overflow:hidden;box-shadow:0 20px 60px #000">
+     <video src="${OMEURL}ometv-ruido.mp4" autoplay muted loop playsinline style="position:absolute;left:0;top:0;width:${OME.x/OME.W*100}%;height:${(798/OME.H)*100}%;object-fit:fill"></video>
+     <canvas id="omeC" width="953" height="799" style="position:absolute;left:${OME.x/OME.W*100}%;top:0;width:${OME.w/OME.W*100}%;height:${OME.h/OME.H*100}%"></canvas></div>
+     <div style="display:flex;gap:8px;align-items:center;font:12px var(--mono);color:#aaa;letter-spacing:.08em">
+       <span>PRÉVIA DO OMETV · o que fica fora do quadro da direita não aparece pra ninguém</span>
+       <button class="tog" id="omeMir">Espelhar</button><button class="tog" id="omeX">Fechar</button></div>`;
+   document.body.appendChild(d);
+   const c=d.querySelector('#omeC'),g=c.getContext('2d');
+   const draw=()=>{if(!omeOn)return;
+     if(cv.width){const sw=cv.width,sh=cv.height,s=Math.max(c.width/sw,c.height/sh),w=sw*s,h=sh*s;
+       g.save();if(omeMir){g.translate(c.width,0);g.scale(-1,1)}
+       g.drawImage(cv,(c.width-w)/2,(c.height-h)/2,w,h);g.restore()}
+     else{g.fillStyle='#000';g.fillRect(0,0,c.width,c.height);g.fillStyle='#888';g.font='22px sans-serif';g.fillText('Ligue a câmera do Meikam',300,400)}
+     requestAnimationFrame(draw)};
+   draw();
+   const mb=d.querySelector('#omeMir'),sync=()=>{mb.textContent=omeMir?'Espelhado':'Espelhar';mb.classList.toggle('on',omeMir)};
+   mb.onclick=()=>{omeMir=!omeMir;sync()};sync();
+   const close=()=>{omeOn=false;d.remove();document.removeEventListener('keydown',esc2)};
+   const esc2=e=>{if(e.key==='Escape')close()};
+   d.querySelector('#omeX').onclick=close;d.addEventListener('pointerdown',e=>{if(e.target===d)close()});document.addEventListener('keydown',esc2);
+ }
+ $('#omePrev').onclick=omePreview;
 
  /* ---------- preview: cada quadro so aparece inteiro ---------- */
  const cv=$('#prev'),cx=cv.getContext('2d');let lastN=-1,looping=false;
