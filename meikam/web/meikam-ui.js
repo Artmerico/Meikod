@@ -5,7 +5,7 @@
 (function () {
 'use strict';
 const DL_URL = 'https://github.com/Artmerico/Meikod/releases/download/meikam/Meikam.zip';
-const LATEST = '1.19.8';            // versao mais nova do Meikam.exe (atualize junto com o VERSION do meikam.py)
+const LATEST = '1.19.9';            // versao mais nova do Meikam.exe (atualize junto com o VERSION do meikam.py)
 
 const CSS = `
 :host{display:block;height:100%;min-height:0;min-width:0;color:var(--tx,#f1f1f1);font-family:var(--fb,'Ubuntu',system-ui,sans-serif);font-size:13px;
@@ -866,6 +866,7 @@ function mount(host, opt) {
    if(l.kind!=='camera'){
      const fs=(k,lab)=>`<div class="f"><span>${lab}</span><div class="rng"><input type="range" min="0" max="5" step="0.1" value="${l[k]||0}" data-k="${k}" data-u="s"><em>${(+(l[k]||0)).toFixed(1)}s</em></div></div>`;
      h+=fs('fin','Fade de entrada')+fs('fout','Fade de saída');
+     if(l.trigger==='hotkey')h+=`<div class="f" title="Depois de apertar a tecla, espera esse tempo antes de aparecer. Apertar de novo enquanto espera cancela."><span>Atraso da tecla</span><div class="rng"><input type="range" min="0" max="10" step="0.5" value="${l.delay||0}" data-k="delay" data-u="s"><em>${(+(l.delay||0)).toFixed(1)}s</em></div></div>`;
    }
    const hm=l.mask.length>1;
    h+=`<div class="f"><span>Máscara</span><div class="r">
@@ -969,7 +970,7 @@ function mount(host, opt) {
        c.querySelectorAll('b').forEach(x=>x.classList.toggle('on',x===b));posSeg();setTimeout(()=>{sig='';renderList()},260)});
      else if(c.type==='range'){const u=c.dataset.u||'';
        c.oninput=()=>{l[k]=+c.value;c.nextElementSibling.textContent=(u==='s'?(+c.value).toFixed(1):c.value)+u;push(l.id,{[k]:+c.value})};
-       c.ondblclick=()=>{const d={bri:0,con:100,sat:100,tmp:0,feather:0,fin:0,fout:0,op:100,rot:0,ckb:10,ckw:10,cks:90,ckch:0,cksf:1}[k];if(d!==undefined){c.value=d;c.oninput()}}}
+       c.ondblclick=()=>{const d={bri:0,con:100,sat:100,tmp:0,feather:0,fin:0,fout:0,delay:0,op:100,rot:0,ckb:10,ckw:10,cks:90,ckch:0,cksf:1}[k];if(d!==undefined){c.value=d;c.oninput()}}}
    });
    el.querySelectorAll('[data-a]').forEach(b=>b.onclick=e=>{e.stopPropagation();act(b.dataset.a,l,b,el)});
    if(l.kind==='video')bindStops(l,el);

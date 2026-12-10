@@ -1,5 +1,5 @@
 {
- "v": 3,
+ "v": 4,
  "cats": [
   "Terror"
  ],
@@ -139,6 +139,30 @@
     "scale": 0.5907
    },
    "desc": "sai da TV, olha a sala, olha pra câmera sorrindo e volta · tecla T"
+  },
+  {
+   "id": "terror-fortao-1",
+   "name": "Fortão de cueca",
+   "cat": "Terror",
+   "group": "Fortão",
+   "type": "video",
+   "file": "terror/fortao/fortao-de-cueca.alpha.mp4",
+   "thumb": "thumbs/terror/fortao-de-cueca.jpg",
+   "w": 630,
+   "h": 1080,
+   "dur": 5.96,
+   "props": {
+    "trigger": "hotkey",
+    "hotkey": "f",
+    "delay": 2,
+    "loop": false,
+    "fin": 0,
+    "fout": 0,
+    "x": -0.1953,
+    "y": 0.0,
+    "scale": 1.0
+   },
+   "desc": "entra na quina com o celular, vê a câmera e volta correndo · tecla F (aparece 2s depois)"
   }
  ]
 }

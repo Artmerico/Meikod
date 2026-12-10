@@ -40,7 +40,7 @@ try:
 except Exception:
     HAVE_KB = False
 
-VERSION = "1.19.8"
+VERSION = "1.19.9"
 VIDEO_EXT = (".mp4", ".mov", ".webm", ".avi", ".mkv", ".m4v")
 
 # ---------------- arquivos (aceitam acento no caminho) --------------------------
@@ -597,6 +597,7 @@ class Layer:
         self.folder = ""            # pasta na lista de camadas (so organizacao + ligar/desligar tudo)
         self.off = False            # desligada pela pasta: nao aparece nem pela tecla
         self.then = ""              # video de 1 vez: quando acaba, mostra esta camada (id)
+        self.delay = 0.0            # tecla: espera estes segundos antes de aparecer
         self.excl = ""              # grupo de troca: so uma camada do grupo aparece por vez
         self.lib = ""               # id do item da biblioteca de onde veio
         self.mlink = ""             # mascara ligada: camadas com o mesmo mlink usam a mesma mascara
@@ -738,7 +739,7 @@ class Layer:
                 "mask_inv": self.mask_inv, "mask_keys": self.mask_keys, "w": bw, "h": bh,
                 "sw": (self.src_size() or (bw, bh))[0], "sh": (self.src_size() or (bw, bh))[1],
                 "bri": self.bri, "con": self.con, "sat": self.sat, "tmp": self.tmp,
-                "fin": self.fin, "fout": self.fout, "op": self.alpha, "flip": self.flip, "excl": self.excl, "folder": self.folder, "off": self.off, "then": self.then,
+                "fin": self.fin, "fout": self.fout, "op": self.alpha, "flip": self.flip, "excl": self.excl, "folder": self.folder, "off": self.off, "then": self.then, "delay": self.delay,
                 "lib": self.lib, "mlink": self.mlink, "front": self.front, "follow": self.follow, "sens": self.sens, "showcut": self.showcut, "rot": self.rot,
                 "stops": self.stops, "ck": self.ck, "ckc": self.ckc, "ckb": self.ckb, "ckw": self.ckw, "cks": self.cks, "ckch": self.ckch, "cksf": self.cksf, "ckv": self.ckv,
                 "ended": bool(self.player and self.player.ended),
@@ -842,6 +843,7 @@ def layer_from(ld, new_id=False):
     ly.folder = str(ld.get("folder", ""))[:40]
     ly.off = bool(ld.get("off", False))
     ly.then = str(ld.get("then", ""))[:16]
+    ly.delay = max(0.0, min(float(ld.get("delay", 0) or 0), 30.0))
     ly.lib = str(ld.get("lib", ""))[:60]
     ly.mlink = str(ld.get("mlink", ""))[:40]
     ly.front = bool(ld.get("front", False)) and kind == "camera"
@@ -1352,6 +1354,7 @@ class Engine:
         if "excl" in p: ly.excl = str(p["excl"]).strip().lower()[:30]
         if "off" in p: ly.off = bool(p["off"])
         if "then" in p: ly.then = str(p["then"] or "")[:16]
+        if "delay" in p: ly.delay = max(0.0, min(float(p["delay"] or 0), 30.0))
         if "folder" in p:
             f = str(p["folder"]).strip()[:40]
             if f != ly.folder:
@@ -1551,9 +1554,18 @@ class Engine:
             except Exception:
                 pass
 
-    def trigger_layer(self, lid):
+    def trigger_layer(self, lid, now=False):
         ly = self.find(lid)
         if not ly or ly.off:                        # pasta desligada: tecla nao faz nada
+            return
+        if not hasattr(self, "_pend"):
+            self._pend = {}
+        t = self._pend.pop(lid, None)
+        if t is not None:                           # apertou de novo enquanto esperava: cancela
+            t.cancel(); return
+        if not now and ly.delay > 0 and ly.trigger == "hotkey" and not ly.visible:
+            t = threading.Timer(ly.delay, lambda: (self._pend.pop(lid, None), self.trigger_layer(lid, True)))
+            t.daemon = True; self._pend[lid] = t; t.start()
             return
         self.kick.set()
         if ly.trigger == "always":
@@ -2323,7 +2335,7 @@ def to_packed_alpha(path):
                     yield f
         fps = st.average_rate or st.guessed_rate or 30
         out_path = os.path.splitext(path)[0] + ".alpha.mp4"
-        out = None; ost = None; seen_alpha = False; n = 0
+        out = None; ost = None; seen_alpha = False; n = 0; premul = None
         for f in frames():
             a = f.to_ndarray(format="bgra")
             if n == 0 and int(a[:, :, 3].min()) >= 250:
@@ -2334,6 +2346,16 @@ def to_packed_alpha(path):
             a = a[:H2, :W2]
             al = a[:, :, 3]
             col = a[:, :, :3].copy(); col[al == 0] = 0
+            if premul is None:
+                # After Effects exporta "premultiplicado" (cor ja escurecida pela transparencia): a borda suave
+                # ficaria escura. Detecta (cor nunca passa da transparencia) e desfaz.
+                m = (al > 8) & (al < 245)
+                if int(m.sum()) > 400:
+                    premul = bool((col[m].max(axis=1).astype(np.int16) <= al[m].astype(np.int16) + 3).mean() > 0.97)
+            if premul:
+                m = (al > 0) & (al < 255)
+                if m.any():
+                    col[m] = np.clip(col[m].astype(np.float32) * (255.0 / al[m, None].astype(np.float32)), 0, 255).astype(np.uint8)
             packed = np.vstack([col, cv2.cvtColor(al, cv2.COLOR_GRAY2BGR)])
             if out is None:
                 out = av.open(out_path, "w")
@@ -2409,7 +2431,7 @@ def lib_fetch(url):
             return None, "nao consegui baixar: %s" % str(e)[:80]
     return dst, None
 
-LIB_PROPS = ("trigger", "loop", "fin", "fout", "hotkey", "op", "excl", "folder", "mlink", "rot", "stops", "x", "y", "scale", "ck", "ckc", "ckb", "ckw", "cks", "ckch", "cksf") + MASK_KEYS
+LIB_PROPS = ("trigger", "loop", "fin", "fout", "hotkey", "delay", "op", "excl", "folder", "mlink", "rot", "stops", "x", "y", "scale", "ck", "ckc", "ckb", "ckw", "cks", "ckch", "cksf") + MASK_KEYS
 
 def lib_dir():
     d = os.path.join(MIDIA, "biblioteca"); os.makedirs(d, exist_ok=True); return d
