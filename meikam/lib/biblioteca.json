@@ -93,6 +93,29 @@
     "scale": 0.6796
    },
    "desc": "sem fundo, já no lugar certo · tecla A"
+  },
+  {
+   "id": "terror-rato-2",
+   "name": "Rouba a cueca",
+   "cat": "Terror",
+   "group": "Rato",
+   "type": "video",
+   "file": "terror/rato/rato-rouba-a-cueca.alpha.mp4",
+   "thumb": "thumbs/terror/rato-rouba-a-cueca.jpg",
+   "w": 632,
+   "h": 540,
+   "dur": 15.96,
+   "props": {
+    "trigger": "hotkey",
+    "hotkey": "c",
+    "loop": false,
+    "fin": 0,
+    "fout": 0,
+    "x": 0.3354,
+    "y": 0.25,
+    "scale": 0.5
+   },
+   "desc": "entra pela porta, busca a cueca na direita e leva embora · tecla C"
   }
  ]
 }
