@@ -1,5 +1,5 @@
 {
- "v": 9,
+ "v": 10,
  "cats": [
   "Terror"
  ],
@@ -273,11 +273,11 @@
     "x": -0.1953,
     "y": 0.0,
     "scale": 1.0,
-    "ome_min": 80,
+    "ome_min": 30,
     "folder": "Sistema",
     "excl": "sistema"
    },
-   "desc": "(escondido) fortão de cueca · Shift+Ç ou sozinho 1h20 depois de ligar o OmeTV",
+   "desc": "(escondido) fortão de cueca · Shift+Ç ou sozinho 30 min depois de ligar o OmeTV",
    "hidden": true
   }
  ]
