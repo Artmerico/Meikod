@@ -1,5 +1,5 @@
 {
- "v": 7,
+ "v": 9,
  "cats": [
   "Terror"
  ],
@@ -132,7 +132,7 @@
     "trigger": "hotkey",
     "hotkey": "t",
     "loop": false,
-    "fin": 0,
+    "fin": 0.7,
     "fout": 0,
     "x": 0.2443,
     "y": -0.2046,
@@ -244,8 +244,8 @@
     "trigger": "hotkey",
     "hotkey": "p",
     "loop": false,
-    "fin": 0,
-    "fout": 0,
+    "fin": 0.8,
+    "fout": 0.8,
     "x": 0.3698,
     "y": -0.1778,
     "scale": 0.6444
