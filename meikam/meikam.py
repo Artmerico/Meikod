@@ -40,7 +40,7 @@ try:
 except Exception:
     HAVE_KB = False
 
-VERSION = "1.19.5"
+VERSION = "1.19.6"
 VIDEO_EXT = (".mp4", ".mov", ".webm", ".avi", ".mkv", ".m4v")
 
 # ---------------- arquivos (aceitam acento no caminho) --------------------------
@@ -1799,11 +1799,17 @@ class Engine:
                     if self.plate_mirror != self.mirror:
                         pl = cv2.flip(pl, 1)
                     sm = self._plate_small(fr)
-                    sub = (slice(None, None, 4), slice(None, None, 4))
-                    g = np.median(sm[sub].reshape(-1, 3), 0) / np.maximum(np.median(pl[sub].reshape(-1, 3), 0), 1.0)
-                    g = np.clip(g, 0.5, 2.0)                       # webcam mudou o brilho sozinha: compensa
-                    d = np.abs(sm - pl * g).max(axis=2)
                     lo = 48.0 - fronts[0].sens * 0.36              # sens 50 -> 30
+                    # webcam mudou o brilho sozinha: compensa, medindo SO no fundo (a pessoa escura nao pode puxar a conta)
+                    a4, b4 = sm[::4, ::4].reshape(-1, 3), pl[::4, ::4].reshape(-1, 3)
+                    r4 = a4 / np.maximum(b4, 1.0)
+                    g = np.clip(np.median(r4, 0), 0.5, 2.0)
+                    for _ in range(3):
+                        bg = np.abs(a4 - b4 * g).max(axis=1) < lo
+                        if bg.sum() < 200:
+                            break
+                        g = np.clip(np.median(r4[bg], 0), 0.5, 2.0)
+                    d = np.abs(sm - pl * g).max(axis=2)
                     dm = np.clip((d - lo) / 18.0, 0, 1)
                     d8 = (dm * 255).astype(np.uint8)
                     d8 = cv2.morphologyEx(d8, cv2.MORPH_OPEN, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (3, 3)))
