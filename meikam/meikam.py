@@ -40,7 +40,7 @@ try:
 except Exception:
     HAVE_KB = False
 
-VERSION = "1.19.1"
+VERSION = "1.19.2"
 VIDEO_EXT = (".mp4", ".mov", ".webm", ".avi", ".mkv", ".m4v")
 
 # ---------------- arquivos (aceitam acento no caminho) --------------------------
@@ -254,6 +254,36 @@ def get_seg():
     return _seg or None
 
 # ---------------- player de video (thread propria: nunca trava a camera) --------
+class LoopCap:
+    """video no lugar da webcam (pra testar a cena com um trecho da live): toca em loop na velocidade certa"""
+    def __init__(self, path):
+        self.path = path
+        self.c = cv2.VideoCapture(path)
+        f = self.c.get(cv2.CAP_PROP_FPS) or 30.0
+        self.dt = 1.0 / (f if 5 <= f <= 120 else 30.0)
+        self.t = time.time()
+    def isOpened(self):
+        return self.c.isOpened()
+    def get(self, prop):
+        return self.c.get(prop)
+    def set(self, *a):
+        return False
+    def read(self):
+        now = time.time()
+        if self.t > now:
+            time.sleep(self.t - now)
+        self.t = max(self.t + self.dt, time.time() - 0.5)
+        ok, fr = self.c.read()
+        if not ok:
+            self.c.set(cv2.CAP_PROP_POS_FRAMES, 0)
+            ok, fr = self.c.read()
+        return ok, fr
+    def release(self):
+        try:
+            self.c.release()
+        except Exception:
+            pass
+
 class VideoPlayer:
     def __init__(self, path, loop, playing):
         self.path = path
@@ -596,6 +626,8 @@ class Layer:
         if self.kind == "image" and self.path and self.img is None:
             im = imread_unicode(self.path)
             if im is not None:
+                if im.dtype != np.uint8:              # PNG de 16 bits: passa pra 8 bits (senao a transparencia some)
+                    im = (im / 257).astype(np.uint8) if im.dtype == np.uint16 else np.clip(im, 0, 255).astype(np.uint8)
                 if im.ndim == 2:
                     im = cv2.cvtColor(im, cv2.COLOR_GRAY2BGR)
                 if im.shape[2] == 3:
@@ -913,6 +945,7 @@ class Engine:
         self.cam_mask_f = None      # mascara da "pessoa na frente" (pessoa + o que nao esta na foto da sala vazia)
         self.plate = None           # foto da sala vazia, pequena e suavizada (float32 270x480x3)
         self.plate_t = 0
+        self.test_src = ""       # video no lugar da webcam (teste)
         self.plate_mirror = False
         self._pmf = None
         self.cam_n = 0
@@ -1417,6 +1450,34 @@ class Engine:
         self._pmf = None
         return True
 
+    def set_test_src(self, path):
+        """troca a webcam por um video (path) ou volta pra webcam (path vazio)"""
+        self.test_src = path or ""
+        self._pm = None; self._pmf = None
+        if not self.live:
+            return
+        old, self.cam = self.cam, None
+        if old is not None:
+            try: old.release()
+            except Exception: pass
+        if self.test_src:
+            self.cam = self._open_cam()
+        else:
+            threading.Thread(target=self._grab_worker, daemon=True).start()
+
+    def plate_from_image(self, img):
+        img = cv2.resize(img, (960, 540), interpolation=cv2.INTER_AREA)
+        ok, buf = cv2.imencode(".png", img)
+        if not ok:
+            return False
+        os.makedirs(DATA, exist_ok=True)
+        buf.tofile(os.path.join(DATA, "sala-vazia.png"))
+        with open(os.path.join(DATA, "sala-vazia.json"), "w", encoding="utf-8") as f:
+            json.dump({"mirror": self.mirror}, f)
+        self.plate = self._plate_small(img); self.plate_t = time.time(); self.plate_mirror = self.mirror
+        self._pmf = None
+        return True
+
     def clear_plate(self):
         self.plate = None; self.plate_t = 0; self._pmf = None
         for fn in ("sala-vazia.png", "sala-vazia.json"):
@@ -1588,6 +1649,11 @@ class Engine:
         return True
 
     def _open_cam(self):
+        if self.test_src and os.path.exists(self.test_src):
+            c = LoopCap(self.test_src)
+            if c.isOpened():
+                self.cam_info = "video de teste: " + os.path.basename(self.test_src)
+                return c
         # qualidade primeiro (igual o OBS): fica na resolucao cheia se ela der pelo menos ~24 fps.
         # so cai pra 720p se a webcam nao aguentar a resolucao cheia nem a 24 fps.
         full = [(cv2.CAP_DSHOW, "mjpg_first", None), (cv2.CAP_DSHOW, "size_first", None),
@@ -1754,7 +1820,9 @@ class Engine:
     def _sync_live(self):
         if self.want_live and not self.live:
             self.warn = ""
-            if self.pick_cam() is None:
+            if self.test_src:
+                self.cam = self._open_cam()
+            elif self.pick_cam() is None:
                 self.cam = None
                 self.warn = "Nenhuma webcam ligada no Windows. Confira se ela esta conectada."
             else:
@@ -2076,7 +2144,7 @@ def state():
                     "mirror": ENG.mirror, "have_kb": HAVE_KB, "admin": is_admin(),
                     "pnp_id": ENG.pnp_id, "rec": round(time.time() - ENG.rec["t0"], 1) if ENG.rec else None, "ometv": ENG.ometv, "ometv_left": max(0, round(ENG.ometv_until - time.time())) if ENG.ometv_until else 0, "port": PORT, "stats": ENG.stats,
                     "cam_info": ENG.cam_info, "exp_manual": ENG.exp_manual, "exp": ENG.exp,
-                    "plate": ENG.plate is not None, "plate_t": int(ENG.plate_t), "upd": UPD,
+                    "plate": ENG.plate is not None, "plate_t": int(ENG.plate_t), "test_src": os.path.basename(ENG.test_src), "upd": UPD,
                     "engine": "meikam", "version": VERSION, "vcam": VCAM_NAME})
 
 @app.route("/api/live", methods=["POST"])
@@ -2234,6 +2302,34 @@ def api_plate():
     if not ENG.shoot_plate():
         return jsonify(ok=False, msg="ligue a câmera primeiro")
     return jsonify(ok=True)
+
+@app.route("/api/testsrc", methods=["POST"])
+def api_testsrc():
+    """video no lugar da webcam, pra testar como fica (ex: trecho da live). Sem arquivo = volta pra webcam."""
+    f = request.files.get("file")
+    if f is None:
+        ENG.set_test_src("")
+        return jsonify(ok=True, test="")
+    name = re.sub(r"[^A-Za-z0-9._-]", "_", os.path.basename(f.filename or "teste.mp4"))[-80:]
+    d = os.path.join(DATA, "teste"); os.makedirs(d, exist_ok=True)
+    dst = os.path.join(d, name); f.save(dst)
+    c = cv2.VideoCapture(dst); ok = c.isOpened() and c.read()[0]; c.release()
+    if not ok:
+        return jsonify(ok=False, msg="não consegui abrir esse vídeo")
+    ENG.set_test_src(dst)
+    return jsonify(ok=True, test=name)
+
+@app.route("/api/plate_img", methods=["POST"])
+def api_plate_img():
+    """usa uma imagem (foto da sala vazia) como sala vazia"""
+    f = request.files.get("file")
+    if f is None:
+        return jsonify(ok=False, msg="sem imagem")
+    data = np.frombuffer(f.read(), np.uint8)
+    img = cv2.imdecode(data, cv2.IMREAD_COLOR)
+    if img is None:
+        return jsonify(ok=False, msg="não consegui abrir essa imagem")
+    return jsonify(ok=bool(ENG.plate_from_image(img)))
 
 @app.route("/api/lib_link", methods=["POST"])
 def lib_link():

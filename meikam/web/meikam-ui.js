@@ -5,7 +5,7 @@
 (function () {
 'use strict';
 const DL_URL = 'https://github.com/Artmerico/Meikod/releases/download/meikam/Meikam.zip';
-const LATEST = '1.19.1';            // versao mais nova do Meikam.exe (atualize junto com o VERSION do meikam.py)
+const LATEST = '1.19.2';            // versao mais nova do Meikam.exe (atualize junto com o VERSION do meikam.py)
 
 const CSS = `
 :host{display:block;height:100%;min-height:0;min-width:0;color:var(--tx,#f1f1f1);font-family:var(--fb,'Ubuntu',system-ui,sans-serif);font-size:13px;
@@ -638,7 +638,7 @@ function mount(host, opt) {
      if(!probing)$('#suSeek').textContent='procurando o Meikam neste PC…';
    }finally{polling=false}
  }
- function signature(){return JSON.stringify(S.layers.map(l=>[l.id,l.name,l.visible,l.trigger,l.hotkey,l.loop,l.remove_bg,l.mask.length,(l.mask_keys||[]).length,l.excl,l.folder,l.off,l.then,l.feather,l.mask_inv,l.kind,l.lib,l.mlink,JSON.stringify(l.stops||[]),l.front,l.showcut,S.plate_t,l.ck,l.ckv,(l.ckc||[]).join(),!!(l.bri||l.con!==100||l.sat!==100||l.tmp)]))}
+ function signature(){return JSON.stringify(S.layers.map(l=>[l.id,l.name,l.visible,l.trigger,l.hotkey,l.loop,l.remove_bg,l.mask.length,(l.mask_keys||[]).length,l.excl,l.folder,l.off,l.then,l.feather,l.mask_inv,l.kind,l.lib,l.mlink,JSON.stringify(l.stops||[]),l.front,l.showcut,S.plate_t,S.test_src,l.ck,l.ckv,(l.ckc||[]).join(),!!(l.bri||l.con!==100||l.sat!==100||l.tmp)]))}
 
  /* ---------- topo ---------- */
  function topbar(){
@@ -818,12 +818,18 @@ function mount(host, opt) {
    el.querySelectorAll('[data-sg]').forEach(b=>b.onclick=e=>{e.stopPropagation();api('/api/layer/'+l.id+'/stop','POST',{i:+b.dataset.sg})});
    el.querySelectorAll('[data-sd]').forEach(b=>b.onclick=e=>{e.stopPropagation();l.stops.splice(+b.dataset.sd,1);save();sig='';renderList(true)});
  }
+ function testRow(){   // video no lugar da webcam, pra testar
+   return `<div class="f" title="Toca um vídeo (ex: trecho da live) no lugar da webcam, pra ver como a cena fica. A live usa o vídeo enquanto estiver ligado."><span>Testar com vídeo</span><div class="r">${S.test_src?`<span class="mkh" style="max-width:110px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(S.test_src)}</span><button class="mini" data-a="testoff">Voltar pra webcam</button>`:`<button class="mini" data-a="teston">Escolher vídeo</button>`}</div></div>`;
+ }
+ function pickFile(acc){return new Promise(ok=>{const i=document.createElement('input');i.type='file';i.accept=acc;i.onchange=()=>ok(i.files[0]||null);i.click()})}
  function frontInspector(l){
    const t=S.plate_t?new Date(S.plate_t*1000):null,hh=t?String(t.getHours()).padStart(2,'0')+':'+String(t.getMinutes()).padStart(2,'0'):'';
    let h=`<div class="mkh" style="margin:2px 0 10px">Você e o que estiver perto (cadeira) ficam <b>na frente</b>: tudo que passar por você passa por trás. O fundo continua sendo a sala de verdade. Segue sozinha a posição e a cor da webcam.</div>`;
    h+=`<div class="f" title="Foto da sala sem você e sem a cadeira. Tudo que não estiver nela (você, a cadeira onde estiver) fica na frente."><span>Sala vazia</span><div class="r"><button class="mini ${S.plate?'':'dot'}" data-a="plate">${S.plate?'Fotografar de novo':'Fotografar'}</button>${S.plate?`<button class="mini" data-a="plateclr">Apagar</button>`:''}</div></div>`;
+   h+=`<div class="f" title="Usa uma foto da sala sem ninguém (ex: tirada antes, ou gerada sem a pessoa)"><span></span><div class="r"><button class="mini" data-a="plateimg">Usar uma imagem</button></div></div>`;
    h+=`<div class="mkh" style="margin:-4px 0 10px">${S.plate?'Foto de '+hh+'. Se a câmera mudar de lugar ou a luz da sala mudar, fotografe de novo.':'Sem foto: só você fica na frente (a cadeira não). Tire você e a cadeira da frente e clique em Fotografar: são 5 segundos pra sair.'}</div>`;
    if(S.plate)h+=`<div class="f" title="Mais alto: pega objetos mais parecidos com a parede, mas pode pegar sombra e chiado"><span>Sensibilidade</span><div class="rng"><input type="range" min="0" max="100" value="${l.sens??50}" data-k="sens" data-u=""><em>${l.sens??50}</em></div></div>`;
+   h+=testRow();
    h+=`<div class="f" title="Pinta de rosa o que está na frente, pra conferir. Aparece na live também: desligue depois."><span>Ver recorte (rosa)</span><span class="sw ${l.showcut?'on':''}" data-k="showcut"></span></div>`;
    h+=`<div class="foot"><span class="grow"></span><button class="ibs" data-a="del" title="Apagar (a webcam volta a ficar só como fundo)">${ico('trash',14)}</button></div>`;
    return h;
@@ -835,6 +841,7 @@ function mount(host, opt) {
    if(l.kind==='video')h+=`<div class="f"><span>Repetir em loop</span><span class="sw ${l.loop?'on':''}" data-k="loop"></span></div>`;
    if(l.kind==='camera')h+=`<div class="f"><span>Tirar meu fundo</span><span class="sw ${l.remove_bg?'on':''}" data-k="remove_bg"></span></div>`;
    if(l.kind==='camera'){const fr=S.layers.find(x=>x.front&&x.follow===l.id);
+     h+=testRow();
      h+=`<div class="f" title="As coisas da cena passam por trás de você, e o fundo continua sendo a sala de verdade"><span>Pessoa na frente</span><div class="r">${fr?'<span class="mkh">ligada ✓</span>':`<button class="mini" data-a="front">Ligar</button>`}</div></div>`}
    if(l.kind!=='camera'){
      h+=`<div class="f"><span>Aparecer</span><div class="seg" data-k="trigger"><i></i><b data-v="always" class="${l.trigger==='always'?'on':''}">Sempre</b><b data-v="hotkey" class="${l.trigger==='hotkey'?'on':''}">Na tecla</b></div></div>`;
@@ -1036,6 +1043,21 @@ function mount(host, opt) {
      b.classList.remove('busy');
      if(!r.ok){toast(esc(r.msg||'Não deu pra fotografar'),'bad');return}
      sig='';await poll();toast('<b>Sala vazia fotografada.</b> Pode voltar. Ligue "Ver recorte" pra conferir.','ok',7000)}
+   else if(a==='teston'){
+     const f=await pickFile('video/*');if(!f)return;
+     if(!S.live){toast('Ligue a câmera primeiro: o vídeo entra no lugar dela.','bad',5000);return}
+     toast('Enviando <b>'+esc(f.name)+'</b>…');const fd=new FormData();fd.append('file',f);
+     let r={};try{r=await(await fetch(BASE+'/api/testsrc',{method:'POST',body:fd})).json()}catch(e){}
+     if(!r.ok){toast(esc(r.msg||'Não deu pra usar esse vídeo'),'bad',5000);return}
+     sig='';await poll();toast('<b>Testando com vídeo.</b> Pra cadeira/fundo ficarem certos, use "Usar uma imagem" na Sala vazia com uma foto da sala sem ninguém. Se ficar invertido, mude o Espelhar da câmera.','ok',9000)}
+   else if(a==='testoff'){
+     const fd=new FormData();try{await fetch(BASE+'/api/testsrc',{method:'POST',body:fd})}catch(e){}
+     sig='';await poll();toast('Voltou pra webcam.','ok')}
+   else if(a==='plateimg'){
+     const f=await pickFile('image/*');if(!f)return;const fd=new FormData();fd.append('file',f);
+     let r={};try{r=await(await fetch(BASE+'/api/plate_img',{method:'POST',body:fd})).json()}catch(e){}
+     if(!r.ok){toast(esc(r.msg||'Não deu pra usar essa imagem'),'bad',5000);return}
+     sig='';await poll();toast('<b>Sala vazia</b> trocada pela imagem. Ligue "Ver recorte" pra conferir.','ok',7000)}
    else if(a==='plateclr'){await api('/api/plate','POST',{clear:true});sig='';await poll();toast('Foto da sala apagada: só você fica na frente.')}
    else if(a==='mlib'){
      let r={};try{r=await api('/api/lib_mask','POST',{id:l.id})}catch(e){}
