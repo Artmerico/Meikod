@@ -1,5 +1,5 @@
 {
- "v": 2,
+ "v": 3,
  "cats": [
   "Terror"
  ],
@@ -116,6 +116,29 @@
     "scale": 0.5
    },
    "desc": "entra pela porta, busca a cueca na direita e leva embora · tecla C"
+  },
+  {
+   "id": "terror-entidade-1",
+   "name": "Sai da TV",
+   "cat": "Terror",
+   "group": "Entidade",
+   "type": "video",
+   "file": "terror/entidade/entidade-sai-da-tv.alpha.mp4",
+   "thumb": "thumbs/terror/entidade-sai-da-tv.jpg",
+   "w": 442,
+   "h": 638,
+   "dur": 16.0,
+   "props": {
+    "trigger": "hotkey",
+    "hotkey": "t",
+    "loop": false,
+    "fin": 0,
+    "fout": 0,
+    "x": 0.2443,
+    "y": -0.2046,
+    "scale": 0.5907
+   },
+   "desc": "sai da TV, olha a sala, olha pra câmera sorrindo e volta · tecla T"
   }
  ]
 }
