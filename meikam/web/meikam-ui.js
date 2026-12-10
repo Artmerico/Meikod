@@ -5,7 +5,7 @@
 (function () {
 'use strict';
 const DL_URL = 'https://github.com/Artmerico/Meikod/releases/download/meikam/Meikam.zip';
-const LATEST = '1.19.11';            // versao mais nova do Meikam.exe (atualize junto com o VERSION do meikam.py)
+const LATEST = '1.19.13';            // versao mais nova do Meikam.exe (atualize junto com o VERSION do meikam.py)
 
 const CSS = `
 :host{display:block;height:100%;min-height:0;min-width:0;color:var(--tx,#f1f1f1);font-family:var(--fb,'Ubuntu',system-ui,sans-serif);font-size:13px;
@@ -446,7 +446,7 @@ const HTML = `
    </div>
    <div class="list" id="list"></div>
    <div class="libw" id="libw"><div class="lmsg">Carregando biblioteca…</div></div>
-   <div class="sfoot"><span>Meikam <b>v1</b></span><span id="kbinfo"></span></div>
+   <div class="sfoot"><span>Meikam <b>v1</b> · <a href="#" id="guiaBtn" style="color:var(--a)" title="Abre a lista de teclas de cada coisa, pra deixar aberta em outra tela">Guia de teclas</a></span><span id="kbinfo"></span></div>
   </aside>
  </div></div>
 
@@ -662,6 +662,9 @@ function mount(host, opt) {
    $('#cnt').textContent=S.layers.length?String(S.layers.length).padStart(2,'0'):'';
    $('#empty').classList.toggle('on',!S.layers.length);
  }
+ document.addEventListener('click',e=>{const g=e.target.closest&&e.target.closest('#guiaBtn');if(!g)return;e.preventDefault();
+   if(!connected){toast('Abra o Meikam primeiro.','bad');return}
+   window.open(BASE+'/guia','meikam_guia','width=1000,height=900')});
  $('#liveBtn').onclick=async()=>{
    const b=$('#liveBtn'),on=!S.live||!!S.test_only;   // so testando com video: o botao liga a webcam de verdade
    b.classList.add('busy');b.querySelector('.a1').textContent=on?'Ligando…':'Desligando…';
@@ -867,6 +870,7 @@ function mount(host, opt) {
    if(l.kind!=='camera'){
      const fs=(k,lab)=>`<div class="f"><span>${lab}</span><div class="rng"><input type="range" min="0" max="5" step="0.1" value="${l[k]||0}" data-k="${k}" data-u="s"><em>${(+(l[k]||0)).toFixed(1)}s</em></div></div>`;
      h+=fs('fin','Fade de entrada')+fs('fout','Fade de saída');
+     if(l.trigger==='hotkey')h+=`<div class="f" title="Aparece sozinho (uma vez) esse tanto de minutos depois de ligar o modo OmeTV. Conta desde a 1ª vez que ligou o OmeTV e zera quando fecha o Meikam. 0 = desligado."><span>Sozinho no OmeTV</span><div class="rng"><input type="range" min="0" max="180" step="5" value="${l.ome_min||0}" data-k="ome_min" data-u=" min"><em>${l.ome_min||0} min</em></div></div>`;
      if(l.trigger==='hotkey')h+=`<div class="f" title="Depois de apertar a tecla, espera esse tempo antes de aparecer. Apertar de novo enquanto espera cancela."><span>Atraso da tecla</span><div class="rng"><input type="range" min="0" max="10" step="0.5" value="${l.delay||0}" data-k="delay" data-u="s"><em>${(+(l.delay||0)).toFixed(1)}s</em></div></div>`;
    }
    const hm=l.mask.length>1;
@@ -971,7 +975,7 @@ function mount(host, opt) {
        c.querySelectorAll('b').forEach(x=>x.classList.toggle('on',x===b));posSeg();setTimeout(()=>{sig='';renderList()},260)});
      else if(c.type==='range'){const u=c.dataset.u||'';
        c.oninput=()=>{l[k]=+c.value;c.nextElementSibling.textContent=(u==='s'?(+c.value).toFixed(1):c.value)+u;push(l.id,{[k]:+c.value})};
-       c.ondblclick=()=>{const d={bri:0,con:100,sat:100,tmp:0,feather:0,fin:0,fout:0,delay:0,op:100,rot:0,ckb:10,ckw:10,cks:90,ckch:0,cksf:1}[k];if(d!==undefined){c.value=d;c.oninput()}}}
+       c.ondblclick=()=>{const d={bri:0,con:100,sat:100,tmp:0,feather:0,fin:0,fout:0,delay:0,ome_min:0,op:100,rot:0,ckb:10,ckw:10,cks:90,ckch:0,cksf:1}[k];if(d!==undefined){c.value=d;c.oninput()}}}
    });
    el.querySelectorAll('[data-a]').forEach(b=>b.onclick=e=>{e.stopPropagation();act(b.dataset.a,l,b,el)});
    if(l.kind==='video')bindStops(l,el);
@@ -1155,10 +1159,10 @@ function mount(host, opt) {
  }
  /* abas (cat) e grupos (group) da biblioteca */
  function renderLib(){
-   const w=$('#libw'),cats=[...new Set(libItems.map(x=>x.cat||'Geral'))];
+   const w=$('#libw'),vis=libItems.filter(x=>!x.hidden),cats=[...new Set(vis.map(x=>x.cat||'Geral'))];
    if(!cats.includes(libCat))libCat=cats[0];
-   let h=cats.length?'<div class="lcats">'+cats.map(c=>`<b data-cat="${esc(c)}" class="${c===libCat?'on':''}">${esc(c)}<span>${libItems.filter(x=>(x.cat||'Geral')===c).length}</span></b>`).join('')+'</div>':'';
-   const its=libItems.map((x,n)=>({x,n})).filter(o=>(o.x.cat||'Geral')===libCat),groups=[...new Set(its.map(o=>o.x.group||''))];
+   let h=cats.length?'<div class="lcats">'+cats.map(c=>`<b data-cat="${esc(c)}" class="${c===libCat?'on':''}">${esc(c)}<span>${vis.filter(x=>(x.cat||'Geral')===c).length}</span></b>`).join('')+'</div>':'';
+   const its=libItems.map((x,n)=>({x,n})).filter(o=>!o.x.hidden&&(o.x.cat||'Geral')===libCat),groups=[...new Set(its.map(o=>o.x.group||''))];
    let k=0;
    groups.forEach(g=>{const gi=its.filter(o=>(o.x.group||'')===g);
      h+='<section class="lgs">'+(g?`<div class="lgh"><b>${esc(g)}</b><span>${gi.length} ${gi.length>1?'itens':'item'}</span></div>`:'');
@@ -1236,9 +1240,10 @@ function mount(host, opt) {
        const props=Object.assign({},it.props);
        if(props.excl===undefined&&it.group)props.excl=it.group.toLowerCase();
        if(props.folder===undefined&&it.group)props.folder=it.group;
-       const nm=(it.group?it.group+' · ':'')+it.name;
+       const nm=it.hidden?it.name:(it.group?it.group+' · ':'')+it.name;
        let r={};try{r=await api('/api/lib_add','POST',{url:B(it)+it.file,lib:it.id,name:nm,props,bottom:!!it.bottom},180000)}catch(e){}
-       if(r.ok){done.push(it.id);nomes.push(nm+(props.hotkey?' <kbd>'+esc(keyLabel(props.hotkey))+'</kbd>':''))}
+       if(r.ok&&it.hidden)done.push(it.id);
+       else if(r.ok){done.push(it.id);nomes.push(nm+(props.hotkey?' <kbd>'+esc(keyLabel(props.hotkey))+'</kbd>':''))}
      }
      LS.set(key,JSON.stringify(done));
      if(nomes.length){sig='';await poll();toast('Novos na cena: '+nomes.join(' · '),'ok',8000)}

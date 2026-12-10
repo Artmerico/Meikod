@@ -40,7 +40,7 @@ try:
 except Exception:
     HAVE_KB = False
 
-VERSION = "1.19.11"
+VERSION = "1.19.13"
 VIDEO_EXT = (".mp4", ".mov", ".webm", ".avi", ".mkv", ".m4v")
 
 # ---------------- arquivos (aceitam acento no caminho) --------------------------
@@ -598,6 +598,7 @@ class Layer:
         self.off = False            # desligada pela pasta: nao aparece nem pela tecla
         self.then = ""              # video de 1 vez: quando acaba, mostra esta camada (id)
         self.delay = 0.0            # tecla: espera estes segundos antes de aparecer
+        self.ome_min = 0            # aparece sozinho X min depois de ligar o modo OmeTV (0 = nao)
         self.excl = ""              # grupo de troca: so uma camada do grupo aparece por vez
         self.lib = ""               # id do item da biblioteca de onde veio
         self.mlink = ""             # mascara ligada: camadas com o mesmo mlink usam a mesma mascara
@@ -739,7 +740,7 @@ class Layer:
                 "mask_inv": self.mask_inv, "mask_keys": self.mask_keys, "w": bw, "h": bh,
                 "sw": (self.src_size() or (bw, bh))[0], "sh": (self.src_size() or (bw, bh))[1],
                 "bri": self.bri, "con": self.con, "sat": self.sat, "tmp": self.tmp,
-                "fin": self.fin, "fout": self.fout, "op": self.alpha, "flip": self.flip, "excl": self.excl, "folder": self.folder, "off": self.off, "then": self.then, "delay": self.delay,
+                "fin": self.fin, "fout": self.fout, "op": self.alpha, "flip": self.flip, "excl": self.excl, "folder": self.folder, "off": self.off, "then": self.then, "delay": self.delay, "ome_min": self.ome_min,
                 "lib": self.lib, "mlink": self.mlink, "front": self.front, "follow": self.follow, "sens": self.sens, "showcut": self.showcut, "rot": self.rot,
                 "stops": self.stops, "ck": self.ck, "ckc": self.ckc, "ckb": self.ckb, "ckw": self.ckw, "cks": self.cks, "ckch": self.ckch, "cksf": self.cksf, "ckv": self.ckv,
                 "ended": bool(self.player and self.player.ended),
@@ -844,6 +845,7 @@ def layer_from(ld, new_id=False):
     ly.off = bool(ld.get("off", False))
     ly.then = str(ld.get("then", ""))[:16]
     ly.delay = max(0.0, min(float(ld.get("delay", 0) or 0), 30.0))
+    ly.ome_min = max(0, min(int(float(ld.get("ome_min", 0) or 0)), 600))
     ly.lib = str(ld.get("lib", ""))[:60]
     ly.mlink = str(ld.get("mlink", ""))[:40]
     ly.front = bool(ld.get("front", False)) and kind == "camera"
@@ -1032,6 +1034,8 @@ class Engine:
         self._dirty = 0.0
         self.pnp_id = ""
         self.ometv = False
+        self.ome_t0 = 0.0           # quando ligou o modo OmeTV pela 1a vez desde que abriu o Meikam
+        self.ome_fired = set()      # camadas "aparece sozinho no OmeTV" que ja apareceram
         self.ometv_until = 0
         self.rec = None              # gravacao da webcam em andamento
         self.pv_canvas = None
@@ -1355,6 +1359,7 @@ class Engine:
         if "off" in p: ly.off = bool(p["off"])
         if "then" in p: ly.then = str(p["then"] or "")[:16]
         if "delay" in p: ly.delay = max(0.0, min(float(p["delay"] or 0), 30.0))
+        if "ome_min" in p: ly.ome_min = max(0, min(int(float(p["ome_min"] or 0)), 600))
         if "folder" in p:
             f = str(p["folder"]).strip()[:40]
             if f != ly.folder:
@@ -2283,6 +2288,53 @@ def cors(r):
 def index():
     return send_from_directory(os.path.join(RES, "web"), "index.html")
 
+
+GUIA_HTML = """<!doctype html><html lang="pt-br"><head><meta charset="utf-8"><title>Meikam · Teclas</title>
+<link href="https://fonts.googleapis.com/css2?family=Ubuntu:wght@500;700&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box}body{margin:0;background:#0d0f0c;color:#eef2e6;font-family:Ubuntu,system-ui,sans-serif;padding:22px}
+h1{margin:0 0 4px;font-size:26px}h1 b{color:#c3f02b}.sub{color:#8d957f;font-size:14px;margin-bottom:18px}
+.g{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px}
+.c{display:flex;gap:14px;align-items:center;background:#171a14;border:1px solid #262b20;border-radius:14px;padding:12px}
+.c.vis{border-color:#c3f02b;box-shadow:0 0 0 2px #c3f02b55}
+.im{width:84px;height:68px;border-radius:9px;background:#22261d center/cover no-repeat;flex:none}
+.t{flex:1;min-width:0}.n{font-size:18px;font-weight:700;line-height:1.15}.d{color:#8d957f;font-size:13px;margin-top:3px}
+.k{display:flex;flex-wrap:wrap;gap:6px;margin-top:7px}
+kbd{font:700 20px Ubuntu,sans-serif;background:#c3f02b;color:#0d0f0c;border-radius:8px;padding:3px 11px;min-width:34px;text-align:center}
+kbd.s{background:#2c3224;color:#eef2e6;font-size:15px}.auto{color:#ffcf5c;font-size:13px;margin-top:6px}
+.sc{margin:22px 0 10px;font-size:15px;color:#8d957f}.off{opacity:.35}.err{color:#ff7a6b}
+</style></head><body>
+<h1>Meikam · <b>teclas</b></h1><div class="sub" id="sub">carregando…</div>
+<div class="g" id="g"></div><div class="sc" id="sct"></div><div class="g" id="sc"></div>
+<script>
+const LIB='https://artmerico.github.io/Meikod/meikam/lib/';let lib={};
+let libOk=false;fetch(LIB+'biblioteca.json?t='+Date.now()).then(r=>r.json()).then(d=>{(d.items||[]).forEach(i=>lib[i.id]=i);libOk=true;tick()}).catch(()=>{libOk=true});
+const esc=s=>String(s||'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const kl=k=>{k=String(k||'');const m={space:'Espaço',up:'↑',down:'↓',left:'←',right:'→',enter:'Enter',esc:'Esc'};return k.split('+').map(x=>m[x]||(x.length===1?x.toUpperCase():x.toUpperCase())).join(' + ')};
+const mmss=t=>{t=Math.max(0,Math.round(t));const h=Math.floor(t/3600),m=Math.floor(t%3600/60),s=t%60;return (h?h+'h ':'')+String(m).padStart(2,'0')+':'+String(s).padStart(2,'0')};
+function nome(l){const i=lib[l.lib];if(!i)return l.name;const g=i.group||'';return g&&!i.name.toLowerCase().includes(g.toLowerCase())?g+' · '+i.name:i.name}
+async function tick(){
+ let s;try{s=await (await fetch('/api/state')).json()}catch(e){document.getElementById('sub').innerHTML='<span class=err>Meikam fechado</span>';return}
+ if(!libOk)return;const ls=(s.layers||[]).filter(l=>!(lib[l.lib]&&lib[l.lib].hidden)&&!l.secret&&l.trigger==='hotkey'&&(l.hotkey||(l.stops||[]).some(x=>x.k)||l.ome_min>0)).reverse();
+ document.getElementById('sub').textContent=(s.have_kb&&s.admin?'Teclas funcionam com qualquer janela na frente (OmeTV inclusive).':'Abra o Meikam como administrador pra tecla funcionar com o OmeTV na frente.')+(s.live?'':' · câmera desligada');
+ document.getElementById('g').innerHTML=ls.map(l=>{const i=lib[l.lib];const th=i&&i.thumb?LIB+i.thumb:'';
+  let k='';if(l.hotkey)k+='<kbd>'+esc(kl(l.hotkey))+'</kbd>';(l.stops||[]).forEach((st,j)=>{if(st.k)k+='<kbd class=s>'+esc(kl(st.k))+'</kbd>'});
+  let a='';if(l.ome_min>0){a='<div class=auto>Aparece sozinho '+(l.ome_min>=60?Math.floor(l.ome_min/60)+'h'+(l.ome_min%60?String(l.ome_min%60).padStart(2,'0'):''):l.ome_min+' min')+' depois de ligar o OmeTV';
+   if(s.ome_el>=0)a+=s.ome_el>=l.ome_min*60?' (já foi)':' · faltam <b>'+mmss(l.ome_min*60-s.ome_el)+'</b>';a+='</div>'}
+  const st=(l.stops||[]).filter(x=>x.k).length?'<div class=d>teclas cinza: paradas do vídeo (a última some)</div>':'';
+  const dl=l.delay>0?'<div class=d>aparece '+(+l.delay).toFixed(1).replace('.0','')+'s depois da tecla</div>':'';
+  return '<div class="c'+(l.visible?' vis':'')+(l.off?' off':'')+'"><div class=im style="background-image:url(\\''+th+'\\')"></div><div class=t><div class=n>'+esc(nome(l))+'</div>'+(k?'<div class=k>'+k+'</div>':'')+dl+st+a+'</div></div>'}).join('')||'<div class=d>Nenhuma camada com tecla nesta cena.</div>';
+ const sc=(s.scenes||[]).filter(x=>x.hotkey);document.getElementById('sct').textContent=sc.length?'Cenas':'';
+ document.getElementById('sc').innerHTML=sc.map(x=>'<div class=c><div class=t><div class=n>'+esc(x.name)+'</div><div class=k><kbd>'+esc(kl(x.hotkey))+'</kbd></div></div></div>').join('');
+}
+tick();setInterval(tick,1500);
+</script></body></html>"""
+
+@app.route("/guia")
+def guia():
+    """guia das teclas pro streamer deixar aberto em outra tela"""
+    return Response(GUIA_HTML, mimetype="text/html")
+
 @app.route("/favicon.ico")
 def favicon():
     return Response(status=204)
@@ -2300,7 +2352,7 @@ def state():
                     "live": ENG.live, "status": status, "warn": ENG.warn,
                     "W": ENG.W, "H": ENG.H, "fps": ENG.FPS, "cam_index": ENG.cam_index, "cam_name": ENG.cam_name, "cam_names": ENG.cam_names,
                     "mirror": ENG.mirror, "have_kb": HAVE_KB, "admin": is_admin(),
-                    "pnp_id": ENG.pnp_id, "rec": round(time.time() - ENG.rec["t0"], 1) if ENG.rec else None, "ometv": ENG.ometv, "ometv_left": max(0, round(ENG.ometv_until - time.time())) if ENG.ometv_until else 0, "port": PORT, "stats": ENG.stats,
+                    "pnp_id": ENG.pnp_id, "rec": round(time.time() - ENG.rec["t0"], 1) if ENG.rec else None, "ometv": ENG.ometv, "ome_el": round(time.time() - ENG.ome_t0) if ENG.ome_t0 else -1, "ometv_left": max(0, round(ENG.ometv_until - time.time())) if ENG.ometv_until else 0, "port": PORT, "stats": ENG.stats,
                     "cam_info": ENG.cam_info, "exp_manual": ENG.exp_manual, "exp": ENG.exp,
                     "plate": ENG.plate is not None, "plate_t": int(ENG.plate_t), "test_src": os.path.basename(ENG.test_src), "test_only": bool(ENG.test_only), "upd": UPD,
                     "engine": "meikam", "version": VERSION, "vcam": VCAM_NAME})
@@ -2473,7 +2525,7 @@ def lib_fetch(url):
             return None, "nao consegui baixar: %s" % str(e)[:80]
     return dst, None
 
-LIB_PROPS = ("trigger", "loop", "fin", "fout", "hotkey", "delay", "op", "excl", "folder", "mlink", "rot", "stops", "x", "y", "scale", "ck", "ckc", "ckb", "ckw", "cks", "ckch", "cksf") + MASK_KEYS
+LIB_PROPS = ("trigger", "loop", "fin", "fout", "hotkey", "delay", "ome_min", "op", "excl", "folder", "mlink", "rot", "stops", "x", "y", "scale", "ck", "ckc", "ckb", "ckw", "cks", "ckch", "cksf") + MASK_KEYS
 
 def lib_dir():
     d = os.path.join(MIDIA, "biblioteca"); os.makedirs(d, exist_ok=True); return d
@@ -2947,6 +2999,17 @@ def _ometv_timer():
     # modo automatico: devolve a webcam sozinho quando o tempo acaba
     while True:
         time.sleep(0.5)
+        if ENG.ome_t0 and ENG.live:                      # "aparece sozinho X min depois de ligar o OmeTV"
+            el = time.time() - ENG.ome_t0
+            for ly in list(ENG.layers):
+                if ly.ome_min > 0 and ly.id not in ENG.ome_fired and el >= ly.ome_min * 60:
+                    ENG.ome_fired.add(ly.id)
+                    print("[ometv] %d min: mostrando '%s'" % (ly.ome_min, ly.name))
+                    try:
+                        if not ly.visible:
+                            ENG.trigger_layer(ly.id, True)
+                    except Exception as e:
+                        print("[aviso]", e)
         u = ENG.ometv_until
         if u and ENG.ometv and time.time() >= u:
             ENG.ometv_until = 0
@@ -2993,6 +3056,8 @@ def ometv():
         threading.Thread(target=ENG._grab_worker, daemon=True).start()
         return jsonify(ok=False, msg="O Windows nao desligou a webcam: " + msg)
     ENG.ometv = True
+    if not ENG.ome_t0:                                  # conta a partir da 1a vez (zera so ao fechar o Meikam)
+        ENG.ome_t0 = time.time()
     ENG.ometv_until = time.time() + auto if auto > 0 else 0
     return jsonify(ok=True)
 

@@ -1,5 +1,5 @@
 {
- "v": 4,
+ "v": 6,
  "cats": [
   "Terror"
  ],
@@ -50,7 +50,7 @@
   },
   {
    "id": "terror-rato-1",
-   "name": "Entra e sai pela direita",
+   "name": "Rato normal",
    "cat": "Terror",
    "group": "Rato",
    "type": "video",
@@ -96,7 +96,7 @@
   },
   {
    "id": "terror-rato-2",
-   "name": "Rouba a cueca",
+   "name": "Rato com cueca",
    "cat": "Terror",
    "group": "Rato",
    "type": "video",
@@ -136,13 +136,102 @@
     "fout": 0,
     "x": 0.2443,
     "y": -0.2046,
-    "scale": 0.5907
+    "scale": 0.5907,
+    "mask": [
+     {
+      "p": [
+       0.16379580719042647,
+       0.2642088089722628
+      ],
+      "i": [
+       0.0,
+       0.0
+      ],
+      "o": [
+       0.0,
+       0.0
+      ]
+     },
+     {
+      "p": [
+       0.12254173425315674,
+       0.7023168773752184
+      ],
+      "i": [
+       0.0,
+       0.0
+      ],
+      "o": [
+       0.0,
+       0.0
+      ]
+     },
+     {
+      "p": [
+       0.23255259541920933,
+       0.8761314914698694
+      ],
+      "i": [
+       0.0,
+       0.0
+      ],
+      "o": [
+       0.0,
+       0.0
+      ]
+     },
+     {
+      "p": [
+       0.7885812434766607,
+       0.8705530968100801
+      ],
+      "i": [
+       0.0,
+       0.0
+      ],
+      "o": [
+       0.0,
+       0.0
+      ]
+     },
+     {
+      "p": [
+       0.8850231629657269,
+       0.029857922515544262
+      ],
+      "i": [
+       0.0,
+       0.0
+      ],
+      "o": [
+       0.0,
+       0.0
+      ]
+     },
+     {
+      "p": [
+       0.2634931501221616,
+       0.007058420996614967
+      ],
+      "i": [
+       0.0,
+       0.0
+      ],
+      "o": [
+       0.0,
+       0.0
+      ]
+     }
+    ],
+    "mask_keys": [],
+    "feather": 43,
+    "mask_inv": false
    },
    "desc": "sai da TV, olha a sala, olha pra câmera sorrindo e volta · tecla T"
   },
   {
    "id": "terror-fortao-1",
-   "name": "Fortão de cueca",
+   "name": "Efeito 07",
    "cat": "Terror",
    "group": "Fortão",
    "type": "video",
@@ -153,16 +242,20 @@
    "dur": 5.96,
    "props": {
     "trigger": "hotkey",
-    "hotkey": "f",
-    "delay": 2,
+    "hotkey": "shift+ç",
+    "delay": 0,
     "loop": false,
     "fin": 0,
     "fout": 0,
     "x": -0.1953,
     "y": 0.0,
-    "scale": 1.0
+    "scale": 1.0,
+    "ome_min": 80,
+    "folder": "Sistema",
+    "excl": "sistema"
    },
-   "desc": "entra na quina com o celular, vê a câmera e volta correndo · tecla F (aparece 2s depois)"
+   "desc": "(escondido) fortão de cueca · Shift+Ç ou sozinho 1h20 depois de ligar o OmeTV",
+   "hidden": true
   }
  ]
 }
