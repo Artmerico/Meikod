@@ -410,8 +410,8 @@ body:not([data-pg=cine]) footer .tick{visibility:hidden}
 .cls{font-family:var(--fd);font-weight:900;font-size:12px;letter-spacing:0;padding:2px 7px;color:#fff;background:#555}
 .cls.cL{background:#0c9447}.cls.c10{background:#0f7dc2}.cls.c12{background:#f2c200;color:#000}.cls.c14{background:#e36c0a}.cls.c16{background:#d01818}.cls.c18{background:#000;box-shadow:inset 0 0 0 1px #fff}
 .ds{letter-spacing:.04em;font-size:10.5px;padding:2px 7px;border:1px solid var(--line2);color:var(--tx)}.ds.x{border-color:var(--red);color:#ff9aa1}
-.scn{display:flex;flex-wrap:wrap;gap:5px}.sc{display:inline-flex;align-items:center;gap:6px;font-size:11.5px;padding:3px 4px 3px 8px;border:1px solid var(--line2);background:rgba(0,0,0,.4)}
-.sc b{font-family:var(--fm);color:var(--am)}.sc.nudez,.sc.sexo{border-color:var(--red)}.sc i{font-style:normal;color:var(--dim);font-size:10px}.sc button{color:var(--dim);padding:0 4px}.sc button:hover{color:var(--red)}
+.scl{display:flex;flex-wrap:wrap;align-items:flex-start;gap:5px}.scc{display:inline-flex;flex:none;align-items:center;gap:6px;font-size:11.5px;padding:3px 4px 3px 8px;border:1px solid var(--line2);background:rgba(0,0,0,.4)}
+.scc b{font-family:var(--fm);color:var(--am)}.scc.nudez,.scc.sexo{border-color:var(--red)}.scc i{font-style:normal;color:var(--dim);font-size:10px}.scc button{color:var(--dim);padding:0 4px}.scc button:hover{color:var(--red)}
 .nos{font-size:11.5px;color:var(--dim)}.nos code{font-family:var(--fm);color:var(--gold)}
 .sf{display:flex;flex-wrap:wrap;gap:5px;align-items:center}.sf input{width:86px;padding:5px 7px;font-size:12px}.sf select{width:auto;padding:5px 7px;font-size:12px}
 .mt{position:fixed;left:8px;bottom:48px;z-index:36;width:250px;padding:9px 11px;background:rgba(8,9,13,.94);border:1px solid var(--line2);box-shadow:0 14px 40px #000;animation:fin .3s}
@@ -638,7 +638,7 @@ body{font-weight:400}
 .lei{background:#050505}
 .lempty b{text-transform:none;font-weight:500}
 .ch .v{font-weight:700}
-.bp,.prov,.sc,.ds{border-radius:999px}
+.bp,.prov,.scc,.ds{border-radius:999px}
 .bp img,.bp .np{border-radius:50%;width:24px;height:24px}
 .mt{border-color:#555}
 
@@ -1519,7 +1519,7 @@ body.bmode .toasts{z-index:9200}
 <canvas id="fx"></canvas>
 <div class="scan"></div>
 
-<script src="meikam/web/meikam-ui.js?v=2026.12.10.12"></script>
+<script src="meikam/web/meikam-ui.js?v=2026.12.10.13"></script>
 <script>window.__mkTab=(window.Meikam&&document.getElementById('pgMeikam'))?window.Meikam.mount(document.getElementById('pgMeikam'),{}):null;</script>
 <script>
 (()=>{'use strict';
@@ -2136,7 +2136,7 @@ function addScene(f,t,k,by,e){const L=S.scenes[fkey(f)]||(S.scenes[fkey(f)]=[]);
 const clsKey=c=>/^(L|AL)$/i.test(c)?'L':/^(10|12|14|16|18)$/.test(c)?c:/^(G)$/.test(c)?'L':/^(PG)$/.test(c)?'10':/^(PG-13)$/.test(c)?'14':/^(R)$/.test(c)?'16':/^(NC-17)$/.test(c)?'18':'x';
 function sensHTML(f){const c=f.cls||{},sc=scenesOf(f),bad=/nud|sex/i;
   return '<div class="hd"><span>⚠ CONTEÚDO SENSÍVEL</span>'+(c.c?'<span class="cls c'+clsKey(c.c)+'" title="Classificação '+esc(c.cc||'')+'">'+esc(c.c)+'</span>':'')+(c.d||[]).map(x=>'<span class="ds'+(bad.test(x)?' x':'')+'">'+esc(x)+'</span>').join('')+(!c.c?'<span class="ds">sem classificação no catálogo</span>':'')+'</div>'+
-  (sc.length?'<div class="scn">'+sc.map(x=>'<span class="sc '+x.k+'"><b>'+fmtT(x.t)+(x.e?'–'+fmtT(x.e):'')+'</b>'+KINDS[x.k]+(x.by?'<i>'+esc(x.by)+'</i>':'')+'<button data-sx="'+x.t+'|'+x.k+'" title="Apagar">×</button></span>').join('')+'</div>':'<div class="nos">Nenhum minuto marcado ainda. Marque abaixo ou peça pros mods: <code>!cena '+(f.n||'7')+' 1:12:30 nudez</code></div>')+
+  (sc.length?'<div class="scl">'+sc.map(x=>'<span class="scc '+x.k+'"><b>'+fmtT(x.t)+(x.e?'–'+fmtT(x.e):'')+'</b>'+KINDS[x.k]+(x.by?'<i>'+esc(x.by)+'</i>':'')+'<button data-sx="'+x.t+'|'+x.k+'" title="Apagar">×</button></span>').join('')+'</div>':'<div class="nos">Nenhum minuto marcado ainda. Marque abaixo ou peça pros mods: <code>!cena '+(f.n||'7')+' 1:12:30 nudez</code></div>')+
   srcHTML(f)+'<div class="sf"><input type="text" class="st" placeholder="1:12:30"><select class="sk">'+Object.entries(KINDS).map(([k,v])=>'<option value="'+k+'">'+v+'</option>').join('')+'</select><button class="mini hot sa">+ marcar</button><button class="mini mts">▶ cronômetro do filme</button>'+(f.imdbId?'<a class="mini" target="_blank" rel="noopener" href="https://www.imdb.com/title/'+esc(f.imdbId)+'/parentalguide/">guia IMDb ↗</a>':'')+'<a class="mini" target="_blank" rel="noopener" href="https://www.google.com/search?q='+encodeURIComponent((f.ot||f.t)+' '+(f.y||'')+' nudity scene timestamp')+'">pesquisar minutos ↗</a></div>'}
 function hasNude(f){return scenesOf(f).some(x=>x.k==='nudez'||x.k==='sexo')||(f.cls&&(f.cls.d||[]).some(x=>/nud|sex/i.test(x)))}
 function nudeHTML(f){const sc=scenesOf(f).filter(x=>x.k==='nudez'||x.k==='sexo'),d=((f.cls&&f.cls.d)||[]).filter(x=>/nud|sex/i.test(x)),st=S.skipSt[fkey(f)]||{};
@@ -2673,7 +2673,7 @@ function themeChrome(){const am=getComputedStyle(document.documentElement).getPr
   let lk=$('link[rel=icon]');if(!lk){lk=document.createElement('link');lk.rel='icon';lk.type='image/svg+xml';document.head.append(lk)}lk.href='data:image/svg+xml,'+encodeURIComponent(fav)}
 
 /* ================= atualização automática (GitHub Pages) ================= */
-const APP_V='2026.12.10.12';let updWant=null,updAsked=false;
+const APP_V='2026.12.10.13';let updWant=null,updAsked=false;
 function appIdle(){return !$('#palpop')&&!spinning&&!S.mt&&!obsCov&&!$('#op')&&!$('#ov')&&!$('#lei')&&!$('.intro')&&!$('.ov.mod')&&!(S.cd&&!S.cd.done)&&!btOn()&&!A().open&&document.activeElement?.tagName!=='INPUT'}
 function doUpdate(v){save();try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}flash('Atualizando o site','versão '+v);setTimeout(()=>location.replace(location.pathname+'?v='+encodeURIComponent(v)+location.hash),1200)}
 async function checkUpdate(){if(!/^https?:/.test(location.protocol))return;try{const r=await fetch('version.json?t='+Date.now(),{cache:'no-store'});if(!r.ok)return;const j=await r.json();if(!j.v||j.v===APP_V)return;updWant=j.v;
