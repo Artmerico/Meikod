@@ -5,7 +5,7 @@
 (function () {
 'use strict';
 const DL_URL = 'https://github.com/Artmerico/Meikod/releases/download/meikam/Meikam.zip';
-const LATEST = '1.19.13';            // versao mais nova do Meikam.exe (atualize junto com o VERSION do meikam.py)
+const LATEST = '1.20.0';            // versao mais nova do Meikam.exe (atualize junto com o VERSION do meikam.py)
 
 const CSS = `
 :host{display:block;height:100%;min-height:0;min-width:0;color:var(--tx,#f1f1f1);font-family:var(--fb,'Ubuntu',system-ui,sans-serif);font-size:13px;
@@ -208,6 +208,17 @@ select.gxi{width:150px;padding:0 4px}
 .seg{display:flex;padding:2px;border:1px solid var(--ln);border-radius:999px;position:relative}
 .seg b{position:relative;z-index:1;padding:4px 11px;font:500 11px var(--fb,inherit);color:var(--st);cursor:pointer;transition:color .25s;border-radius:999px}
 .seg b.on{color:#0a0a0a}
+.seg.wide{display:flex}.seg.wide b{flex:1;text-align:center;padding:4px 4px}
+.kmod{position:absolute;inset:0;z-index:9;display:grid;place-items:center;padding:18px;background:rgba(5,5,5,.86);backdrop-filter:blur(8px);opacity:0;pointer-events:none;transition:.3s var(--ez)}
+.kmod.on{opacity:1;pointer-events:auto}
+.kmod .bx{width:min(560px,100%);max-height:100%;display:flex;flex-direction:column;background:#0e0e0e;border:1px solid var(--ln2);box-shadow:0 24px 70px rgba(0,0,0,.8)}
+.kmod .tt{display:flex;align-items:center;padding:14px 16px;border-bottom:1px solid var(--ln);font:700 11px var(--mono);letter-spacing:.16em;text-transform:uppercase;color:#fff}
+.kmod .tt span{flex:1}
+.kmod .bd{overflow:auto;padding:6px 16px 16px}
+.kmod h4{margin:14px 0 6px;font:10px var(--mono);letter-spacing:.16em;text-transform:uppercase;color:var(--dm);font-weight:500}
+.kmod .kr{display:flex;align-items:center;gap:10px;padding:7px 0;border-bottom:1px solid var(--ln);font-size:12.5px;color:var(--tx)}
+.kmod .kr .n{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.kmod .how{font-size:12px;color:var(--st);line-height:1.45;margin-top:12px}
 .seg i{position:absolute;top:2px;bottom:2px;border-radius:999px;background:#fff;transition:.35s var(--ez)}
 .mini{height:24px;padding:0 10px;white-space:nowrap;border:1px solid var(--ln2);border-radius:999px;font:10px var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--st);display:inline-flex;align-items:center;gap:6px;transition:.2s}
 .mini:hover{border-color:var(--a);color:var(--a)}
@@ -406,6 +417,15 @@ const HTML = `
       <div class="lpo" id="lpvO"></div>
       <div class="ft"><div class="t" id="lpvT"></div><button class="btn ghost" id="lpvX">Fechar</button><button class="btn" id="lpvA"></button></div></div></div>
     <div class="hint" id="hint"></div>
+    <div class="kmod" id="smod"><div class="bx">
+      <div class="tt"><span>Sequência de susto</span><button class="mini" id="smodX">Fechar</button></div>
+      <div class="bd">
+        <div class="how">Na tecla que você escolher, toca a <b>transição</b> e logo depois o <b>vídeo</b>, com o primeiro quadro parado por 1 s. Os dois cobrem a sua webcam.</div>
+        <h4>1 · Transição (tela de pular)</h4><div class="kr"><span class="n" id="sqN1">nenhum arquivo</span><button class="mini" id="sqP1">Escolher</button></div>
+        <h4>2 · Vídeo do susto</h4><div class="kr"><span class="n" id="sqN2">nenhum arquivo</span><button class="mini" id="sqP2">Escolher</button></div>
+        <div style="margin-top:18px;text-align:right"><button class="btn" id="sqGo" disabled>Criar sequência</button></div>
+        <input type="file" id="sqF1" accept="video/*" hidden><input type="file" id="sqF2" accept="video/*" hidden>
+      </div></div></div>
     <div class="guide" id="guide">
       <div class="lbl">Modo OmeTV ativo</div>
       <div class="steps">
@@ -440,6 +460,7 @@ const HTML = `
      <div class="menu" id="menu">
       <button data-add="cam"><span class="ic" data-ico="cam"></span><span>Webcam<small>sua câmera ao vivo</small></span></button>
       <button data-add="file"><span class="ic" data-ico="img"></span><span>Imagem ou vídeo<small>png, jpg, mp4, webm…</small></span></button>
+      <button data-add="seq"><span class="ic" data-ico="vid"></span><span>Sequência de susto<small>transição → vídeo, numa tecla</small></span></button>
       <div class="msep"></div>
       <button data-fold="new"><span class="ic" data-ico="folder"></span><span>Nova pasta<small>coloca a camada selecionada nela</small></span></button>
      </div></div>
@@ -639,7 +660,7 @@ function mount(host, opt) {
      if(!probing)$('#suSeek').textContent='procurando o Meikam neste PC…';
    }finally{polling=false}
  }
- function signature(){return JSON.stringify(S.layers.map(l=>[l.id,l.name,l.visible,l.trigger,l.hotkey,l.loop,l.remove_bg,l.mask.length,(l.mask_keys||[]).length,l.excl,l.folder,l.off,l.then,l.feather,l.mask_inv,l.kind,l.lib,l.mlink,JSON.stringify(l.stops||[]),l.front,l.showcut,S.plate_t,S.test_src,l.ck,l.ckv,(l.ckc||[]).join(),!!(l.bri||l.con!==100||l.sat!==100||l.tmp)]))}
+ function signature(){return JSON.stringify(S.layers.map(l=>[l.id,l.name,l.visible,l.trigger,l.hotkey,l.loop,l.fit,l.freeze,l.remove_bg,l.mask.length,(l.mask_keys||[]).length,l.excl,l.folder,l.off,l.then,l.feather,l.mask_inv,l.kind,l.lib,l.mlink,JSON.stringify(l.stops||[]),l.front,l.showcut,S.plate_t,S.test_src,l.ck,l.ckv,(l.ckc||[]).join(),!!(l.bri||l.con!==100||l.sat!==100||l.tmp)]))}
 
  /* ---------- topo ---------- */
  function topbar(){
@@ -662,7 +683,7 @@ function mount(host, opt) {
    $('#cnt').textContent=S.layers.length?String(S.layers.length).padStart(2,'0'):'';
    $('#empty').classList.toggle('on',!S.layers.length);
  }
- document.addEventListener('click',e=>{const g=e.target.closest&&e.target.closest('#guiaBtn');if(!g)return;e.preventDefault();
+ document.addEventListener('click',e=>{const g=(e.composedPath?e.composedPath():[e.target]).find(n=>n&&n.id==='guiaBtn');if(!g)return;e.preventDefault();
    if(!connected){toast('Abra o Meikam primeiro.','bad');return}
    window.open(BASE+'/guia','meikam_guia','width=1000,height=900')});
  $('#liveBtn').onclick=async()=>{
@@ -853,6 +874,10 @@ function mount(host, opt) {
      if(l.trigger==='hotkey')h+=`<div class="f"><span>Tecla</span><div class="r"><button class="mini key" data-a="key">${l.hotkey?esc(keyLabel(l.hotkey)):'Definir'}</button><button class="mini" data-a="test">${ico('play',10)}Testar</button></div></div>`;
      if(l.kind==='video')h+=stopsUI(l);
    }
+   if(l.kind!=='camera'){
+     h+=`<div class="f" style="flex-direction:column;align-items:stretch;gap:6px" title="Como a imagem ocupa a tela do OmeTV"><span>Encaixe na tela</span><div class="seg wide" data-k="fit"><i></i>${[['fit','Caber','A imagem inteira, com barras se precisar'],['fill','Preencher','Cobre a tela toda, cortando o que sobrar'],['stretch','Esticar','Cobre a tela toda sem cortar, deformando'],['ext','Completar','Cabe inteira e as bordas são completadas']].map(([v,t,d])=>`<b data-v="${v}" title="${d}" class="${(l.fit||'fit')===v?'on':''}">${t}</b>`).join('')}</div></div>`;
+   }
+   if(l.kind==='video'&&l.trigger==='hotkey'&&!l.loop)h+=`<div class="f" title="Ao apertar a tecla, o vídeo fica parado no primeiro quadro por esse tempo e depois toca"><span>1º quadro parado</span><div class="rng"><input type="range" min="0" max="5" step="0.5" value="${l.freeze||0}" data-k="freeze" data-u="s"><em>${(+(l.freeze||0)).toFixed(1)}s</em></div></div>`;
    if(l.kind==='video'&&!l.loop){const os=S.layers.filter(x=>x.id!==l.id&&x.kind!=='camera');
      h+=`<div class="f" title="Quando este vídeo acabar, a camada escolhida aparece na hora (ex: começa a sorrir → sorriso em loop)"><span>Quando acabar, mostra</span><div class="r"><select class="gxi" data-x="then"><option value="">nada</option>${os.map(x=>`<option value="${x.id}" ${x.id===l.then?'selected':''}>${esc(x.name)}</option>`).join('')}</select></div></div>`}
    const fs=[...new Set(S.layers.map(x=>x.folder).filter(Boolean))];
@@ -971,11 +996,13 @@ function mount(host, opt) {
      const k=c.dataset.k;
      if(c.classList.contains('sw'))c.onclick=()=>{const v=!l[k];c.classList.toggle('on',v);setL(l.id,{[k]:v});el.querySelector('.sub').innerHTML=subline(l)};
      else if(c.classList.contains('seg'))c.querySelectorAll('b').forEach(b=>b.onclick=()=>{
-       if(l.trigger===b.dataset.v)return;setL(l.id,{trigger:b.dataset.v,visible:b.dataset.v==='always'});
-       c.querySelectorAll('b').forEach(x=>x.classList.toggle('on',x===b));posSeg();setTimeout(()=>{sig='';renderList()},260)});
+       if((l[k]||(k==='fit'?'fit':''))===b.dataset.v)return;
+       const pr={[k]:b.dataset.v};if(k==='trigger')pr.visible=b.dataset.v==='always';
+       setL(l.id,pr);c.querySelectorAll('b').forEach(x=>x.classList.toggle('on',x===b));posSeg();
+       if(k==='trigger')setTimeout(()=>{sig='';renderList()},260);else setTimeout(()=>{sig='';poll()},250)});
      else if(c.type==='range'){const u=c.dataset.u||'';
        c.oninput=()=>{l[k]=+c.value;c.nextElementSibling.textContent=(u==='s'?(+c.value).toFixed(1):c.value)+u;push(l.id,{[k]:+c.value})};
-       c.ondblclick=()=>{const d={bri:0,con:100,sat:100,tmp:0,feather:0,fin:0,fout:0,delay:0,ome_min:0,op:100,rot:0,ckb:10,ckw:10,cks:90,ckch:0,cksf:1}[k];if(d!==undefined){c.value=d;c.oninput()}}}
+       c.ondblclick=()=>{const d={bri:0,con:100,sat:100,tmp:0,feather:0,fin:0,fout:0,delay:0,ome_min:0,op:100,rot:0,ckb:10,ckw:10,cks:90,ckch:0,cksf:1,freeze:0}[k];if(d!==undefined){c.value=d;c.oninput()}}}
    });
    el.querySelectorAll('[data-a]').forEach(b=>b.onclick=e=>{e.stopPropagation();act(b.dataset.a,l,b,el)});
    if(l.kind==='video')bindStops(l,el);
@@ -1459,8 +1486,34 @@ function mount(host, opt) {
  const menu=$('#menu');
  $('#addBtn').onclick=e=>{e.stopPropagation();menu.classList.toggle('on')};
  R.addEventListener('click',e=>{if(!e.target.closest('.addw')){menu.classList.remove('on');scMenu.classList.remove('on')}if(!e.target.closest('#pop')&&!e.target.closest('#setBtn'))closePop()});
+ /* ---------- sequencia de susto (transicao -> video) ---------- */
+ const sq={1:null,2:null},smodOn=()=>$('#smod').classList.contains('on');
+ function openSeq(){sq[1]=sq[2]=null;[1,2].forEach(n=>{$('#sqN'+n).textContent='nenhum arquivo'});$('#sqGo').disabled=true;$('#smod').classList.add('on')}
+ function closeSeq(){$('#smod').classList.remove('on')}
+ [1,2].forEach(n=>{
+   $('#sqP'+n).onclick=()=>$('#sqF'+n).click();
+   $('#sqF'+n).onchange=e=>{const f=e.target.files[0];e.target.value='';if(!f)return;sq[n]=f;$('#sqN'+n).textContent=f.name;$('#sqGo').disabled=!(sq[1]&&sq[2])};
+ });
+ $('#smodX').onclick=closeSeq;$('#smod').onclick=e=>{if(e.target.id==='smod')closeSeq()};
+ addEventListener('keydown',e=>{if(e.key==='Escape'&&smodOn()){e.preventDefault();e.stopPropagation();closeSeq()}},true);
+ async function upOne(f){const fd=new FormData();fd.append('file',f);const r=await(await fetch(BASE+'/api/upload',{method:'POST',body:fd})).json();return r.ids&&r.ids[0]}
+ $('#sqGo').onclick=async()=>{
+   const go=$('#sqGo');go.disabled=true;go.textContent='Criando…';
+   try{
+     const a=await upOne(sq[1]),b=await upOne(sq[2]);
+     const r=await api('/api/sequence','POST',{a,b});
+     if(!r||!r.ok)throw 0;
+     closeSeq();sig='';await poll();setTab('lay');select(a,true);renderList(true);
+     toast('Sequência criada! Na camada da <b>transição</b>, clique em <b>Definir</b> e aperte a tecla do susto.','ok',8000);
+     let tries=0;const ask=async()=>{const l=byId(a),bt=R.querySelector('.item[data-id="'+a+'"] [data-a=key]');
+       if(l&&bt){select(a,true);captureKey(l,bt);return}
+       if(++tries>12)return;sig='';await poll();renderList(true);setTimeout(ask,200)};ask();
+   }catch(e){console.error('[sequencia]',e);toast('Não consegui criar a sequência. Confira se os dois são vídeos.','bad')}
+   go.textContent='Criar sequência';go.disabled=!(sq[1]&&sq[2]);
+ };
  $$('[data-add]').forEach(b=>b.onclick=async e=>{e.stopPropagation();menu.classList.remove('on');
    if(b.dataset.add==='file'){$('#file').click();return}
+   if(b.dataset.add==='seq'){openSeq();return}
    const r=await api('/api/add_camera','POST');await poll();select(r.id,true);toast('Webcam adicionada. Ligue a câmera para ver sua imagem.')});
  $('#file').onchange=e=>{upload([...e.target.files]);e.target.value=''};
  async function upload(files){

@@ -40,7 +40,7 @@ try:
 except Exception:
     HAVE_KB = False
 
-VERSION = "1.19.13"
+VERSION = "1.20.0"
 VIDEO_EXT = (".mp4", ".mov", ".webm", ".avi", ".mkv", ".m4v")
 
 # ---------------- arquivos (aceitam acento no caminho) --------------------------
@@ -358,6 +358,7 @@ class VideoPlayer:
         self.ended = False
         self.pos = 0.0              # segundos tocados
         self.dur = 0.0              # duracao do video
+        self.rn = 0                 # quantas vezes ja voltou ao inicio (restart concluido)
         self._restart = False
         self._stop = False
         self._seek = None           # ir pra este segundo (editar mascara animada)
@@ -545,6 +546,7 @@ class VideoPlayer:
                 self.pos = idx / fps
                 t0 = time.time()
                 self.ended = False
+                self.rn += 1
                 continue
             if not self.playing or self.ended or self.hold or self.parked:
                 t0 = time.time() - idx / fps          # pausa sem perder a posicao
@@ -589,6 +591,10 @@ class Layer:
         self.fout = 0.0             # fade de saida (s)
         self.alpha = 100            # transparencia: 0..100 (100 = solida)
         self.flip = False           # espelhar na horizontal (reflexo)
+        self.fit = "fit"            # encaixe na tela: fit (caber) | fill (preencher) | stretch (esticar) | ext (caber e completar as bordas)
+        self.freeze = 0.0           # video na tecla: fica no 1o quadro parado por estes segundos antes de tocar
+        self._fzt = None            # timer do quadro parado
+        self._fcache = (None, None, None, None)
         self._vt = 0.0              # quando ficou visivel
         self._ht = 0.0              # quando sumiu
         self.mask = []              # pontos [u,v] 0..1 dentro da camada
@@ -715,6 +721,7 @@ class Layer:
             self.player = None
         self.img = None
         self._fitc = (None, None)
+        self._fcache = (None, None, None, None)
         self._vc = (None, None)
 
     def src_size(self):
@@ -728,7 +735,9 @@ class Layer:
         s = self.src_size()
         if self.kind == "camera" or not s:
             return W, H
-        f = min(W / s[0], H / s[1])
+        if self.fit in ("stretch", "ext"):
+            return W, H
+        f = max(W / s[0], H / s[1]) if self.fit == "fill" else min(W / s[0], H / s[1])
         return int(s[0] * f), int(s[1] * f)
 
     def to_dict(self, W, H):
@@ -740,12 +749,30 @@ class Layer:
                 "mask_inv": self.mask_inv, "mask_keys": self.mask_keys, "w": bw, "h": bh,
                 "sw": (self.src_size() or (bw, bh))[0], "sh": (self.src_size() or (bw, bh))[1],
                 "bri": self.bri, "con": self.con, "sat": self.sat, "tmp": self.tmp,
-                "fin": self.fin, "fout": self.fout, "op": self.alpha, "flip": self.flip, "excl": self.excl, "folder": self.folder, "off": self.off, "then": self.then, "delay": self.delay, "ome_min": self.ome_min,
+                "fin": self.fin, "fout": self.fout, "op": self.alpha, "flip": self.flip, "fit": self.fit, "freeze": self.freeze, "excl": self.excl, "folder": self.folder, "off": self.off, "then": self.then, "delay": self.delay, "ome_min": self.ome_min,
                 "lib": self.lib, "mlink": self.mlink, "front": self.front, "follow": self.follow, "sens": self.sens, "showcut": self.showcut, "rot": self.rot,
                 "stops": self.stops, "ck": self.ck, "ckc": self.ckc, "ckb": self.ckb, "ckw": self.ckw, "cks": self.cks, "ckch": self.ckch, "cksf": self.cksf, "ckv": self.ckv,
                 "ended": bool(self.player and self.player.ended),
                 "pos": round(self.player.pos, 3) if self.player else 0, "dur": round(self.player.dur, 3) if self.player else 0,
                 "hold": bool(self.player and self.player.hold)}
+
+def fit_canvas(mode, img, W, H):
+    """imagem (ou alpha) do tamanho exato da tela: 'stretch' estica; 'ext' cabe inteira e completa as bordas espelhando."""
+    h, w = img.shape[:2]
+    if mode == "stretch":
+        return cv2.resize(img, (W, H), interpolation=cv2.INTER_AREA if (W < w or H < h) else cv2.INTER_LINEAR)
+    f = min(W / w, H / h)
+    nw, nh = max(1, min(W, int(round(w * f)))), max(1, min(H, int(round(h * f))))
+    r = cv2.resize(img, (nw, nh), interpolation=cv2.INTER_AREA if f < 1 else cv2.INTER_LINEAR)
+    px, py = W - nw, H - nh
+    if px <= 0 and py <= 0:
+        return r
+    l, t = px // 2, py // 2
+    pad = [(t, py - t), (l, px - l)] + [(0, 0)] * (r.ndim - 2)
+    return np.ascontiguousarray(np.pad(r, pad, mode="reflect"))
+
+def fit_factor(ly, w, h, W, H):
+    return max(W / w, H / h) if ly.fit == "fill" else min(W / w, H / h)
 
 def color_key(ly):
     return (ly.bri, ly.con, ly.sat, ly.tmp)
@@ -836,6 +863,8 @@ def layer_from(ld, new_id=False):
         setattr(ly, k, bool(ld.get(k, getattr(ly, k))))
     ly.feather = int(ld.get("feather", 0))
     ly.fin = float(ld.get("fin", 0)); ly.fout = float(ld.get("fout", 0)); ly.alpha = int(ld.get("op", 100)); ly.flip = bool(ld.get("flip", False))
+    ly.fit = ld.get("fit", "fit") if ld.get("fit", "fit") in ("fit", "fill", "stretch", "ext") else "fit"
+    ly.freeze = max(0.0, min(float(ld.get("freeze", 0) or 0), 10.0))
     ly.bri = int(ld.get("bri", 0)); ly.con = int(ld.get("con", 100))
     ly.sat = int(ld.get("sat", 100)); ly.tmp = int(ld.get("tmp", 0))
     ly.mask = norm_mask(ld.get("mask", []))
@@ -1407,6 +1436,8 @@ class Engine:
         if "fout" in p: ly.fout = max(0.0, min(float(p["fout"]), 10.0))
         if "op" in p: ly.alpha = max(0, min(int(p["op"]), 100))
         if "flip" in p: ly.flip = bool(p["flip"])
+        if "fit" in p and p["fit"] in ("fit", "fill", "stretch", "ext"): ly.fit = p["fit"]; ly._fitc = (None, None); ly._pc = (None, None)
+        if "freeze" in p: ly.freeze = max(0.0, min(float(p["freeze"] or 0), 10.0))
         if "loop" in p:
             ly.loop = bool(p["loop"])
             if ly.player:
@@ -1587,24 +1618,74 @@ class Engine:
             return
         if ly.kind == "video" and not ly.loop:
             ly.set_visible(True)                    # video sem loop: cada toque toca do inicio
-            ly.player.restart(); ly.player.playing = True
+            self._start_play(ly)
             self.solo(ly)
         elif ly.visible:
             ly.set_visible(False)
+            self._cancel_freeze(ly)
             if ly.player: ly.player.playing = False
         else:
             ly.set_visible(True)
             if ly.player:
-                ly.player.restart(); ly.player.playing = True
+                self._start_play(ly)
             self.solo(ly)
+
+    def _cancel_freeze(self, ly):
+        t = ly._fzt
+        ly._fzt = None
+        if t is not None:
+            t.cancel()
+
+    def _start_play(self, ly):
+        """toca do comeco; se a camada tiver 'quadro parado', fica no 1o quadro por esse tempo antes de andar"""
+        self._cancel_freeze(ly)
+        p = ly.player
+        if p is None:
+            return
+        want = p.rn + 1
+        p.restart()
+        for _ in range(60):                          # espera voltar pro 1o quadro (evita piscar o ultimo)
+            if p.rn >= want or p._stop:
+                break
+            time.sleep(0.004)
+        if ly.freeze > 0 and ly.kind == "video":
+            p.playing = False
+            t = threading.Timer(ly.freeze, lambda: setattr(p, "playing", bool(ly.visible)))
+            t.daemon = True; ly._fzt = t; t.start()
+        else:
+            p.playing = True
 
     def chain_to(self, nxt):
         nxt.set_visible(True)
         nxt._vt = time.time() - 60                     # ja entra inteira (sem fade de entrada)
         if nxt.player:
-            nxt.player.restart(); nxt.player.playing = True
+            self._start_play(nxt)
         self.solo(nxt)
         self.kick.set()
+
+    def make_sequence(self, ida, idb):
+        """transicao (a) -> video (b): a toca na tecla, b entra logo depois com o 1o quadro parado 1 s. Os dois cobrem a webcam."""
+        a, b = self.find(ida), self.find(idb)
+        if not a or not b or a is b or a.kind != "video" or b.kind != "video":
+            return None
+        self.remember()
+        self._hold += 1
+        try:
+            for ly in (a, b):
+                self._cancel_freeze(ly)
+                ly.loop = False; ly.trigger = "hotkey"; ly.set_visible(False)
+                ly.x = ly.y = 0.0; ly.scale = 1.0; ly.rot = 0.0
+                ly.then = ""; ly.freeze = 0.0
+                if ly.player:
+                    ly.player.loop = False; ly.player.playing = False
+            a.fit = "ext"; b.fit = "fill"
+            a.then = b.id; b.freeze = 1.0
+            with self.lock:
+                self.layers[:] = [l for l in self.layers if l is not a and l is not b] + [a, b]
+        finally:
+            self._hold -= 1
+        self.rebind_hotkeys(); self.save_scene(); self.kick.set()
+        return a
 
     def folder_op(self, name, p):
         """liga/desliga, renomeia ou desfaz uma pasta inteira (um passo de desfazer)"""
@@ -2109,9 +2190,15 @@ class Engine:
                     elif ly.ckv:
                         a0 = None
                 ly._fitc = (ck, (adjust(ly, rgb0) if not ly.ckv else rgb0, a0))
+            if ly.fit in ("stretch", "ext"):
+                fk = (W, H, ly.fit, ly._fitc[0])
+                if ly._fcache[3] != fk:
+                    c0, a0 = ly._fitc[1]
+                    ly._fcache = (None, None, (fit_canvas(ly.fit, c0, W, H), fit_canvas(ly.fit, a0, W, H) if a0 is not None else None), fk)
+                return ly._fcache[2][0], ly._fcache[2][1], 1.0, False
             rgb, a = ly._fitc[1]
             h, w = rgb.shape[:2]
-            return rgb, a, min(W / w, H / h), False
+            return rgb, a, fit_factor(ly, w, h, W, H), False
         if ly.kind == "video":
             p = ly.player
             if p is None or p.frame is None:
@@ -2129,7 +2216,15 @@ class Engine:
                 return None, None, 1, False
             fr, fa = p.fa if p.fa[0] is not None else (p.frame, None)
             h, w = fr.shape[:2]
-            return fr, (fa if (ly.ck or p.apack) else None), min(W / w, H / h), not (ly.ck and ly.ckv)   # cor ajustada depois de redimensionar (mais leve)
+            al = fa if (ly.ck or p.apack) else None
+            post = not (ly.ck and ly.ckv)
+            if ly.fit in ("stretch", "ext"):
+                fk = (W, H, ly.fit)
+                c = ly._fcache
+                if c[0] is not fr or c[1] is not al or c[3] != fk:
+                    ly._fcache = (fr, al, (fit_canvas(ly.fit, fr, W, H), fit_canvas(ly.fit, al, W, H) if al is not None else None), fk)
+                return ly._fcache[2][0], ly._fcache[2][1], 1.0, post
+            return fr, al, fit_factor(ly, w, h, W, H), post   # cor ajustada depois de redimensionar (mais leve)
         return None, None, 1, False
 
     def compose(self, cam_frame, W, H):
@@ -2789,6 +2884,12 @@ def layer_update(lid):
 def layer_delete(lid):
     ENG.remove_layer(lid)
     return jsonify(ok=True)
+
+@app.route("/api/sequence", methods=["POST"])
+def sequence():
+    d = request.json or {}
+    a = ENG.make_sequence(d.get("a", ""), d.get("b", ""))
+    return jsonify(ok=a is not None, id=a.id if a else None)
 
 @app.route("/api/layer/<lid>/trigger", methods=["POST"])
 def layer_trigger(lid):
