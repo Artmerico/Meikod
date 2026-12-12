@@ -5,7 +5,7 @@
 (function () {
 'use strict';
 const DL_URL = 'https://github.com/Artmerico/Meikod/releases/download/meikam/Meikam.zip';
-const LATEST = '1.20.0';            // versao mais nova do Meikam.exe (atualize junto com o VERSION do meikam.py)
+const LATEST = '1.21.0';            // versao mais nova do Meikam.exe (atualize junto com o VERSION do meikam.py)
 
 const CSS = `
 :host{display:block;height:100%;min-height:0;min-width:0;color:var(--tx,#f1f1f1);font-family:var(--fb,'Ubuntu',system-ui,sans-serif);font-size:13px;
@@ -480,8 +480,15 @@ const HTML = `
     <div class="f" style="border:0;min-height:26px" id="cfExpRow"><span>Exposição</span><div class="rng"><input type="range" min="-11" max="-2" step="1" id="cfExp"><em id="cfExpV"></em></div></div>
     <div class="note" id="cfCamInfo"></div></div>
   <div class="pf"><label>Webcam real (Modo OmeTV)</label><div class="r"><select class="sel2" id="cfPnp"></select></div></div>
-  <div class="pf"><label>Resolução</label><div class="r"><select class="sel2" id="cfRes">
-    <option value="1920x1080">1920 × 1080</option><option value="1280x720">1280 × 720</option><option value="960x540">960 × 540</option></select></div></div>
+  <div class="pf"><label>Formato da imagem</label><div class="r"><select class="sel2" id="cfRes">
+    <option value="1296x1080">OmeTV · 1296 × 1080 (sem tarja preta)</option><option value="960x800">OmeTV leve · 960 × 800</option>
+    <option value="1280x960">4:3 · 1280 × 960</option>
+    <option value="1920x1080">16:9 · 1920 × 1080</option><option value="1280x720">16:9 · 1280 × 720</option><option value="960x540">16:9 · 960 × 540</option></select></div>
+    <div class="note">O OmeTV mostra a câmera num quadro quase quadrado: em 16:9 aparece tarja preta em cima e embaixo.</div></div>
+  <div class="pf"><label>Câmera amadora</label><div class="r"><select class="sel2" id="cfAm">
+    <option value="0">Desligado (imagem limpa)</option><option value="1">Leve</option><option value="2">Médio</option><option value="3">Forte</option><option value="4">Personalizado</option></select></div>
+    <div id="cfAmRows"><div class="f" style="border:0;min-height:26px"><span><b>Força</b></span><div class="rng"><input type="range" min="0" max="100" step="1" id="cfAmF"><em></em></div></div>${[['Desfoque','0'],['Granulado','1'],['Cor lavada','2'],['Compressão','3']].map(([n,i])=>`<div class="f" style="border:0;min-height:26px"><span>${n}</span><div class="rng"><input type="range" min="0" max="100" step="1" data-am="${i}"><em></em></div></div>`).join('')}</div>
+    <div class="note">Deixa a imagem com cara de webcam comum. Mexer num controle vira "Personalizado". Muda na hora e quase não pesa.</div></div>
   <div class="pf"><label>Quadros por segundo</label><div class="r"><select class="sel2" id="cfFps">
     <option value="30">30 fps</option><option value="60">60 fps (webcam de 60 e PC forte)</option></select></div>
     <div class="note">60 fps fica mais liso, mas pesa o dobro. Se travar, volte pra 30 ou use 1280 × 720.</div></div>
@@ -1539,7 +1546,7 @@ function mount(host, opt) {
    e.stopPropagation();if(pop.classList.contains('on')){closePop();return}
    pop.classList.add('on');$('#setBtn').classList.add('act');
    const c=$('#cfCam'),nm=S.cam_names||[];c.innerHTML='';const n=nm.length||6;for(let i=0;i<n;i++)c.innerHTML+=`<option value="${i}">${nm[i]?esc(nm[i])+(nm[i]===S.vcam?' (Meikam)':''):'Câmera '+i}</option>`;c.value=S.cam_index;
-   $('#cfRes').value=S.W+'x'+S.H;$('#cfFps').value=String(S.fps>=50?60:30);cfMir=!!S.mirror;$('#cfMir').classList.toggle('on',cfMir);expUI();
+   $('#cfRes').value=S.W+'x'+S.H;if(!$('#cfRes').value){const o=document.createElement('option');o.value=S.W+'x'+S.H;o.textContent=S.W+' × '+S.H;$('#cfRes').appendChild(o);$('#cfRes').value=o.value}$('#cfAm').value=String(S.amador||0);amUI();$('#cfFps').value=String(S.fps>=50?60:30);cfMir=!!S.mirror;$('#cfMir').classList.toggle('on',cfMir);expUI();
    $('#cfCamInfo').innerHTML=S.live?('Webcam: <b>'+((S.stats&&S.stats.cam)||0)+' fps</b>'+(S.cam_info?' · '+esc(S.cam_info):'')+(S.stats&&S.stats.seg?' · recorte '+S.stats.seg+' ms'+(S.stats.segm?' ('+S.stats.segm+')':'')+(S.stats.sync?' · sincronizado':''):'')):'Ligue a câmera pra ver os fps da webcam.';
    $('#cfNote').className='note'+(S.admin?' ok':' bad');
    $('#cfNote').innerHTML=S.admin?'Rodando como administrador: Modo OmeTV e teclas em qualquer janela funcionam.':'Sem administrador: feche o Meikam e abra de novo clicando <b>Sim</b> no aviso do Windows.';
@@ -1550,6 +1557,12 @@ function mount(host, opt) {
  };
  $('#cfExpOn').onclick=()=>{S.exp_manual=!S.exp_manual;expUI();api('/api/settings','POST',{exp_manual:S.exp_manual,exp:S.exp});
    if(S.exp_manual)toast('Exposição manual: a imagem pode escurecer. Compense em <b>Cor e luz</b> na webcam ou com mais luz.')};
+ function amUI(){const v=S.am||[0,0,0,0];const f=Math.round(v.reduce((a,b)=>a+b,0)/210*50);$('#cfAmF').value=f;$('#cfAmF').nextElementSibling.textContent=f;$('#cfAmRows').style.display=S.amador?'':'none';R.querySelectorAll('[data-am]').forEach(r=>{r.value=v[+r.dataset.am];r.nextElementSibling.textContent=v[+r.dataset.am]})}
+ $('#cfAm').onchange=async e=>{S.amador=+e.target.value;await api('/api/settings','POST',{amador:S.amador});await poll();amUI();toast(S.amador?'Câmera amadora ligada.':'Câmera amadora desligada.','ok')};
+ let amT=0;$('#cfAmF').oninput=e=>{const f=+e.target.value,b=[55,50,55,50];e.target.nextElementSibling.textContent=f;
+   R.querySelectorAll('[data-am]').forEach(r=>{const i=+r.dataset.am;r.value=Math.min(100,Math.round(b[i]*f/50));r.nextElementSibling.textContent=r.value});
+   const v=[...R.querySelectorAll('[data-am]')].map(x=>+x.value);S.am=v;S.amador=4;$('#cfAm').value='4';clearTimeout(amT);amT=setTimeout(()=>api('/api/settings','POST',{am:v}),80)};
+ R.querySelectorAll('[data-am]').forEach(r=>r.oninput=()=>{const v=[...R.querySelectorAll('[data-am]')].map(x=>+x.value);r.nextElementSibling.textContent=r.value;S.am=v;S.amador=4;$('#cfAm').value='4';clearTimeout(amT);amT=setTimeout(()=>api('/api/settings','POST',{am:v}),80)});
  let expT=0;$('#cfExp').oninput=e=>{S.exp=+e.target.value;$('#cfExpV').textContent=expLabel(S.exp);clearTimeout(expT);expT=setTimeout(()=>api('/api/settings','POST',{exp_manual:true,exp:S.exp}),80)};
  $('#cfProps').onclick=async()=>{const r=await api('/api/camprops','POST');if(!r.ok)toast(esc(r.msg||''),'bad');else toast('A janela de ajustes da webcam abriu (pode estar atrás do navegador).')};
  $('#cfMir').onclick=()=>{cfMir=!cfMir;$('#cfMir').classList.toggle('on',cfMir)};

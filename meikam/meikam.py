@@ -40,7 +40,7 @@ try:
 except Exception:
     HAVE_KB = False
 
-VERSION = "1.20.0"
+VERSION = "1.21.0"
 VIDEO_EXT = (".mp4", ".mov", ".webm", ".avi", ".mkv", ".m4v")
 
 # ---------------- arquivos (aceitam acento no caminho) --------------------------
@@ -837,6 +837,31 @@ def mask_poly(mask, w, h, steps=28):
             pts.append([q[0] * w, q[1] * h])
     return np.array(pts, np.float32)
 
+def media_size(ly):
+    """tamanho do arquivo sem carregar a camada inteira"""
+    s = ly.src_size()
+    if s:
+        return s
+    try:
+        if ly.kind == "image":
+            im = cv2.imread(ly.path, cv2.IMREAD_UNCHANGED)
+            return (im.shape[1], im.shape[0]) if im is not None else None
+        if ly.kind == "video":
+            c = cv2.VideoCapture(ly.path); w, h = c.get(cv2.CAP_PROP_FRAME_WIDTH), c.get(cv2.CAP_PROP_FRAME_HEIGHT); c.release()
+            return (int(w), int(h)) if w and h else None
+    except Exception:
+        pass
+    return None
+
+def fill_if_fullscreen(ly, old_ar=16 / 9):
+    """camada que enchia a tela 16:9 (fundo/quarto/video de tela cheia): passa a PREENCHER o novo formato, sem tarja"""
+    if ly.kind == "camera" or ly.fit != "fit" or abs(ly.x) > 0.03 or abs(ly.y) > 0.03 or not (0.9 <= ly.scale <= 1.15):
+        return
+    sz = media_size(ly)
+    if sz and abs(sz[0] / sz[1] - old_ar) < 0.12:
+        ly.fit = "fill"; ly.x = ly.y = 0.0; ly.scale = 1.0
+        ly._fitc = (None, None); ly._pc = (None, None)
+
 def layer_to_save(l, W, H):
     d = l.to_dict(W, H)
     for k in ("w", "h", "ended", "sw", "sh", "pos", "dur", "hold", "showcut", "ckv"):
@@ -1021,7 +1046,10 @@ class Engine:
         self.fade_t0 = 0.0
         self.last_canvas = None
         self.lock = threading.Lock()
-        self.W, self.H, self.FPS = 1920, 1080, 30
+        self.W, self.H, self.FPS = 1296, 1080, 30      # 6:5 = formato da tela do OmeTV (sem tarja preta)
+        self.amador = 0                                # filtro "camera amadora": 0 desligado, 1 leve, 2 medio, 3 forte
+        self._am = None
+        self.am_custom = [55, 50, 55, 50]              # valores do modo "personalizado" (4)
         self.cam_index = 0
         self.cam_name = ""           # nome da webcam escolhida (vale mais que o numero)
         self.cam_names = []
@@ -1156,7 +1184,7 @@ class Engine:
 
     def _save_now(self):
         try:
-            data = {"settings": {"W": self.W, "H": self.H, "fps": self.FPS, "cam_index": self.cam_index, "cam_name": self.cam_name, "qv": 2,
+            data = {"settings": {"W": self.W, "H": self.H, "fps": self.FPS, "cam_index": self.cam_index, "cam_name": self.cam_name, "qv": 3, "amador": self.amador, "am_custom": self.am_custom,
                                  "mirror": self.mirror, "pnp_id": self.pnp_id,
                                  "exp_manual": self.exp_manual, "exp": self.exp},
                     "active": self.cur["id"],
@@ -1183,6 +1211,13 @@ class Engine:
         self.W = int(s.get("W", self.W)); self.H = int(s.get("H", self.H))
         if s.get("qv", 0) < 2 and (self.W, self.H) == (1280, 720):   # cenas antigas: sobe pra 1080p
             self.W, self.H = 1920, 1080
+        migr = s.get("qv", 0) < 3 and abs(self.W / self.H - 16 / 9) < 0.02   # 1.21: saida 16:9 dava tarja preta no OmeTV
+        if migr:
+            self.W, self.H = 1296, 1080
+        self.amador = max(0, min(4, int(s.get("amador", 0))))
+        ac = s.get("am_custom")
+        if isinstance(ac, list) and len(ac) == 4:
+            self.am_custom = [max(0, min(100, int(v))) for v in ac]
         self.FPS = 60 if int(s.get("fps", self.FPS)) >= 45 else 30; self.cam_index = int(s.get("cam_index", 0)); self.cam_name = s.get("cam_name", "")
         self.mirror = bool(s.get("mirror", False)); self.pnp_id = s.get("pnp_id", "")
         self.exp_manual = bool(s.get("exp_manual", False)); self.exp = int(s.get("exp", -6))
@@ -1193,6 +1228,11 @@ class Engine:
             sc["id"] = sd.get("id", sc["id"]); sc["hotkey"] = sd.get("hotkey", "")
             scenes.append(sc)
         if scenes:
+            if migr:
+                for sc in scenes:
+                    for ly in sc["layers"]:
+                        fill_if_fullscreen(ly)
+                print("[ok] saida mudou pra 6:5 (OmeTV); fundos de tela cheia agora preenchem")
             self.scenes = scenes
             self.cur = self.find_scene(d.get("active")) or scenes[0]
             for ly in self.cur["layers"]:
@@ -1919,6 +1959,12 @@ class Engine:
             if self.warn == BUSY or self.warn.startswith("webcam nao abriu"):
                 self.warn = ""
             W, H = self.W, self.H
+            fh, fw = fr.shape[:2]
+            if abs(fw / fh - W / H) > 0.01:          # formato diferente (ex.: webcam 16:9, saida OmeTV): corta o centro, nao estica
+                if fw / fh > W / H:
+                    cw = int(round(fh * W / H)); x0 = (fw - cw) // 2; fr = fr[:, x0:x0 + cw]
+                else:
+                    ch = int(round(fw * H / W)); y0 = (fh - ch) // 2; fr = fr[y0:y0 + ch]
             if fr.shape[1] != W or fr.shape[0] != H:
                 fr = cv2.resize(fr, (W, H), interpolation=cv2.INTER_AREA if fr.shape[1] > W else cv2.INTER_CUBIC)
             if self.mirror and not self.test_src:   # video de teste ja vem como a live mostra
@@ -2227,6 +2273,58 @@ class Engine:
             return fr, al, fit_factor(ly, w, h, W, H), post   # cor ajustada depois de redimensionar (mais leve)
         return None, None, 1, False
 
+    AM_PRESETS = {1: (40, 35, 35, 35), 2: (55, 50, 55, 50), 3: (67, 80, 75, 70)}
+
+    def am_params(self):
+        """(desfoque, granulado, cor lavada, compressao) de 0 a 100"""
+        if self.amador == 4:
+            return tuple(self.am_custom)
+        return self.AM_PRESETS.get(self.amador, (0, 0, 0, 0))
+
+    def amateur(self, img):
+        """filtro "camera amadora": imagem de webcam barata (menos nitidez, cor lavada, granulado, compressao).
+        Tudo feito numa copia pequena, entao quase nao pesa."""
+        try:
+            bl, gr, wa, jp = self.am_params()
+            if not (bl or gr or wa or jp):
+                return img
+            H, W = img.shape[:2]
+            k = max(0.2, 1 - bl / 100)
+            sw, sh = max(64, int(W * k)) & ~1, max(48, int(H * k)) & ~1
+            if getattr(self, "_amn", None) is None:          # granulado base (uma vez): 6 quadros em volta de 128
+                rng = np.random.default_rng(7)
+                z = rng.normal(0, 1, (6, 400, 480, 1)) + rng.normal(0, 0.35, (6, 400, 480, 3))
+                self._amn = [np.clip(128 + 32 * f, 0, 255).astype(np.uint8) for f in z]
+            am = self._am
+            key = (bl, gr, wa, sw, sh)
+            if am is None or am[0] != key:
+                noise = am[1] if (am is not None and am[0][3:] == (sw, sh)) else \
+                    [cv2.resize(n, (sw, sh), interpolation=cv2.INTER_NEAREST) for n in self._amn]
+                w = wa / 100
+                x = np.arange(256, dtype=np.float32) / 255.0
+                base = 0.12 * w + (1 - 0.15 * w - 0.12 * w) * np.power(x, 1 + 0.12 * w)   # preto lavado, branco sem brilho
+                b = np.clip(base * (1 - 0.09 * w) * 255, 0, 255).astype(np.uint8)        # meio amarelado (balanco de branco ruim)
+                g = np.clip(base * (1 + 0.03 * w) * 255, 0, 255).astype(np.uint8)
+                r = np.clip(base * (1 + 0.045 * w) * 255, 0, 255).astype(np.uint8)
+                lut = np.dstack([b, g, r]).reshape(256, 1, 3)
+                am = self._am = [key, noise, lut, 0, 0.3 * w, gr / 100 * 12 / 32]
+            small = img if (sw, sh) == (W, H) else cv2.resize(img, (sw, sh), interpolation=cv2.INTER_AREA)
+            if wa:
+                small = cv2.LUT(small, am[2])
+                gray = cv2.cvtColor(cv2.cvtColor(small, cv2.COLOR_BGR2GRAY), cv2.COLOR_GRAY2BGR)
+                small = cv2.addWeighted(small, 1 - am[4], gray, am[4], 0)   # menos saturacao
+            if am[5] > 0.01:
+                am[3] = (am[3] + 1) % len(am[1])
+                small = cv2.addWeighted(small, 1.0, am[1][am[3]], am[5], -128 * am[5])
+            if jp:
+                ok, buf = cv2.imencode(".jpg", small, [cv2.IMWRITE_JPEG_QUALITY, int(85 - 0.65 * jp)])
+                if ok:
+                    small = cv2.imdecode(buf, cv2.IMREAD_COLOR)
+            return small if small.shape[:2] == (H, W) else cv2.resize(small, (W, H), interpolation=cv2.INTER_LINEAR)
+        except Exception as e:
+            print("[amador]", e)
+            return img
+
     def compose(self, cam_frame, W, H):
         canvas = np.zeros((H, W, 3), np.uint8)
         with self.lock:
@@ -2276,6 +2374,8 @@ class Engine:
                 if cam_frame is not None and cam_frame.shape[:2] != (H, W):
                     cam_frame = cv2.resize(cam_frame, (W, H))
                 canvas = self.compose(cam_frame, W, H)
+                if self.amador:
+                    canvas = self.amateur(canvas)
                 if self.fade_prev is not None:          # transicao entre cenas (0.35s)
                     a = (time.time() - self.fade_t0) / 0.35
                     if a >= 1 or self.fade_prev.shape != canvas.shape:
@@ -2446,7 +2546,7 @@ def state():
                     "scene": ENG.cur["id"],
                     "live": ENG.live, "status": status, "warn": ENG.warn,
                     "W": ENG.W, "H": ENG.H, "fps": ENG.FPS, "cam_index": ENG.cam_index, "cam_name": ENG.cam_name, "cam_names": ENG.cam_names,
-                    "mirror": ENG.mirror, "have_kb": HAVE_KB, "admin": is_admin(),
+                    "mirror": ENG.mirror, "amador": ENG.amador, "am": list(ENG.am_params()), "have_kb": HAVE_KB, "admin": is_admin(),
                     "pnp_id": ENG.pnp_id, "rec": round(time.time() - ENG.rec["t0"], 1) if ENG.rec else None, "ometv": ENG.ometv, "ome_el": round(time.time() - ENG.ome_t0) if ENG.ome_t0 else -1, "ometv_left": max(0, round(ENG.ometv_until - time.time())) if ENG.ometv_until else 0, "port": PORT, "stats": ENG.stats,
                     "cam_info": ENG.cam_info, "exp_manual": ENG.exp_manual, "exp": ENG.exp,
                     "plate": ENG.plate is not None, "plate_t": int(ENG.plate_t), "test_src": os.path.basename(ENG.test_src), "test_only": bool(ENG.test_only), "upd": UPD,
@@ -2471,6 +2571,7 @@ def settings():
     d = request.json or {}
     new = dict(W=int(d.get("W", ENG.W)), H=int(d.get("H", ENG.H)), FPS=60 if int(d.get("fps", ENG.FPS)) >= 45 else 30,
                cam_index=int(d.get("cam_index", ENG.cam_index)))
+    old_ar = ENG.W / ENG.H
     restart = ENG.live and any(getattr(ENG, k) != v for k, v in new.items())
     if restart:
         ENG.want_live = False
@@ -2481,6 +2582,15 @@ def settings():
     for k, v in new.items():
         setattr(ENG, k, v)
     ENG.mirror = bool(d.get("mirror", ENG.mirror))
+    if "amador" in d:
+        ENG.amador = max(0, min(4, int(d.get("amador") or 0)))
+    if isinstance(d.get("am"), list) and len(d["am"]) == 4:
+        ENG.am_custom = [max(0, min(100, int(v))) for v in d["am"]]
+        ENG.amador = 4
+    if abs(new["W"] / new["H"] - old_ar) > 0.02:     # mudou o formato: fundos de tela cheia continuam enchendo a tela
+        for sc in ENG.scenes:
+            for ly in sc["layers"]:
+                fill_if_fullscreen(ly, old_ar)
     if "exp_manual" in d or "exp" in d:
         ENG.exp_manual = bool(d.get("exp_manual", ENG.exp_manual))
         ENG.exp = int(d.get("exp", ENG.exp))
