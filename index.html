@@ -1519,7 +1519,7 @@ body.bmode .toasts{z-index:9200}
 <canvas id="fx"></canvas>
 <div class="scan"></div>
 
-<script src="meikam/web/meikam-ui.js?v=2026.12.12.2"></script>
+<script src="meikam/web/meikam-ui.js?v=2026.12.12.3"></script>
 <script>window.__mkTab=(window.Meikam&&document.getElementById('pgMeikam'))?window.Meikam.mount(document.getElementById('pgMeikam'),{}):null;</script>
 <script>
 (()=>{'use strict';
@@ -2673,7 +2673,7 @@ function themeChrome(){const am=getComputedStyle(document.documentElement).getPr
   let lk=$('link[rel=icon]');if(!lk){lk=document.createElement('link');lk.rel='icon';lk.type='image/svg+xml';document.head.append(lk)}lk.href='data:image/svg+xml,'+encodeURIComponent(fav)}
 
 /* ================= atualização automática (GitHub Pages) ================= */
-const APP_V='2026.12.12.2';let updWant=null,updAsked=false;
+const APP_V='2026.12.12.3';let updWant=null,updAsked=false;
 function appIdle(){return !$('#palpop')&&!spinning&&!S.mt&&!obsCov&&!$('#op')&&!$('#ov')&&!$('#lei')&&!$('.intro')&&!$('.ov.mod')&&!(S.cd&&!S.cd.done)&&!btOn()&&!A().open&&document.activeElement?.tagName!=='INPUT'}
 function doUpdate(v){save();try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}flash('Atualizando o site','versão '+v);setTimeout(()=>location.replace(location.pathname+'?v='+encodeURIComponent(v)+location.hash),1200)}
 async function checkUpdate(){if(!/^https?:/.test(location.protocol))return;try{const r=await fetch('version.json?t='+Date.now(),{cache:'no-store'});if(!r.ok)return;const j=await r.json();if(!j.v||j.v===APP_V)return;updWant=j.v;

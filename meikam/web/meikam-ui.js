@@ -5,7 +5,7 @@
 (function () {
 'use strict';
 const DL_URL = 'https://github.com/Artmerico/Meikod/releases/download/meikam/Meikam.zip';
-const LATEST = '1.21.1';            // versao mais nova do Meikam.exe (atualize junto com o VERSION do meikam.py)
+const LATEST = '1.21.2';            // versao mais nova do Meikam.exe (atualize junto com o VERSION do meikam.py)
 
 const CSS = `
 :host{display:block;height:100%;min-height:0;min-width:0;color:var(--tx,#f1f1f1);font-family:var(--fb,'Ubuntu',system-ui,sans-serif);font-size:13px;
@@ -161,6 +161,9 @@ kbd{display:inline-block;min-width:18px;padding:0 5px;border:1px solid var(--ln2
 @keyframes itemIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
 .item:hover{background:#121212}
 .item.sel{background:#141414;border-color:var(--ln)}
+.item.msel{background:rgba(200,255,46,.08);border-color:rgba(200,255,46,.45)}
+.item.swipe{transition:none!important}
+.item.swipe.kill{background:rgba(255,70,70,.18);border-color:#ff4646}
 .item.sel::before{content:"";position:absolute;left:-1px;top:-1px;bottom:-1px;width:2px;background:var(--a);box-shadow:0 0 10px var(--a)}
 .item.lift{z-index:10;background:#191919;border-color:var(--ln2);box-shadow:0 18px 40px rgba(0,0,0,.6);transition:background .2s,box-shadow .2s}
 .list.dragging .item:not(.lift){pointer-events:none}
@@ -547,7 +550,7 @@ function mount(host, opt) {
  let active=!!opt.standalone, connected=false, firstConn=true;
  let omeWas=false;
  let S={layers:[],W:1280,H:720,live:false};
- let sel=null, openId=null, busyUntil=0, sig='';const colorOpen=new Set();
+ let sel=null, openId=null, busyUntil=0, sig='';const msel=new Set();let manchor=null;const colorOpen=new Set();
  let pen=null, drag=null, ldrag=null, f=1, capturing=null;
 
  const api=async(u,m,b,ms)=>{const ctl=new AbortController();const t=setTimeout(()=>ctl.abort(),ms||15000);
@@ -940,7 +943,7 @@ function mount(host, opt) {
      const fo=l.folder||'';
      if(fo&&fo!==prevF)box.appendChild(folderHead(fo));
      prevF=fo;
-     const el=document.createElement('div');el.className='item'+(first?' in':'')+(l.id===sel?' sel':'')+(l.id===openId?' open':'')+(fo?' inf':'')+(l.off?' lo':'')+(fo&&foldShut.has(fo)?' shut':'');
+     const el=document.createElement('div');el.className='item'+(first?' in':'')+(l.id===sel?' sel':'')+(msel.has(l.id)?' msel':'')+(l.id===openId?' open':'')+(fo?' inf':'')+(l.off?' lo':'')+(fo&&foldShut.has(fo)?' shut':'');
      if(fo)el.style.setProperty('--fc',fcol(fo));
      if(first){el.style.animationDelay=(n*45)+'ms';el.addEventListener('animationend',()=>el.classList.remove('in'),{once:true})}
      el.dataset.id=l.id;
@@ -990,6 +993,7 @@ function mount(host, opt) {
    row.addEventListener('pointerdown',e=>{if(e.target.closest('button')||e.target.closest('[contenteditable=true]'))return;startListDrag(e,el,l)});
    const nm=el.querySelector('.nm');
    nm.addEventListener('dblclick',()=>{nm.contentEditable=true;nm.focus();const r=document.createRange();r.selectNodeContents(nm);const sl=window.getSelection();sl.removeAllRanges();sl.addRange(r)});
+   row.addEventListener('dblclick',e=>{if(e.target.closest('button')||e.target.closest('[contenteditable=true]')||e.target===nm)return;nm.dispatchEvent(new MouseEvent('dblclick'))});
    nm.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();nm.blur()}e.stopPropagation()});
    nm.addEventListener('blur',()=>{if(nm.contentEditable!=='true')return;nm.contentEditable=false;const v=nm.textContent.trim()||l.name;nm.textContent=v;if(v!==l.name){setL(l.id,{name:v});sig=''}});
    const tx=el.querySelector('[data-x=then]');
@@ -1132,19 +1136,45 @@ function mount(host, opt) {
      toast(`<b>Stream Deck:</b> use a ação <b>Atalho</b> com a tecla da camada${l.hotkey?' (<b>'+esc(keyLabel(l.hotkey))+'</b>)':''}. Dica: F13 a F24 não atrapalham nada.<br>Ou um plugin de requisição web com o link copiado: <span style="color:var(--a)">${url}</span>`,'',9000);
    }
  }
+ async function delMany(ids,quiet){
+   ids=ids.filter(i=>byId(i));if(!ids.length)return;
+   ids.forEach(i=>{const el=R.querySelector(`.item[data-id="${i}"]`);if(el&&!el.classList.contains('swipe')){el.style.transition='.35s var(--ez)';el.style.opacity=0;el.style.transform='translateX(20px)'}});
+   for(const i of ids)await api('/api/layer/'+i+'/delete','POST');
+   if(ids.includes(sel))sel=null;if(ids.includes(openId))openId=null;msel.clear();
+   setTimeout(()=>{S.layers=S.layers.filter(x=>!ids.includes(x.id));sig='';renderList();drawOv();topbar()},300);
+   toast(ids.length>1?ids.length+' camadas apagadas. <kbd>Ctrl</kbd>+<kbd>Z</kbd> desfaz (uma por vez).':'Camada apagada. <kbd>Ctrl</kbd>+<kbd>Z</kbd> desfaz.','',2500);
+ }
+ function groupSel(){
+   const ids=msel.size?[...msel]:(sel?[sel]:[]);if(!ids.length){toast('Selecione as camadas (Ctrl ou Shift + clique) e aperte Ctrl+G.','',3500);return}
+   const ex=new Set(S.layers.map(x=>x.folder).filter(Boolean));let n=1;while(ex.has('Pasta '+n))n++;const name='Pasta '+n;
+   ids.forEach(i=>{const l=byId(i);if(l){l.folder=name;setL(i,{folder:name})}});msel.clear();sig='';renderList();
+   setTimeout(()=>{const f=[...R.querySelectorAll('.fold .fn')].find(x=>x.textContent===name);if(f)f.dispatchEvent(new MouseEvent('dblclick'))},80);
+   toast(ids.length+' camada'+(ids.length>1?'s':'')+' na <b>'+name+'</b>. Digite o nome e aperte <kbd>Enter</kbd>.','ok',4000);
+ }
  function select(id,open){
    const was=byId(openId);
    sel=id;if(open!==undefined)openId=open?id:null;
    if(was&&was.id!==openId&&was.hold){was.hold=false;push(was.id,{hold:false});if(ma&&ma.id===was.id)ma=null}
-   $$('.item').forEach(it=>{it.classList.toggle('sel',it.dataset.id===sel);it.classList.toggle('open',it.dataset.id===openId)});
+   $$('.item').forEach(it=>{it.classList.toggle('sel',it.dataset.id===sel);it.classList.toggle('msel',msel.has(it.dataset.id));it.classList.toggle('open',it.dataset.id===openId)});
    setTimeout(posSeg,60);drawOv();
  }
 
  /* arrastar camadas na lista */
  function startListDrag(e,el,l){
-   const y0=e.clientY;let moved=false;
-   const mv=ev=>{if(!moved&&Math.abs(ev.clientY-y0)<5)return;if(!moved){moved=true;beginLD(el,l,y0)}moveLD(ev.clientY)};
-   const up=()=>{removeEventListener('pointermove',mv);removeEventListener('pointerup',up);if(moved)endLD();else if(sel===l.id&&openId===l.id)select(null,false);else select(l.id,true)};
+   const y0=e.clientY,x0=e.clientX,mod=e.ctrlKey||e.metaKey?'ctrl':e.shiftKey?'shift':'';let moved=false,sw=false;
+   const mv=ev=>{const dx=ev.clientX-x0,dy=ev.clientY-y0;
+     if(sw){el.style.transform=`translateX(${dx}px)`;el.style.opacity=Math.max(.25,1-Math.abs(dx)/260);el.classList.toggle('kill',Math.abs(dx)>110);return}
+     if(!moved&&Math.abs(dx)>10&&Math.abs(dx)>Math.abs(dy)*1.5){sw=true;el.classList.add('swipe');return}   // arrastar pro lado = apagar
+     if(!moved&&Math.abs(dy)<5)return;if(!moved){moved=true;beginLD(el,l,y0)}moveLD(ev.clientY)};
+   const up=ev=>{removeEventListener('pointermove',mv);removeEventListener('pointerup',up);
+     if(sw){const dx=ev.clientX-x0;if(Math.abs(dx)>110){el.style.transition='.25s';el.style.transform=`translateX(${dx>0?400:-400}px)`;el.style.opacity=0;delMany(msel.has(l.id)&&msel.size>1?[...msel]:[l.id],true)}
+       else{el.style.transition='.2s';el.style.transform='';el.style.opacity='';el.classList.remove('kill');setTimeout(()=>{el.classList.remove('swipe');el.style.transition=''},220)}return}
+     if(moved){endLD();return}
+     if(mod==='ctrl'){if(!msel.size&&sel&&sel!==l.id)msel.add(sel);msel.has(l.id)?msel.delete(l.id):msel.add(l.id);manchor=l.id;select(msel.has(l.id)?l.id:([...msel].pop()||null),false);return}
+     if(mod==='shift'){const ord=front().map(x=>x.id),a=ord.indexOf(manchor||sel||l.id),b=ord.indexOf(l.id);
+       if(a>=0&&b>=0){msel.clear();ord.slice(Math.min(a,b),Math.max(a,b)+1).forEach(i=>msel.add(i))}select(l.id,false);return}
+     msel.clear();manchor=l.id;
+     if(sel===l.id&&openId===l.id)select(null,false);else select(l.id,true)};
    addEventListener('pointermove',mv);addEventListener('pointerup',up);
  }
  function beginLD(el,l,y0){
@@ -1480,7 +1510,10 @@ function mount(host, opt) {
    if(l&&['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(e.key)){e.preventDefault();e.stopPropagation();const st=e.shiftKey?10:1;
      if(e.key==='ArrowLeft')l.x-=st/S.W;if(e.key==='ArrowRight')l.x+=st/S.W;if(e.key==='ArrowUp')l.y-=st/S.H;if(e.key==='ArrowDown')l.y+=st/S.H;
      push(l.id,{x:l.x,y:l.y});drawOv();return}
+   if((e.ctrlKey||e.metaKey)&&!e.altKey&&e.code==='KeyG'){e.preventDefault();e.stopPropagation();groupSel();return}
+   if(msel.size>1&&e.key==='Delete'){e.preventDefault();delMany([...msel]);return}
    if(l&&e.key==='Delete'){act('del',l,null,R.querySelector(`.item[data-id="${l.id}"]`));return}
+   if(e.key==='Escape'&&msel.size){msel.clear();select(sel,false);return}
    if(e.key==='Escape'&&lpvItem){closeLpv();return}
    if(e.key==='Escape'&&sel){select(null,false);return}
    if(S.have_kb)return;   // atalho global ja cuida (evita disparar 2x)

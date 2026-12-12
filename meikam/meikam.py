@@ -40,7 +40,7 @@ try:
 except Exception:
     HAVE_KB = False
 
-VERSION = "1.21.1"
+VERSION = "1.21.2"
 VIDEO_EXT = (".mp4", ".mov", ".webm", ".avi", ".mkv", ".m4v")
 
 # ---------------- arquivos (aceitam acento no caminho) --------------------------
@@ -3584,4 +3584,32 @@ def main():
     app.run(host="127.0.0.1", port=PORT, threaded=True)
 
 if __name__ == "__main__":
-    main()
+    import faulthandler, traceback
+    ERRLOG = os.path.join(DATA, "meikam-erro.log")
+    try:                                              # se o Meikam fechar sozinho, o motivo fica salvo aqui
+        _flog = open(ERRLOG, "w", encoding="utf-8")
+        faulthandler.enable(file=_flog, all_threads=True)
+    except Exception:
+        pass
+    _old_hook = threading.excepthook
+    def _thread_err(a):
+        print("[erro em segundo plano]", a.exc_type.__name__, a.exc_value)
+        try:
+            with open(ERRLOG, "a", encoding="utf-8") as f:
+                traceback.print_exception(a.exc_type, a.exc_value, a.exc_traceback, file=f)
+        except Exception:
+            pass
+    threading.excepthook = _thread_err
+    try:
+        main()
+    except SystemExit:
+        raise
+    except BaseException:
+        traceback.print_exc()
+        try:
+            with open(ERRLOG, "a", encoding="utf-8") as f:
+                traceback.print_exc(file=f)
+        except Exception:
+            pass
+        print("\n[ERRO] O Meikam parou. Mande pro suporte o arquivo:\n  " + ERRLOG)
+        input("\nEnter para fechar...")
