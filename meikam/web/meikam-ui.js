@@ -5,7 +5,7 @@
 (function () {
 'use strict';
 const DL_URL = 'https://github.com/Artmerico/Meikod/releases/download/meikam/Meikam.zip';
-const LATEST = '1.21.0';            // versao mais nova do Meikam.exe (atualize junto com o VERSION do meikam.py)
+const LATEST = '1.21.1';            // versao mais nova do Meikam.exe (atualize junto com o VERSION do meikam.py)
 
 const CSS = `
 :host{display:block;height:100%;min-height:0;min-width:0;color:var(--tx,#f1f1f1);font-family:var(--fb,'Ubuntu',system-ui,sans-serif);font-size:13px;
@@ -77,6 +77,7 @@ svg{display:block}
   background-image:linear-gradient(45deg,#0b0b0b 25%,transparent 25%),linear-gradient(-45deg,#0b0b0b 25%,transparent 25%),linear-gradient(45deg,transparent 75%,#0b0b0b 75%),linear-gradient(-45deg,transparent 75%,#0b0b0b 75%);
   background-size:20px 20px;background-position:0 0,0 10px,10px -10px,-10px 0;transition:box-shadow .5s}
 .stage.live{box-shadow:0 0 0 1px rgba(99,224,163,.25),0 0 40px rgba(99,224,163,.06)}
+.stage .cut{position:absolute;top:0;bottom:0;width:0;background:rgba(0,0,0,.55);pointer-events:none;z-index:1}.stage .cut.l{left:0;border-right:1px dashed rgba(255,255,255,.35)}.stage .cut.r{right:0;border-left:1px dashed rgba(255,255,255,.35)}
 .stage #prev{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 .ov{position:absolute;inset:0;touch-action:none}
 .ov.pen{cursor:crosshair}
@@ -404,7 +405,7 @@ const HTML = `
    <div class="updbar" id="updBar"></div>
    <div class="wrap" id="wrap">
     <div class="stage" id="stage">
-     <canvas id="prev"></canvas>
+     <canvas id="prev"></canvas><div class="cut l" id="cutL"></div><div class="cut r" id="cutR"></div>
      <div class="ov" id="ov"><div class="hover" id="hov"></div><svg class="mk" id="mk"></svg></div>
      <div class="empty" id="empty"><div class="box">
        <h2>Monte sua cena</h2>
@@ -480,11 +481,11 @@ const HTML = `
     <div class="f" style="border:0;min-height:26px" id="cfExpRow"><span>Exposição</span><div class="rng"><input type="range" min="-11" max="-2" step="1" id="cfExp"><em id="cfExpV"></em></div></div>
     <div class="note" id="cfCamInfo"></div></div>
   <div class="pf"><label>Webcam real (Modo OmeTV)</label><div class="r"><select class="sel2" id="cfPnp"></select></div></div>
-  <div class="pf"><label>Formato da imagem</label><div class="r"><select class="sel2" id="cfRes">
-    <option value="1296x1080">OmeTV · 1296 × 1080 (sem tarja preta)</option><option value="960x800">OmeTV leve · 960 × 800</option>
-    <option value="1280x960">4:3 · 1280 × 960</option>
-    <option value="1920x1080">16:9 · 1920 × 1080</option><option value="1280x720">16:9 · 1280 × 720</option><option value="960x540">16:9 · 960 × 540</option></select></div>
-    <div class="note">O OmeTV mostra a câmera num quadro quase quadrado: em 16:9 aparece tarja preta em cima e embaixo.</div></div>
+  <div class="pf"><label>Resolução</label><div class="r"><select class="sel2" id="cfRes">
+    <option value="1920x1080">1920 × 1080</option><option value="1280x720">1280 × 720</option><option value="960x540">960 × 540</option></select></div></div>
+  <div class="pf"><label>Saída (o que o OmeTV recebe)</label><div class="r"><select class="sel2" id="cfOut">
+    <option value="ometv">OmeTV · corta o centro, sem tarja preta</option><option value="43">4:3 · corta o centro</option><option value="full">16:9 inteiro (pro OBS)</option></select></div>
+    <div class="note">A cena continua igual (16:9). Só as laterais escurecidas na prévia não vão pro OmeTV.</div></div>
   <div class="pf"><label>Câmera amadora</label><div class="r"><select class="sel2" id="cfAm">
     <option value="0">Desligado (imagem limpa)</option><option value="1">Leve</option><option value="2">Médio</option><option value="3">Forte</option><option value="4">Personalizado</option></select></div>
     <div id="cfAmRows"><div class="f" style="border:0;min-height:26px"><span><b>Força</b></span><div class="rng"><input type="range" min="0" max="100" step="1" id="cfAmF"><em></em></div></div>${[['Desfoque','0'],['Granulado','1'],['Cor lavada','2'],['Compressão','3']].map(([n,i])=>`<div class="f" style="border:0;min-height:26px"><span>${n}</span><div class="rng"><input type="range" min="0" max="100" step="1" data-am="${i}"><em></em></div></div>`).join('')}</div>
@@ -658,7 +659,7 @@ function mount(host, opt) {
      if(!s||s.engine!=='meikam')throw 0;
      if(!connected){connected=true;if(s.version)LS.set('mk_ver',s.version);suMode='';permBox('granted');showView(true);frameLoop();setTimeout(layout,30);if(firstConn&&!opt.standalone)toast('Meikam conectado','ok');firstConn=false;sig='';scSig='';setTimeout(autoLib,1500)}
      if(Date.now()<busyUntil||drag||ldrag){S.live=s.live;S.warn=s.warn;S.ometv=s.ometv;S.stats=s.stats;S.rec=s.rec;topbar();return}
-     const sz=(s.W!==S.W||s.H!==S.H),chg=s.scene!==S.scene;S=s;
+     const sz=(s.W!==S.W||s.H!==S.H||s.ow!==S.ow),chg=s.scene!==S.scene;S=s;
      if(chg){sel=null;openId=null;sig=''}
      topbar();renderScenes();renderList();if(sz)layout();else drawOv();saveSnap();
    }catch(e){
@@ -1308,7 +1309,7 @@ function mount(host, opt) {
  function layout(){
    const w=$('#wrap');if(!w.clientWidth)return;
    const cw=w.clientWidth-36,ch=w.clientHeight-36,ar=S.W/S.H;let sw=cw,sh=cw/ar;if(sh>ch){sh=ch;sw=ch*ar}
-   stage.style.width=sw+'px';stage.style.height=sh+'px';f=sw/S.W;drawOv();
+   stage.style.width=sw+'px';stage.style.height=sh+'px';f=sw/S.W;cutUI();drawOv();
  }
  new ResizeObserver(()=>{if(active)layout()}).observe($('#wrap'));
  function rect(l){const bw=l.w*l.scale*f,bh=l.h*l.scale*f,cx=(l.x+.5)*S.W*f,cy=(l.y+.5)*S.H*f;return{x:cx-bw/2,y:cy-bh/2,w:bw,h:bh}}
@@ -1318,6 +1319,7 @@ function mount(host, opt) {
    return null;
  }
  let selEl=null,selShown=null;
+ function cutUI(){const c=S.ow&&S.ow<S.W?(S.W-S.ow)/2/S.W*100:0;$('#cutL').style.width=$('#cutR').style.width=c+'%';$('#cutL').style.display=$('#cutR').style.display=c?'':'none'}
  function drawOv(){
    const l=byId(sel);
    if(!l||pen){if(selEl){selEl.remove();selEl=null;selShown=null}drawMask();return}
@@ -1546,7 +1548,7 @@ function mount(host, opt) {
    e.stopPropagation();if(pop.classList.contains('on')){closePop();return}
    pop.classList.add('on');$('#setBtn').classList.add('act');
    const c=$('#cfCam'),nm=S.cam_names||[];c.innerHTML='';const n=nm.length||6;for(let i=0;i<n;i++)c.innerHTML+=`<option value="${i}">${nm[i]?esc(nm[i])+(nm[i]===S.vcam?' (Meikam)':''):'Câmera '+i}</option>`;c.value=S.cam_index;
-   $('#cfRes').value=S.W+'x'+S.H;if(!$('#cfRes').value){const o=document.createElement('option');o.value=S.W+'x'+S.H;o.textContent=S.W+' × '+S.H;$('#cfRes').appendChild(o);$('#cfRes').value=o.value}$('#cfAm').value=String(S.amador||0);amUI();$('#cfFps').value=String(S.fps>=50?60:30);cfMir=!!S.mirror;$('#cfMir').classList.toggle('on',cfMir);expUI();
+   $('#cfRes').value=S.W+'x'+S.H;if(!$('#cfRes').value){const o=document.createElement('option');o.value=S.W+'x'+S.H;o.textContent=S.W+' × '+S.H;$('#cfRes').appendChild(o);$('#cfRes').value=o.value}$('#cfOut').value=S.out||'ometv';$('#cfAm').value=String(S.amador||0);amUI();$('#cfFps').value=String(S.fps>=50?60:30);cfMir=!!S.mirror;$('#cfMir').classList.toggle('on',cfMir);expUI();
    $('#cfCamInfo').innerHTML=S.live?('Webcam: <b>'+((S.stats&&S.stats.cam)||0)+' fps</b>'+(S.cam_info?' · '+esc(S.cam_info):'')+(S.stats&&S.stats.seg?' · recorte '+S.stats.seg+' ms'+(S.stats.segm?' ('+S.stats.segm+')':'')+(S.stats.sync?' · sincronizado':''):'')):'Ligue a câmera pra ver os fps da webcam.';
    $('#cfNote').className='note'+(S.admin?' ok':' bad');
    $('#cfNote').innerHTML=S.admin?'Rodando como administrador: Modo OmeTV e teclas em qualquer janela funcionam.':'Sem administrador: feche o Meikam e abra de novo clicando <b>Sim</b> no aviso do Windows.';
@@ -1575,7 +1577,7 @@ function mount(host, opt) {
  };
  $('#cfSave').onclick=async()=>{
    const [W,H]=$('#cfRes').value.split('x').map(Number);$('#cfSave').textContent='Salvando…';
-   await api('/api/settings','POST',{cam_index:+$('#cfCam').value,W,H,fps:+$('#cfFps').value,mirror:cfMir,pnp_id:$('#cfPnp').value},30000);
+   await api('/api/settings','POST',{cam_index:+$('#cfCam').value,W,H,fps:+$('#cfFps').value,out:$('#cfOut').value,mirror:cfMir,pnp_id:$('#cfPnp').value},30000);
    $('#cfSave').textContent='Salvar';closePop();await poll();layout();toast('Configurações salvas','ok');
  };
 
