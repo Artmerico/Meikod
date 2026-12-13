@@ -1,5 +1,5 @@
 {
- "v": 11,
+ "v": 12,
  "cats": [
   "Terror",
   "Transições"
@@ -395,6 +395,121 @@
     "scale": 1.0
    },
    "desc": "aperta N: fica chiando sem parar até apertar N de novo"
+  },
+  {
+   "id": "trans-transicao-1-pessoa",
+   "name": "1 pessoa",
+   "cat": "Transições",
+   "group": "Pulando pessoas (OmeTV)",
+   "type": "video",
+   "file": "transicoes/transicao-1-pessoa.mp4",
+   "thumb": "thumbs/transicoes/transicao-1-pessoa.jpg",
+   "w": 1280,
+   "h": 720,
+   "dur": 2.95,
+   "props": {
+    "trigger": "hotkey",
+    "hotkey": "5",
+    "loop": false,
+    "fin": 0,
+    "fout": 0,
+    "x": 0.0,
+    "y": 0.0,
+    "scale": 1.0
+   },
+   "desc": "chiado → 1 pessoa → chiado · tecla 5"
+  },
+  {
+   "id": "trans-transicao-2-pessoas",
+   "name": "2 pessoas",
+   "cat": "Transições",
+   "group": "Pulando pessoas (OmeTV)",
+   "type": "video",
+   "file": "transicoes/transicao-2-pessoas.mp4",
+   "thumb": "thumbs/transicoes/transicao-2-pessoas.jpg",
+   "w": 1280,
+   "h": 720,
+   "dur": 5.25,
+   "props": {
+    "trigger": "hotkey",
+    "hotkey": "6",
+    "loop": false,
+    "fin": 0,
+    "fout": 0,
+    "x": 0.0,
+    "y": 0.0,
+    "scale": 1.0
+   },
+   "desc": "passa por 2 pessoas e para no chiado · tecla 6"
+  },
+  {
+   "id": "trans-transicao-3-pessoas",
+   "name": "3 pessoas",
+   "cat": "Transições",
+   "group": "Pulando pessoas (OmeTV)",
+   "type": "video",
+   "file": "transicoes/transicao-3-pessoas.mp4",
+   "thumb": "thumbs/transicoes/transicao-3-pessoas.jpg",
+   "w": 1280,
+   "h": 720,
+   "dur": 9.15,
+   "props": {
+    "trigger": "hotkey",
+    "hotkey": "7",
+    "loop": false,
+    "fin": 0,
+    "fout": 0,
+    "x": 0.0,
+    "y": 0.0,
+    "scale": 1.0
+   },
+   "desc": "passa por 3 pessoas e para no chiado · tecla 7"
+  },
+  {
+   "id": "trans-transicao-4-pessoas",
+   "name": "4 pessoas",
+   "cat": "Transições",
+   "group": "Pulando pessoas (OmeTV)",
+   "type": "video",
+   "file": "transicoes/transicao-4-pessoas.mp4",
+   "thumb": "thumbs/transicoes/transicao-4-pessoas.jpg",
+   "w": 1280,
+   "h": 720,
+   "dur": 11.57,
+   "props": {
+    "trigger": "hotkey",
+    "hotkey": "8",
+    "loop": false,
+    "fin": 0,
+    "fout": 0,
+    "x": 0.0,
+    "y": 0.0,
+    "scale": 1.0
+   },
+   "desc": "passa por 4 pessoas e para no chiado · tecla 8"
+  },
+  {
+   "id": "trans-transicao-completa",
+   "name": "Completa (5 pessoas)",
+   "cat": "Transições",
+   "group": "Pulando pessoas (OmeTV)",
+   "type": "video",
+   "file": "transicoes/transicao-completa.mp4",
+   "thumb": "thumbs/transicoes/transicao-completa.jpg",
+   "w": 1280,
+   "h": 720,
+   "dur": 14.93,
+   "props": {
+    "trigger": "hotkey",
+    "hotkey": "9",
+    "loop": false,
+    "fin": 0,
+    "fout": 0,
+    "x": 0.0,
+    "y": 0.0,
+    "scale": 1.0
+   },
+   "desc": "o vídeo inteiro, 5 pessoas · tecla 9"
   }
  ]
 }
