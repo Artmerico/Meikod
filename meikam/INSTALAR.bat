@@ -14,7 +14,7 @@ if errorlevel 1 (
 )
 echo [1/2] Instalando as bibliotecas...
 %PY% -m pip install --upgrade pip
-%PY% -m pip install flask opencv-python numpy pyvirtualcam keyboard comtypes
+%PY% -m pip install flask opencv-python numpy pyvirtualcam keyboard comtypes sounddevice av
 echo.
 echo [2/2] Registrando a camera virtual (clique SIM no aviso do Windows)...
 call "%~dp0REGISTRAR_CAMERA.bat"

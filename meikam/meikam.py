@@ -40,7 +40,7 @@ try:
 except Exception:
     HAVE_KB = False
 
-VERSION = "1.21.2"
+VERSION = "1.22.0"
 VIDEO_EXT = (".mp4", ".mov", ".webm", ".avi", ".mkv", ".m4v")
 
 # ---------------- arquivos (aceitam acento no caminho) --------------------------
@@ -593,6 +593,7 @@ class Layer:
         self.flip = False           # espelhar na horizontal (reflexo)
         self.fit = "fit"            # encaixe na tela: fit (caber) | fill (preencher) | stretch (esticar) | ext (caber e completar as bordas)
         self.freeze = 0.0           # video na tecla: fica no 1o quadro parado por estes segundos antes de tocar
+        self.vol = 100              # volume do som do video (0..200) quando o som no OmeTV esta ligado
         self._fzt = None            # timer do quadro parado
         self._fcache = (None, None, None, None)
         self._vt = 0.0              # quando ficou visivel
@@ -749,7 +750,7 @@ class Layer:
                 "mask_inv": self.mask_inv, "mask_keys": self.mask_keys, "w": bw, "h": bh,
                 "sw": (self.src_size() or (bw, bh))[0], "sh": (self.src_size() or (bw, bh))[1],
                 "bri": self.bri, "con": self.con, "sat": self.sat, "tmp": self.tmp,
-                "fin": self.fin, "fout": self.fout, "op": self.alpha, "flip": self.flip, "fit": self.fit, "freeze": self.freeze, "excl": self.excl, "folder": self.folder, "off": self.off, "then": self.then, "delay": self.delay, "ome_min": self.ome_min,
+                "fin": self.fin, "fout": self.fout, "op": self.alpha, "flip": self.flip, "fit": self.fit, "freeze": self.freeze, "vol": self.vol, "excl": self.excl, "folder": self.folder, "off": self.off, "then": self.then, "delay": self.delay, "ome_min": self.ome_min,
                 "lib": self.lib, "mlink": self.mlink, "front": self.front, "follow": self.follow, "sens": self.sens, "showcut": self.showcut, "rot": self.rot,
                 "stops": self.stops, "ck": self.ck, "ckc": self.ckc, "ckb": self.ckb, "ckw": self.ckw, "cks": self.cks, "ckch": self.ckch, "cksf": self.cksf, "ckv": self.ckv,
                 "ended": bool(self.player and self.player.ended),
@@ -898,6 +899,7 @@ def layer_from(ld, new_id=False):
     ly.fin = float(ld.get("fin", 0)); ly.fout = float(ld.get("fout", 0)); ly.alpha = int(ld.get("op", 100)); ly.flip = bool(ld.get("flip", False))
     ly.fit = ld.get("fit", "fit") if ld.get("fit", "fit") in ("fit", "fill", "stretch", "ext") else "fit"
     ly.freeze = max(0.0, min(float(ld.get("freeze", 0) or 0), 10.0))
+    ly.vol = max(0, min(int(ld.get("vol", 100) if ld.get("vol") is not None else 100), 200))
     ly.bri = int(ld.get("bri", 0)); ly.con = int(ld.get("con", 100))
     ly.sat = int(ld.get("sat", 100)); ly.tmp = int(ld.get("tmp", 0))
     ly.mask = norm_mask(ld.get("mask", []))
@@ -1059,6 +1061,7 @@ class Engine:
         self.amador = 0                                # filtro "camera amadora": 0 desligado, 1 leve, 2 medio, 3 forte
         self._am = None
         self.am_custom = [55, 50, 55, 50]              # valores do modo "personalizado" (4)
+        self.audio = AudioOut(self)                    # som dos videos pro OmeTV (VB-Cable)
         self.cam_index = 0
         self.cam_name = ""           # nome da webcam escolhida (vale mais que o numero)
         self.cam_names = []
@@ -1193,7 +1196,7 @@ class Engine:
 
     def _save_now(self):
         try:
-            data = {"settings": {"W": self.W, "H": self.H, "fps": self.FPS, "cam_index": self.cam_index, "cam_name": self.cam_name, "qv": 4, "out": self.out, "amador": self.amador, "am_custom": self.am_custom,
+            data = {"settings": {"W": self.W, "H": self.H, "fps": self.FPS, "cam_index": self.cam_index, "cam_name": self.cam_name, "qv": 4, "out": self.out, "audio": {"on": self.audio.on, "mon": self.audio.mon, "vol": self.audio.vol}, "amador": self.amador, "am_custom": self.am_custom,
                                  "mirror": self.mirror, "pnp_id": self.pnp_id,
                                  "exp_manual": self.exp_manual, "exp": self.exp},
                     "active": self.cur["id"],
@@ -1226,6 +1229,9 @@ class Engine:
             self.out = "43" if abs(self.W / self.H - 4 / 3) < 0.02 else "ometv"
             self.W, self.H = (1920, 1080) if self.H >= 900 else (1280, 720)
         self.amador = max(0, min(4, int(s.get("amador", 0))))
+        au = s.get("audio") or {}
+        self.audio.mon = bool(au.get("mon", True)); self.audio.vol = max(0, min(int(au.get("vol", 100)), 200))
+        self._audio_on = bool(au.get("on", False))     # liga so depois que tudo carregou
         ac = s.get("am_custom")
         if isinstance(ac, list) and len(ac) == 4:
             self.am_custom = [max(0, min(100, int(v))) for v in ac]
@@ -1490,6 +1496,7 @@ class Engine:
         if "flip" in p: ly.flip = bool(p["flip"])
         if "fit" in p and p["fit"] in ("fit", "fill", "stretch", "ext"): ly.fit = p["fit"]; ly._fitc = (None, None); ly._pc = (None, None)
         if "freeze" in p: ly.freeze = max(0.0, min(float(p["freeze"] or 0), 10.0))
+        if "vol" in p: ly.vol = max(0, min(int(p["vol"] or 0), 200))
         if "loop" in p:
             ly.loop = bool(p["loop"])
             if ly.player:
@@ -2469,6 +2476,205 @@ try:
         LIB_MAP.update(json.load(_f))
 except Exception:
     pass
+# ---------------- som dos videos pro OmeTV (via VB-Cable) ----------------
+VBCABLE_URL = "https://vb-audio.com/Cable/"
+try:
+    import sounddevice as sd
+except Exception:
+    sd = None
+
+def _decode_audio(path, sr=48000, max_s=900):
+    """audio do arquivo -> array int16 (n, 2) a 48 kHz. None se o video nao tem som."""
+    import av
+    try:
+        c = av.open(path)
+    except Exception:
+        return None
+    try:
+        st = next((x for x in c.streams if x.type == "audio"), None)
+        if st is None:
+            return None
+        rs = av.AudioResampler(format="s16", layout="stereo", rate=sr)
+        out, n = [], 0
+        for fr in c.decode(st):
+            for f in (rs.resample(fr) or []):
+                a = f.to_ndarray()                       # s16 packed: (1, n*2)
+                out.append(a.reshape(-1, 2)); n += a.shape[1] // 2
+            if n > sr * max_s:
+                break
+        for f in (rs.resample(None) or []):
+            a = f.to_ndarray(); out.append(a.reshape(-1, 2))
+        return np.ascontiguousarray(np.concatenate(out)) if out else None
+    except Exception as e:
+        print("[audio] nao li o som de", os.path.basename(path), e)
+        return None
+    finally:
+        c.close()
+
+
+class AudioOut:
+    """toca o som dos videos que estao aparecendo na 'CABLE Input' (o microfone do OmeTV = 'CABLE Output')"""
+    SR = 48000
+
+    def __init__(self, eng):
+        self.eng = eng
+        self.on = False
+        self.mon = True                 # tambem ouvir nas suas caixas / fone
+        self.vol = 100                  # volume geral (0..200)
+        self.tracks = {}                # id da camada -> {"path", "data" (None = sem som), "state", "cur", "was"}
+        self.cable = None               # (indice, nome) da CABLE Input
+        self.st = None; self.st_mon = None
+        self.q = None
+        self.err = ""
+        self._lock = threading.Lock()
+        threading.Thread(target=self._loader, daemon=True).start()
+
+    # --- dispositivos
+    def find_cable(self):
+        if sd is None:
+            return None
+        try:
+            best = None
+            for i, d in enumerate(sd.query_devices()):
+                nm = d.get("name", "")
+                if d.get("max_output_channels", 0) > 0 and nm.lower().startswith("cable input"):
+                    api = sd.query_hostapis(d["hostapi"])["name"]
+                    pr = 0 if "MME" in api else 1 if "WASAPI" in api else 2
+                    if best is None or pr < best[0]:
+                        best = (pr, i, nm)
+            return (best[1], best[2]) if best else None
+        except Exception as e:
+            self.err = str(e); return None
+
+    def info(self):
+        c = self.find_cable()
+        return {"lib": sd is not None, "cable": bool(c), "cable_name": c[1] if c else "", "on": self.on, "mon": self.mon,
+                "vol": self.vol, "running": self.st is not None, "err": self.err, "url": VBCABLE_URL}
+
+    # --- ligar / desligar
+    def start(self):
+        self.stop()
+        self.err = ""
+        if sd is None:
+            self.err = "biblioteca de som ausente"; return False
+        c = self.find_cable()
+        if not c:
+            self.err = "VB-Cable nao encontrado"; return False
+        import collections
+        self.q = collections.deque(maxlen=6)
+        try:
+            self.st = sd.OutputStream(samplerate=self.SR, channels=2, dtype="int16", device=c[0], blocksize=1024, latency="low", callback=self._cb)
+            self.st.start()
+            self.cable = c
+        except Exception as e:
+            self.st = None; self.err = "nao abri o cabo: %s" % e
+            print("[audio]", self.err); return False
+        if self.mon:
+            try:
+                self.st_mon = sd.OutputStream(samplerate=self.SR, channels=2, dtype="int16", blocksize=1024, latency="low", callback=self._cb_mon)
+                self.st_mon.start()
+            except Exception as e:
+                self.st_mon = None; print("[audio] sem retorno nas caixas:", e)
+        print("[audio] som ligado em", c[1])
+        return True
+
+    def stop(self):
+        for a in ("st", "st_mon"):
+            x = getattr(self, a)
+            setattr(self, a, None)
+            if x is not None:
+                try:
+                    x.stop(); x.close()
+                except Exception:
+                    pass
+
+    def set(self, on=None, mon=None, vol=None):
+        if vol is not None:
+            self.vol = max(0, min(int(vol), 200))
+        if mon is not None and bool(mon) != self.mon:
+            self.mon = bool(mon)
+            if self.st is not None:
+                self.start()
+        if on is not None:
+            self.on = bool(on)
+            if self.on:
+                self.start()
+            else:
+                self.stop()
+        return self.info()
+
+    def tick(self):
+        """chamado de vez em quando: se o cabo foi instalado/removido, liga/desliga o fluxo"""
+        if self.on and self.st is None and self.find_cable():
+            self.start()
+
+    # --- leitura dos sons (fundo)
+    def _loader(self):
+        while True:
+            time.sleep(0.7)
+            try:
+                if not self.on:
+                    continue
+                self.tick()
+                for sc in list(self.eng.scenes):
+                    for ly in sc["layers"]:
+                        if ly.kind != "video" or not ly.path:
+                            continue
+                        t = self.tracks.get(ly.id)
+                        if t and t["path"] == ly.path:
+                            continue
+                        t = self.tracks[ly.id] = {"path": ly.path, "data": None, "cur": 0, "was": False}
+                        t["data"] = _decode_audio(ly.path, self.SR)
+            except Exception as e:
+                print("[audio] leitura:", e)
+
+    # --- mistura
+    def _mix(self, frames):
+        mix = np.zeros((frames, 2), np.int32)
+        g0 = self.vol / 100.0
+        for ly in self.eng.layers:
+            if ly.kind != "video" or ly.player is None:
+                continue
+            t = self.tracks.get(ly.id)
+            if not t or t["data"] is None or t["path"] != ly.path:
+                continue
+            p = ly.player
+            ok = (ly.visible and not ly.off and p.playing and not p.hold and not p.ended and not p.parked and p.goal is None)
+            if not ok:
+                t["was"] = False; continue
+            data = t["data"]
+            target = int(p.pos * self.SR)
+            if not t["was"] or abs(t["cur"] - target) > 0.15 * self.SR:
+                t["cur"] = target
+            t["was"] = True
+            a = t["cur"]
+            if a >= len(data):
+                continue
+            ch = data[a:a + frames]
+            gain = g0 * ly.vol / 100.0
+            mix[:len(ch)] += (ch * gain).astype(np.int32)
+            t["cur"] = a + frames
+        return np.clip(mix, -32768, 32767).astype(np.int16)
+
+    def _cb(self, out, frames, ti, status):
+        try:
+            m = self._mix(frames)
+        except Exception:
+            m = np.zeros((frames, 2), np.int16)
+        out[:] = m
+        if self.st_mon is not None and self.q is not None:
+            self.q.append(m)
+
+    def _cb_mon(self, out, frames, ti, status):
+        try:
+            m = self.q.popleft() if self.q else None
+        except Exception:
+            m = None
+        if m is None or len(m) != frames:
+            out[:] = 0
+        else:
+            out[:] = m
+
 ENG = Engine()
 
 # ---------------- app web -------------------------------------------------------
@@ -2588,6 +2794,23 @@ def live():
     ENG.want_live = on
     ENG.wait(lambda: ENG.live == on, 20)
     return jsonify(ok=True, live=ENG.live, warn=ENG.warn)
+
+@app.route("/api/audio", methods=["GET", "POST"])
+def api_audio():
+    a = ENG.audio
+    if request.method == "POST":
+        d = request.get_json(force=True, silent=True) or {}
+        if d.get("open"):
+            try:
+                webbrowser.open(VBCABLE_URL)
+            except Exception:
+                pass
+        r = a.set(on=d.get("on"), mon=d.get("mon"), vol=d.get("vol"))
+        if any(k in d for k in ("on", "mon", "vol")):
+            ENG.save_scene()
+        return jsonify(ok=True, **r)
+    return jsonify(ok=True, **a.info())
+
 
 @app.route("/api/settings", methods=["POST"])
 def settings():
@@ -3367,10 +3590,12 @@ def selftest():
     chk("dlls da camera virtual", all(os.path.exists(os.path.join(RES, "unitycapture", d)) for d in ("UnityCaptureFilter32.dll", "UnityCaptureFilter64.dll")))
     e = Engine(); e.compose(None, 640, 360)
     chk("motor", True)
+    print("  [info] som no OmeTV (sounddevice):", "ok" if sd is not None else "indisponivel neste PC")
     nm = dshow_names()
     chk("lista de cameras (%s)" % (", ".join(nm) if nm else "nenhuma"), nm is not None or os.name != "nt")
     print("SELFTEST", "OK" if ok else "FALHOU")
     sys.exit(0 if ok else 1)
+
 
 # ---------------- atualizacao automatica ----------------
 LATEST_URL = "https://artmerico.github.io/Meikod/meikam/latest.json"     # {"v": versao, "t": quando foi publicada (UTC)}
@@ -3553,6 +3778,8 @@ def main():
     print("Deixe esta janela aberta enquanto usa a camera.")
     register_protocol()
     ENG.load_scene()
+    if getattr(ENG, "_audio_on", False):
+        ENG.audio.set(on=True)
     try:                                                # o Meikam fechou no meio do Modo OmeTV? religa a webcam
         for c in pnp_cams():
             if c.get("Status") == "Error" and c.get("InstanceId") and (c["InstanceId"] == ENG.pnp_id or not ENG.pnp_id):

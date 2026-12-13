@@ -5,7 +5,7 @@
 (function () {
 'use strict';
 const DL_URL = 'https://github.com/Artmerico/Meikod/releases/download/meikam/Meikam.zip';
-const LATEST = '1.21.2';            // versao mais nova do Meikam.exe (atualize junto com o VERSION do meikam.py)
+const LATEST = '1.22.0';            // versao mais nova do Meikam.exe (atualize junto com o VERSION do meikam.py)
 
 const CSS = `
 :host{display:block;height:100%;min-height:0;min-width:0;color:var(--tx,#f1f1f1);font-family:var(--fb,'Ubuntu',system-ui,sans-serif);font-size:13px;
@@ -316,7 +316,7 @@ input[type=range]:disabled{opacity:.35}
 .stage.recording::after{content:"";position:absolute;inset:0;border:2px solid #ff4d4d;pointer-events:none;z-index:5}
 
 /* configuracoes */
-.pop{position:absolute;top:60px;right:356px;width:330px;padding:16px;background:linear-gradient(180deg,var(--mkp2,#121212),var(--mkp,#0a0a0a));border:1px solid var(--ln2);
+.pop{position:absolute;top:60px;right:356px;width:330px;padding:16px;max-height:calc(100vh - 80px);overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;background:linear-gradient(180deg,var(--mkp2,#121212),var(--mkp,#0a0a0a));border:1px solid var(--ln2);
   box-shadow:0 30px 80px rgba(0,0,0,.7);z-index:30;opacity:0;transform:translateY(-8px);pointer-events:none;transition:.3s var(--ez);
   clip-path:polygon(12px 0,100% 0,100% calc(100% - 12px),calc(100% - 12px) 100%,0 100%,0 12px)}
 .pop.on{opacity:1;transform:none;pointer-events:auto}
@@ -493,6 +493,12 @@ const HTML = `
     <option value="0">Desligado (imagem limpa)</option><option value="1">Leve</option><option value="2">Médio</option><option value="3">Forte</option><option value="4">Personalizado</option></select></div>
     <div id="cfAmRows"><div class="f" style="border:0;min-height:26px"><span><b>Força</b></span><div class="rng"><input type="range" min="0" max="100" step="1" id="cfAmF"><em></em></div></div>${[['Desfoque','0'],['Granulado','1'],['Cor lavada','2'],['Compressão','3']].map(([n,i])=>`<div class="f" style="border:0;min-height:26px"><span>${n}</span><div class="rng"><input type="range" min="0" max="100" step="1" data-am="${i}"><em></em></div></div>`).join('')}</div>
     <div class="note">Deixa a imagem com cara de webcam comum. Mexer num controle vira "Personalizado". Muda na hora e quase não pesa.</div></div>
+  <div class="pf"><label>Som no OmeTV</label>
+    <div class="r"><button class="mini" id="auBtn" style="flex:1;justify-content:center;height:30px">Ativar som no OmeTV</button></div>
+    <div class="note" id="auSt"></div>
+    <div id="auRows" style="display:none"><div class="f" style="border:0;min-height:26px"><span>Volume geral</span><div class="rng"><input type="range" min="0" max="200" step="5" id="auVol"><em></em></div></div>
+     <label style="display:flex;gap:8px;align-items:center;margin:4px 0;font-size:11px;color:var(--t2)"><input type="checkbox" id="auMon"> Ouvir também nas minhas caixas / fone</label></div>
+    <div class="r" id="auHow" style="display:none"><button class="mini" id="auDl" style="flex:1;justify-content:center;height:28px">Baixar o VB-Cable (site oficial)</button></div></div>
   <div class="pf"><label>Quadros por segundo</label><div class="r"><select class="sel2" id="cfFps">
     <option value="30">30 fps</option><option value="60">60 fps (webcam de 60 e PC forte)</option></select></div>
     <div class="note">60 fps fica mais liso, mas pesa o dobro. Se travar, volte pra 30 ou use 1280 × 720.</div></div>
@@ -888,6 +894,7 @@ function mount(host, opt) {
    if(l.kind!=='camera'){
      h+=`<div class="f" style="flex-direction:column;align-items:stretch;gap:6px" title="Como a imagem ocupa a tela do OmeTV"><span>Encaixe na tela</span><div class="seg wide" data-k="fit"><i></i>${[['fit','Caber','A imagem inteira, com barras se precisar'],['fill','Preencher','Cobre a tela toda, cortando o que sobrar'],['stretch','Esticar','Cobre a tela toda sem cortar, deformando'],['ext','Completar','Cabe inteira e as bordas são completadas']].map(([v,t,d])=>`<b data-v="${v}" title="${d}" class="${(l.fit||'fit')===v?'on':''}">${t}</b>`).join('')}</div></div>`;
    }
+   if(l.kind==='video')h+=`<div class="f" title="Volume do som deste vídeo no OmeTV (precisa ligar o som em Configurações). 100 = como está no arquivo"><span>Volume do som</span><div class="rng"><input type="range" min="0" max="200" step="5" value="${l.vol==null?100:l.vol}" data-k="vol"><em>${l.vol==null?100:l.vol}</em></div></div>`;
    if(l.kind==='video'&&l.trigger==='hotkey'&&!l.loop)h+=`<div class="f" title="Ao apertar a tecla, o vídeo fica parado no primeiro quadro por esse tempo e depois toca"><span>1º quadro parado</span><div class="rng"><input type="range" min="0" max="5" step="0.5" value="${l.freeze||0}" data-k="freeze" data-u="s"><em>${(+(l.freeze||0)).toFixed(1)}s</em></div></div>`;
    if(l.kind==='video'&&!l.loop){const os=S.layers.filter(x=>x.id!==l.id&&x.kind!=='camera');
      h+=`<div class="f" title="Quando este vídeo acabar, a camada escolhida aparece na hora (ex: começa a sorrir → sorriso em loop)"><span>Quando acabar, mostra</span><div class="r"><select class="gxi" data-x="then"><option value="">nada</option>${os.map(x=>`<option value="${x.id}" ${x.id===l.then?'selected':''}>${esc(x.name)}</option>`).join('')}</select></div></div>`}
@@ -1014,7 +1021,7 @@ function mount(host, opt) {
        if(k==='trigger')setTimeout(()=>{sig='';renderList()},260);else setTimeout(()=>{sig='';poll()},250)});
      else if(c.type==='range'){const u=c.dataset.u||'';
        c.oninput=()=>{l[k]=+c.value;c.nextElementSibling.textContent=(u==='s'?(+c.value).toFixed(1):c.value)+u;push(l.id,{[k]:+c.value})};
-       c.ondblclick=()=>{const d={bri:0,con:100,sat:100,tmp:0,feather:0,fin:0,fout:0,delay:0,ome_min:0,op:100,rot:0,ckb:10,ckw:10,cks:90,ckch:0,cksf:1,freeze:0}[k];if(d!==undefined){c.value=d;c.oninput()}}}
+       c.ondblclick=()=>{const d={bri:0,con:100,sat:100,tmp:0,feather:0,fin:0,fout:0,delay:0,ome_min:0,op:100,rot:0,ckb:10,ckw:10,cks:90,ckch:0,cksf:1,freeze:0,vol:100}[k];if(d!==undefined){c.value=d;c.oninput()}}}
    });
    el.querySelectorAll('[data-a]').forEach(b=>b.onclick=e=>{e.stopPropagation();act(b.dataset.a,l,b,el)});
    if(l.kind==='video')bindStops(l,el);
@@ -1581,7 +1588,7 @@ function mount(host, opt) {
    e.stopPropagation();if(pop.classList.contains('on')){closePop();return}
    pop.classList.add('on');$('#setBtn').classList.add('act');
    const c=$('#cfCam'),nm=S.cam_names||[];c.innerHTML='';const n=nm.length||6;for(let i=0;i<n;i++)c.innerHTML+=`<option value="${i}">${nm[i]?esc(nm[i])+(nm[i]===S.vcam?' (Meikam)':''):'Câmera '+i}</option>`;c.value=S.cam_index;
-   $('#cfRes').value=S.W+'x'+S.H;if(!$('#cfRes').value){const o=document.createElement('option');o.value=S.W+'x'+S.H;o.textContent=S.W+' × '+S.H;$('#cfRes').appendChild(o);$('#cfRes').value=o.value}$('#cfOut').value=S.out||'ometv';$('#cfAm').value=String(S.amador||0);amUI();$('#cfFps').value=String(S.fps>=50?60:30);cfMir=!!S.mirror;$('#cfMir').classList.toggle('on',cfMir);expUI();
+   $('#cfRes').value=S.W+'x'+S.H;if(!$('#cfRes').value){const o=document.createElement('option');o.value=S.W+'x'+S.H;o.textContent=S.W+' × '+S.H;$('#cfRes').appendChild(o);$('#cfRes').value=o.value}$('#cfOut').value=S.out||'ometv';auRefresh();$('#cfAm').value=String(S.amador||0);amUI();$('#cfFps').value=String(S.fps>=50?60:30);cfMir=!!S.mirror;$('#cfMir').classList.toggle('on',cfMir);expUI();
    $('#cfCamInfo').innerHTML=S.live?('Webcam: <b>'+((S.stats&&S.stats.cam)||0)+' fps</b>'+(S.cam_info?' · '+esc(S.cam_info):'')+(S.stats&&S.stats.seg?' · recorte '+S.stats.seg+' ms'+(S.stats.segm?' ('+S.stats.segm+')':'')+(S.stats.sync?' · sincronizado':''):'')):'Ligue a câmera pra ver os fps da webcam.';
    $('#cfNote').className='note'+(S.admin?' ok':' bad');
    $('#cfNote').innerHTML=S.admin?'Rodando como administrador: Modo OmeTV e teclas em qualquer janela funcionam.':'Sem administrador: feche o Meikam e abra de novo clicando <b>Sim</b> no aviso do Windows.';
@@ -1594,6 +1601,17 @@ function mount(host, opt) {
    if(S.exp_manual)toast('Exposição manual: a imagem pode escurecer. Compense em <b>Cor e luz</b> na webcam ou com mais luz.')};
  function amUI(){const v=S.am||[0,0,0,0];const f=Math.round(v.reduce((a,b)=>a+b,0)/210*50);$('#cfAmF').value=f;$('#cfAmF').nextElementSibling.textContent=f;$('#cfAmRows').style.display=S.amador?'':'none';R.querySelectorAll('[data-am]').forEach(r=>{r.value=v[+r.dataset.am];r.nextElementSibling.textContent=v[+r.dataset.am]})}
  $('#cfAm').onchange=async e=>{S.amador=+e.target.value;await api('/api/settings','POST',{amador:S.amador});await poll();amUI();toast(S.amador?'Câmera amadora ligada.':'Câmera amadora desligada.','ok')};
+ let AU={};
+ async function auRefresh(){const r=await api('/api/audio','GET');if(!r||!r.ok)return;AU=r;auUI()}
+ function auUI(){const on=AU.on&&AU.running;$('#auBtn').textContent=AU.on?'Desligar som no OmeTV':'Ativar som no OmeTV';$('#auBtn').classList.toggle('on',!!AU.on);
+  $('#auRows').style.display=AU.on?'':'none';$('#auVol').value=AU.vol==null?100:AU.vol;$('#auVol').nextElementSibling.textContent=$('#auVol').value;$('#auMon').checked=!!AU.mon;
+  $('#auHow').style.display=AU.cable?'none':'';
+  $('#auSt').innerHTML=!AU.lib?'Falta a biblioteca de som neste Meikam. Atualize o Meikam.':!AU.cable?'<b>VB-Cable não encontrado.</b> Instale uma vez (botão abaixo), reinicie o Windows se ele pedir e volte aqui.':on?'<b>Som ligado.</b> No OmeTV, escolha <b>CABLE Output</b> como microfone.':AU.on?'Cabo achado ('+esc(AU.cable_name)+'), ligando…':'VB-Cable instalado ('+esc(AU.cable_name)+'). Aperte o botão pra ligar.'}
+ $('#auBtn').onclick=async()=>{const r=await api('/api/audio','POST',{on:!AU.on});AU=r;auUI();if(!r.cable&&r.on)toast('Instale o VB-Cable primeiro (botão abaixo). O Meikam liga o som sozinho quando achar o cabo.','',6000)};
+ $('#auDl').onclick=()=>{api('/api/audio','POST',{open:true});window.open('https://vb-audio.com/Cable/','_blank','noopener')};
+ let auT=0;$('#auVol').oninput=e=>{e.target.nextElementSibling.textContent=e.target.value;clearTimeout(auT);auT=setTimeout(()=>api('/api/audio','POST',{vol:+e.target.value}),80)};
+ $('#auMon').onchange=async e=>{AU=await api('/api/audio','POST',{mon:e.target.checked});auUI()};
+ setInterval(()=>{if($('#pop').classList.contains('on'))auRefresh()},3000);
  let amT=0;$('#cfAmF').oninput=e=>{const f=+e.target.value,b=[55,50,55,50];e.target.nextElementSibling.textContent=f;
    R.querySelectorAll('[data-am]').forEach(r=>{const i=+r.dataset.am;r.value=Math.min(100,Math.round(b[i]*f/50));r.nextElementSibling.textContent=r.value});
    const v=[...R.querySelectorAll('[data-am]')].map(x=>+x.value);S.am=v;S.amador=4;$('#cfAm').value='4';clearTimeout(amT);amT=setTimeout(()=>api('/api/settings','POST',{am:v}),80)};
