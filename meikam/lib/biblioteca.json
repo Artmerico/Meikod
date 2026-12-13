@@ -1,7 +1,8 @@
 {
- "v": 10,
+ "v": 11,
  "cats": [
-  "Terror"
+  "Terror",
+  "Transições"
  ],
  "items": [
   {
@@ -279,6 +280,121 @@
    },
    "desc": "(escondido) fortão de cueca · Shift+Ç ou sozinho 30 min depois de ligar o OmeTV",
    "hidden": true
+  },
+  {
+   "id": "trans-chiado-curto",
+   "name": "Chiado curto",
+   "cat": "Transições",
+   "group": "Chiado OmeTV",
+   "type": "video",
+   "file": "transicoes/chiado-curto.mp4",
+   "thumb": "thumbs/transicoes/chiado-curto.jpg",
+   "w": 1280,
+   "h": 720,
+   "dur": 0.4,
+   "props": {
+    "trigger": "hotkey",
+    "hotkey": "z",
+    "loop": false,
+    "fin": 0,
+    "fout": 0,
+    "x": 0.0,
+    "y": 0.0,
+    "scale": 1.0
+   },
+   "desc": "tela cheia de chiado, 0,4 s · tecla Z"
+  },
+  {
+   "id": "trans-chiado-medio",
+   "name": "Chiado médio",
+   "cat": "Transições",
+   "group": "Chiado OmeTV",
+   "type": "video",
+   "file": "transicoes/chiado-medio.mp4",
+   "thumb": "thumbs/transicoes/chiado-medio.jpg",
+   "w": 1280,
+   "h": 720,
+   "dur": 0.6,
+   "props": {
+    "trigger": "hotkey",
+    "hotkey": "x",
+    "loop": false,
+    "fin": 0,
+    "fout": 0,
+    "x": 0.0,
+    "y": 0.0,
+    "scale": 1.0
+   },
+   "desc": "tela cheia de chiado, 0,6 s · tecla X"
+  },
+  {
+   "id": "trans-chiado-longo",
+   "name": "Chiado longo",
+   "cat": "Transições",
+   "group": "Chiado OmeTV",
+   "type": "video",
+   "file": "transicoes/chiado-longo.mp4",
+   "thumb": "thumbs/transicoes/chiado-longo.jpg",
+   "w": 1280,
+   "h": 720,
+   "dur": 1.22,
+   "props": {
+    "trigger": "hotkey",
+    "hotkey": "v",
+    "loop": false,
+    "fin": 0,
+    "fout": 0,
+    "x": 0.0,
+    "y": 0.0,
+    "scale": 1.0
+   },
+   "desc": "tela cheia de chiado, 1,2 s · tecla V"
+  },
+  {
+   "id": "trans-chiado-bem-longo",
+   "name": "Chiado bem longo",
+   "cat": "Transições",
+   "group": "Chiado OmeTV",
+   "type": "video",
+   "file": "transicoes/chiado-bem-longo.mp4",
+   "thumb": "thumbs/transicoes/chiado-bem-longo.jpg",
+   "w": 1280,
+   "h": 720,
+   "dur": 2.35,
+   "props": {
+    "trigger": "hotkey",
+    "hotkey": "b",
+    "loop": false,
+    "fin": 0,
+    "fout": 0,
+    "x": 0.0,
+    "y": 0.0,
+    "scale": 1.0
+   },
+   "desc": "tela cheia de chiado, 2,4 s · tecla B"
+  },
+  {
+   "id": "trans-chiado-loop",
+   "name": "Chiado em loop",
+   "cat": "Transições",
+   "group": "Chiado OmeTV",
+   "type": "video",
+   "file": "transicoes/chiado-loop.mp4",
+   "thumb": "thumbs/transicoes/chiado-loop.jpg",
+   "w": 1280,
+   "h": 720,
+   "dur": 3.22,
+   "props": {
+    "trigger": "hotkey",
+    "hotkey": "n",
+    "loop": true,
+    "fin": 0,
+    "fout": 0,
+    "x": 0.0,
+    "y": 0.0,
+    "scale": 1.0
+   },
+   "desc": "aperta N: fica chiando sem parar até apertar N de novo"
   }
  ]
 }
