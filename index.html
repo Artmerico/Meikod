@@ -1911,7 +1911,7 @@ body.clean.rol2 .reelwrap{display:flex;flex-direction:column;align-items:center;
 .rtitle{margin:0;font-family:var(--fb);font-weight:800;font-size:clamp(26px,4.4cqh,46px);letter-spacing:-.02em;color:var(--tx);text-align:center;outline:none;border-radius:8px;padding:0 10px;line-height:1.1}
 .rtitle:hover{background:var(--p2)}.rtitle:focus{background:var(--p2);box-shadow:0 0 0 2px var(--am)}
 .reelbox{position:relative;flex:1;width:100%;min-height:0}
-#reel{position:absolute;inset:0;width:100%;height:100%;cursor:pointer;-webkit-mask:linear-gradient(180deg,transparent 0,#000 16%,#000 84%,transparent 100%);mask:linear-gradient(180deg,transparent 0,#000 16%,#000 84%,transparent 100%)}
+#reel{position:absolute;top:0;bottom:0;left:-12%;width:124%;height:100%;cursor:pointer;-webkit-mask:linear-gradient(180deg,transparent 0,#000 16%,#000 84%,transparent 100%);mask:linear-gradient(180deg,transparent 0,#000 16%,#000 84%,transparent 100%)}
 .rctl{display:flex;gap:10px;align-items:center}
 .rgo{font-family:var(--fb);font-weight:800;font-size:17px;letter-spacing:.04em;padding:12px 38px;border-radius:999px;background:var(--am);color:var(--amInk);transition:transform .15s,filter .15s}
 .rgo:hover{transform:translateY(-1px);filter:brightness(1.05)}.rgo:active{transform:none}
@@ -2012,6 +2012,34 @@ body.clean.rol2 .cdR{display:grid;flex:none;grid-template-columns:auto 1fr;gap:1
 .cdR.low .ct{color:var(--am)}.cdR.end .ct{color:var(--dim)}
 .cdR .cb{height:6px;border-radius:9px;background:var(--p3);overflow:hidden}.cdR .cb u{display:block;height:100%;background:var(--am);transition:width .25s linear}
 .cdR .ca{display:flex;gap:6px;flex-wrap:wrap}
+
+body.clean.batv main{grid-template-columns:minmax(0,1fr)!important}
+body.clean.batv #pList,body.clean.batv #pLive{position:fixed;top:12px;bottom:12px;width:min(360px,calc(100vw - 24px));z-index:35;transition:transform .3s cubic-bezier(.2,.9,.2,1)}
+body.clean.batv #pList{left:12px;transform:translateX(-115%)}
+body.clean.batv #pLive{right:12px;transform:translateX(115%)}
+body.clean.batv.dList #pList,body.clean.batv.dLive #pLive{transform:none}
+body.clean.batv.dLive .drawbg,body.clean.batv.dList .drawbg{display:block!important;position:fixed;inset:0;z-index:34;background:rgba(0,0,0,.25)}
+body.clean .bc{max-width:640px;margin:6vh auto 0;display:flex;flex-direction:column;align-items:center;gap:18px;text-align:center}
+body.clean .bc h2{font-size:56px;font-weight:800;letter-spacing:-.03em;margin:0}
+body.clean .bcs{margin:-6px 0 0;opacity:.6;font-size:14px}
+body.clean .bcs b{opacity:1}
+body.clean .bcadd{display:flex;gap:8px;width:100%}
+body.clean .bcadd .search{flex:1;position:relative}
+body.clean .bcadd .search input{width:100%;height:48px;font-size:16px;border-radius:12px}
+body.clean .bcadd .btn{height:48px;border-radius:12px;white-space:nowrap}
+body.clean .bcadd .btn.on{background:var(--am);color:#fff;border-color:var(--am)}
+body.clean .bclist{display:flex;flex-direction:column;gap:6px;width:100%}
+body.clean .bcf{display:flex;align-items:center;gap:12px;padding:8px 12px;border-radius:12px;background:var(--p2,rgba(127,127,127,.08));text-align:left}
+body.clean .bcf em{font-style:normal;font-weight:800;color:var(--am);min-width:28px}
+body.clean .bcf img,body.clean .bcf .np{width:30px;height:44px;border-radius:5px;object-fit:cover;display:grid;place-items:center;background:rgba(127,127,127,.15);font-style:normal}
+body.clean .bcf span{flex:1;font-weight:600;font-size:15px}
+body.clean .bcf b{cursor:pointer;opacity:.4;padding:4px 8px;font-size:18px}
+body.clean .bcf b:hover{opacity:1;color:var(--am)}
+body.clean .bce{opacity:.4;font-size:14px;padding:14px}
+body.clean .bcopt{display:flex;gap:18px;flex-wrap:wrap;justify-content:center;font-size:13px;opacity:.8}
+body.clean .bcopt input[type=number]{width:56px;height:30px;text-align:center}
+body.clean .bcgo{font-size:16px;padding:14px 40px;border-radius:12px}
+body.clean .bcw{font-size:12px;opacity:.5;margin:-8px 0 0}
 
 </style>
 </head>
@@ -2437,7 +2465,9 @@ blockFilm=()=>null;banTitle=()=>null;banGroup=()=>null;blockOf=()=>null;banScree
 if(!Array.isArray(S.wx))S.wx=[];if(!Array.isArray(S.wins))S.wins=[];
 if(!S.note||typeof S.note!=='object'){S.note={tx:'',m:{}};const L=[];for(const f of S.films){const l=f.t+(f.y?' ('+f.y+')':'');L.push(l);S.note.m[nk(l)]=f.id}S.note.tx=L.join('\n')}
 if(!S.note.m)S.note.m={};
-const wsegs=()=>S.films.map(f=>({f})).concat(CL()?S.wx.filter(x=>x.on!==false&&String(x.t||'').trim()).map(x=>({x})):[]);
+const wsegs=()=>{const F=S.films.map(f=>({f})),X=CL()?S.wx.filter(x=>x.on!==false&&String(x.t||'').trim()).map(x=>({x})):[];if(!X.length)return F;if(!F.length)return X;
+  // especiais espalhados por igual entre os filmes
+  const T=F.length+X.length,slot=new Set(X.map((_,j)=>Math.floor((j+.5)*T/X.length)));const out=[];let fi=0,xi=0;for(let i=0;i<T;i++)out.push(slot.has(i)&&xi<X.length?X[xi++]:fi<F.length?F[fi++]:X[xi++]);return out};
 function wxAct(t){const n=nk(t);return /de novo|novamente|gira|rode|roda/.test(n)?'again':/anterior|volta/.test(n)?'prev':/chat (escolhe|decide)|votac|votam/.test(n)?'chat':'msg'}
 const WX_ACT={msg:'Só mostra o prêmio',again:'Gira de novo',prev:'Volta pro filme anterior',chat:'O chat escolhe (!número ou !nome)'};
 
@@ -2538,14 +2568,14 @@ const segLabel=s=>s.x?'★ '+s.x.t:(s.f.t+(C.wYear&&s.f.y?' ('+s.f.y+')':''));
 function drawReel(){if(!CL()||!rc.isConnected)return;const b=rc.getBoundingClientRect();if(b.width<10||b.height<10)return;
   const d=Math.min(2,devicePixelRatio||1),w=Math.round(b.width*d),h=Math.round(b.height*d);if(rc.width!==w||rc.height!==h){rc.width=w;rc.height=h}
   const c=rx,P=cvar('--p','#faf8f4'),P3=cvar('--p3','#e8e4dc'),LN=cvar('--line2','#cdc7bc'),TX=cvar('--tx','#1a1917'),AM=cvar('--am','#e5202e'),AI=cvar('--amInk','#fff'),DIM=cvar('--dim','#8b867d'),RED=cvar('--red','#d61f2c');
-  c.clearRect(0,0,w,h);const segs=wsegs(),n=segs.length,cy=h/2,rowH=Math.min(h/7,w*.15),R=h*.56,FW=w*.98,FH=rowH*1.22,fx=(w-FW)/2,fy=cy-FH/2;
+  c.clearRect(0,0,w,h);const segs=wsegs(),n=segs.length,cy=h/2,U=w/1.24,rowH=Math.min(h/7,U*.15),R=h*.56,FW=U*.98,FH=rowH*1.22,fx=(w-FW)/2,fy=cy-FH/2;
   const pal=RPAL[C.wPal],FT=getComputedStyle(document.body).getPropertyValue('--fb').trim()||'Ubuntu,sans-serif';
   if(!n){c.strokeStyle=LN;c.setLineDash([6*d,6*d]);c.lineWidth=2*d;rrect(c,fx,fy,FW,FH,14*d);c.stroke();c.setLineDash([]);c.fillStyle=DIM;c.font='600 '+Math.round(rowH*.3)+'px '+FT;c.textAlign='center';c.textBaseline='middle';c.fillText('Escreva os filmes no bloco de notas →',w/2,cy);return}
   const base=Math.floor(rpos),fr=rpos-base,K=Math.ceil(R/rowH)+2,cen=((Math.round(rpos)%n)+n)%n;
   const card=(s,i)=>{if(s.x)return{bg:C.wPal==='site'?TX:'#1a1917',fg:C.wPal==='site'?P:'#fff'};if(pal){const col=pal[(n%pal.length===1&&i===n-1&&i>0)?1:i%pal.length];return{bg:col,fg:lum(col)>.62?'#1a1917':'#fff'}}return{bg:P,fg:TX,ln:LN}};
   const its=[];for(let k=-K;k<=K;k++){const off=k-fr,th=off*rowH/R;if(Math.abs(th)>=1.45)continue;its.push({k,off,th})}
   its.sort((a,b)=>Math.abs(b.off)-Math.abs(a.off));
-  const W0=w*.74,H0=rowH*.84,FS0=H0*.38;
+  const W0=U*.74,H0=rowH*.84,FS0=H0*.38;
   for(const it of its){const i=((base+it.k)%n+n)%n,sg=segs[i],sc=Math.cos(it.th),y=cy+R*Math.sin(it.th),k=.5+.5*sc;
     if(Math.abs(y-cy)<FH*.5)continue;
     const st=card(sg,i);c.save();c.globalAlpha=Math.max(0,Math.min(1,.12+.9*sc*sc))*(rhi>=0&&i!==rhi?.55:1);c.translate(w/2,y);c.scale(k,k);
@@ -2556,6 +2586,8 @@ function drawReel(){if(!CL()||!rc.isConnected)return;const b=rc.getBoundingClien
   c.globalAlpha=1;
   // faixa do meio (maior), com o item que está passando
   const PG=cvar('--pg','#efece6'),NIGHT=document.body.classList.contains('night'),RAD=12*d;
+  // luz neon por trás da caixa
+  c.save();c.shadowColor=AM;c.fillStyle=PG;c.globalAlpha=NIGHT?.45:.3;c.shadowBlur=36*d;rrect(c,fx,fy,FW,FH,RAD);c.fill();c.globalAlpha=NIGHT?.3:.2;c.shadowBlur=14*d;rrect(c,fx,fy,FW,FH,RAD);c.fill();c.restore();
   c.save();rrect(c,fx,fy,FW,FH,RAD);c.fillStyle=PG;c.fill();c.clip();
   // sombra de dentro (cavado no fundo), igual contador de pressão
   const inset=(col,ox,oy,bl)=>{c.save();c.shadowColor=col;c.shadowBlur=bl;c.shadowOffsetX=ox;c.shadowOffsetY=oy;c.beginPath();c.rect(fx-200*d,fy-200*d,FW+400*d,FH+400*d);c.moveTo(fx+RAD,fy);c.arcTo(fx+FW,fy,fx+FW,fy+FH,RAD);c.arcTo(fx+FW,fy+FH,fx,fy+FH,RAD);c.arcTo(fx,fy+FH,fx,fy,RAD);c.arcTo(fx,fy,fx+FW,fy,RAD);c.closePath();c.fillStyle='#000';c.fill('evenodd');c.restore()};
@@ -2567,8 +2599,6 @@ function drawReel(){if(!CL()||!rc.isConnected)return;const b=rc.getBoundingClien
     c.font='600 '+Math.round(fs)+'px '+FT;c.textAlign='center';c.fillText(fitTx(c,segLabel(sg).toUpperCase(),FW-FH*.6),w/2,yy)}
   c.restore();
   // neon em volta da base
-  c.save();rrect(c,fx,fy,FW,FH,RAD);c.strokeStyle=AM;c.lineWidth=2.4*d;c.shadowColor=AM;c.shadowBlur=26*d;c.stroke();c.shadowBlur=10*d;c.stroke();c.restore();
-  c.save();rrect(c,fx,fy,FW,FH,RAD);c.strokeStyle='rgba(255,255,255,.55)';c.lineWidth=.8*d;c.stroke();c.restore();
 }
 new ResizeObserver(()=>drawReel()).observe($('#reelBox'));
 rc.addEventListener('click',()=>spin());
@@ -2609,7 +2639,7 @@ function wxRun(x){const a=x.a||wxAct(x.t),p=S.wins[0];
 let rIdleT=0;requestAnimationFrame(function rIdle(now){requestAnimationFrame(rIdle);const dt=Math.min(.05,((now||0)-rIdleT)/1000);rIdleT=now||0;
   if(!CL()||spinning||!C.wIdle||view!=='roleta'||document.body.dataset.pg!=='cine'||document.hidden||Date.now()<rIdleHold)return;const n=wsegs().length;if(n<2)return;
   if(rhi>=0)rhi=-1;rpos+=dt*(+C.wIdleSp||.35)*.45;if(rpos>n*1000)rpos-=Math.floor(rpos/n)*n;drawReel()});
-setTimeout(()=>{document.body.classList.toggle('rol2',view==='roleta');renderWx();renderWPrice();ntReconcile()},0);
+setTimeout(()=>{document.body.classList.toggle('rol2',view==='roleta');document.body.classList.toggle('batv',view==='batalha');renderWx();renderWPrice();ntReconcile()},0);
 
 /* tempo de troca na direita, com a capa */
 function cdRight(){if(!CL())return;const c=S.cd,f=S.cdF,box=$('#pNote');let el=$('#cdR');if(!c){el&&el.remove();return}
@@ -2618,6 +2648,23 @@ function cdRight(){if(!CL())return;const c=S.cd,f=S.cdF,box=$('#pNote');let el=$
   if(el._k!==k){el._k=k;el.innerHTML=(f&&f.poster?'<img alt="" src="'+IMG+'w342'+f.poster+'">':'<div class="np"></div>')+'<div class="ci"><small>'+(c.done?'Tempo esgotado':'Tempo pra trocar')+'</small><b class="cn">'+esc(f?f.t:'')+'</b><div class="ct"></div><div class="cb"><u></u></div><div class="ca"><button class="mini" data-ca="add">+1 min</button><button class="mini" data-ca="pp">'+(c.pause!=null?'continuar':'pausar')+'</button><button class="mini" data-ca="x" title="Fechar">×</button></div></div>'}
   el.classList.toggle('end',!!c.done);el.classList.toggle('low',!c.done&&left<=30);$('.ct',el).textContent=c.done?'00:00':mm;$('.cb u',el).style.width=(c.done?0:left/Math.max(1,c.dur)*100)+'%'}
 setInterval(cdRight,250);
+
+/* ---------- batalha clean: o streamer monta ---------- */
+function renderBatC(){const el=$('#vBat');if(btOn()){el.innerHTML='<div class="bc"><h2>Batalha rolando</h2><button class="btn pri" id="bBack">Voltar pra batalha</button></div>';$('#bBack').onclick=()=>enterArena();return}
+  BIN.clear();const sel=bSel(),rate=Math.max(2,+C.btRate||5);let k=0;
+  const chip=f=>{k++;return '<div class="bcf'+(f.rol?' rol':'')+'" '+(f.rol?'data-rol="1"':'data-ex="'+esc(fkey(f))+'"')+'><em>!'+k+'</em>'+(f.rol?'<i class="np">🎡</i>':f.poster?'<img alt="" src="'+IMG+'w92'+f.poster+'">':'<i class="np">'+esc((f.t||'?')[0])+'</i>')+'<span>'+esc(f.rol?'Roleta':f.t)+'</span><b title="tirar">×</b></div>'};
+  el.innerHTML='<div class="bc"><h2>Batalha de filmes</h2><p class="bcs">Chat vota com <b>!número</b> · Pix com <b>!número</b> = <b>'+fmtP(rate)+' pts</b> por R$ 1</p>'+
+   '<div class="bcadd"><div class="search"><input type="text" id="bQ" placeholder="Pôr filme na batalha…" autocomplete="off"><div class="sug scroll" id="bSug" hidden></div></div><button class="btn'+(BROL?' on':'')+'" id="bRol">🎡 Roleta</button></div>'+
+   '<div class="bclist">'+(sel.length?sel.map(chip).join(''):'<span class="bce">Nenhum filme ainda</span>')+'</div>'+
+   '<div class="bcopt"><label>Tempo <input type="number" id="bMin" min="0.5" step="0.5" value="'+(+C.btMin||5)+'"> min</label><label>R$ 1 = <input type="number" id="bRate" min="2" step="1" value="'+rate+'"> pts</label><label class="ck"><input type="checkbox" id="bOne"'+(C.btOne!==false?' checked':'')+'> 1 voto por pessoa</label></div>'+
+   '<button class="btn pri bcgo" id="bGoB"'+(sel.length<2?' disabled':'')+'>Começar batalha</button>'+(twWant?'':'<p class="bcw">Chat desconectado</p>')+'</div>';
+  $('#bMin').onchange=e=>{C.btMin=Math.max(.5,+e.target.value||5);save()};$('#bRate').onchange=e=>{C.btRate=Math.max(2,+e.target.value||5);save();renderBattle()};$('#bOne').onchange=e=>{C.btOne=e.target.checked;save()};
+  $('#bGoB').onclick=()=>btStart();$('#bRol').onclick=()=>{BROL=!BROL;SFX.click();renderBattle()};
+  $('.bclist',el).onclick=e=>{const x=e.target.closest('.bcf');if(!x||!e.target.closest('b'))return;if(x.dataset.rol)BROL=false;else S.bExtra=S.bExtra.filter(f=>fkey(f)!==x.dataset.ex);save();SFX.click();renderBattle()};
+  const bq=$('#bQ',el),bs=$('#bSug',el);let bItems=[];
+  bq.oninput=()=>{clearTimeout(bQT);const v=bq.value.trim();if(v.length<2){bs.hidden=true;return}bQT=setTimeout(async()=>{const my=++bQSeq;bs.hidden=false;bs.innerHTML='<div class="msg">Buscando…</div>';try{const j=await tm('/search/movie',{query:v,include_adult:'false',region:'BR'});if(my!==bQSeq)return;bItems=(j.results||[]).slice(0,8);bs.innerHTML=bItems.length?bItems.map((m,i)=>'<div class="it" data-i="'+i+'">'+(m.poster_path?'<img alt="" src="'+IMG+'w92'+m.poster_path+'">':'<div class="np">?</div>')+'<div><b>'+esc(m.title)+'</b><small>'+esc((m.release_date||'').slice(0,4))+'</small></div></div>').join(''):'<div class="msg">Nada encontrado.</div>'}catch(e){bs.innerHTML='<div class="msg">'+tmErr(e)+'</div>'}},280)};
+  bq.onkeydown=e=>{if(e.key==='Enter'&&!bs.hidden){const f=bs.querySelector('.it');if(f)f.click()}};
+  bs.onclick=async e=>{const it=e.target.closest('.it');if(!it)return;const m=bItems[+it.dataset.i];bs.hidden=true;bq.value='';if(S.bExtra.some(x=>x.id===m.id)){toast('Esse já está na batalha.');return}let f;try{f=await loadFilm(m.id)}catch(err){return toast(tmErr(err),1)}S.bExtra.push(f);save();SFX.add();renderBattle();setTimeout(()=>$('#bQ')?.focus(),0)}}
 
 /* ================= votação de nota (tela cheia) ================= */
 function voteAsk(f){const cur=+C.voteSec||120;
@@ -3090,7 +3137,7 @@ function btCash(name,amount,num,src){if(!btLive())return false;const x=btFilm(nu
   if(amount>=50)aFlash(brl(amount)+' pro !'+num,name+' carregou '+(x.f.t||''));return true}
 /* ---------- tela de montagem ---------- */
 let bQT,bQSeq=0;
-function renderBattle(){const el=$('#vBat'),n=S.films.length;if(btOn()){el.innerHTML='<div class="bintro"><h2>Batalha rolando</h2><p>A tela da batalha está aberta.</p><button class="btn pri" id="bBack">Voltar pra batalha</button></div>';$('#bBack').onclick=()=>enterArena();return}
+function renderBattle(){if(CL())return renderBatC();const el=$('#vBat'),n=S.films.length;if(btOn()){el.innerHTML='<div class="bintro"><h2>Batalha rolando</h2><p>A tela da batalha está aberta.</p><button class="btn pri" id="bBack">Voltar pra batalha</button></div>';$('#bBack').onclick=()=>enterArena();return}
   const sel=bSel(),rate=Math.max(2,+C.btRate||5);let k=0;const num=new Map();sel.forEach(f=>num.set(f,++k));
   const chip=(f,on,ex)=>'<button class="bp'+(on?' on':'')+(ex?' ex':'')+(f.ban?' bn':'')+(f.rol?' rolc':'')+'" '+(ex?'data-ex="'+esc(fkey(f))+'" title="fora da roleta — clique pra tirar"':'data-n="'+f.n+'"')+'>'+(on?'<em class="bn1">!'+num.get(f)+'</em>':'')+(f.rol?'<i class="np">🎡</i>':f.poster?'<img alt="" src="'+IMG+'w92'+f.poster+'">':'<i class="np">'+esc((f.t||'?')[0])+'</i>')+'<span>'+esc(f.t)+(f.ban?' <b class="bwarn">⚠</b>':'')+'</span>'+(ex?'<em>×</em>':'')+'</button>';
   el.innerHTML='<div class="bintro"><div class="kick" style="width:100%">batalha de filmes · o chat decide</div><h2>Batalha de filmes</h2><p>Cada filme ganha um <b>número</b>. O chat vota digitando <b>!número</b> (ex.: <b>!3</b>) — '+(C.btOne!==false?'1 voto por pessoa, dá pra trocar':'cada mensagem conta 1 ponto')+'. Pix/donate com <b>!número</b> no recado vale <b>R$ 1 = '+fmtP(rate)+' ponto'+(rate===1?'':'s')+'</b> (vale mais que '+fmtP(rate)+' votos do chat) e soma no filme: trabalho em equipe. No meio ficam sempre os 2 mais votados.</p>'+
@@ -3417,11 +3464,11 @@ $('#bHelp').onclick=()=>{SFX.click();help(pg==='cine'?'rules':pg==='links'?'link
 
 /* ================= navegação ================= */
 let view='roleta';
-function openDrawer(c){if(matchMedia('(max-width:1180px)').matches||document.body.matches('.clean.rol2')){document.body.classList.remove('dList','dLive');document.body.classList.add(c)}}
+function openDrawer(c){if(matchMedia('(max-width:1180px)').matches||document.body.matches('.clean.rol2,.clean.batv')){document.body.classList.remove('dList','dLive');document.body.classList.add(c)}}
 function closeDrawer(){document.body.classList.remove('dList','dLive')}
 $('#drawbg').onclick=closeDrawer;
 function go(v){SFX.click();if(pg!=='cine')goPage('cine',true);if(v==='lista')return document.body.classList.contains('dList')?closeDrawer():openDrawer('dList');if(v==='live')return document.body.classList.contains('dLive')?closeDrawer():openDrawer('dLive');closeDrawer();view=v;
-  $$('.tab').forEach(t=>{if(!t.classList.contains('sm'))t.classList.toggle('on',t.dataset.go===v)});document.body.classList.toggle('rol2',v==='roleta');$('#vRol').classList.toggle('off',v!=='roleta');$('#vBat').classList.toggle('off',v!=='batalha');$('#stage').classList.toggle('bt',v==='batalha');
+  $$('.tab').forEach(t=>{if(!t.classList.contains('sm'))t.classList.toggle('on',t.dataset.go===v)});document.body.classList.toggle('rol2',v==='roleta');document.body.classList.toggle('batv',v==='batalha');$('#vRol').classList.toggle('off',v!=='roleta');$('#vBat').classList.toggle('off',v!=='batalha');$('#stage').classList.toggle('bt',v==='batalha');
   if(v==='batalha'){renderBattle();if(btOn())enterArena()}else requestAnimationFrame(drawWheel);scramble($('#subt'),v==='batalha'?'BATALHA DE FILMES // O CHAT DECIDE':'ROLETA DE FILMES // AO VIVO')}
 $$('.tab').forEach(t=>t.onclick=()=>go(t.dataset.go));
 addEventListener('keydown',e=>{const typing=/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName);
@@ -3495,7 +3542,7 @@ function themeChrome(){const am=getComputedStyle(document.documentElement).getPr
   let lk=$('link[rel=icon]');if(!lk){lk=document.createElement('link');lk.rel='icon';lk.type='image/svg+xml';document.head.append(lk)}lk.href='data:image/svg+xml,'+encodeURIComponent(fav)}
 
 /* ================= atualização automática (GitHub Pages) ================= */
-const APP_V='2026.12.14.7';let updWant=null,updAsked=false;
+const APP_V='2026.12.14.8';let updWant=null,updAsked=false;
 function appIdle(){return !$('#palpop')&&!spinning&&!S.mt&&!obsCov&&!$('#op')&&!$('#ov')&&!$('#lei')&&!$('.intro')&&!$('.ov.mod')&&!(S.cd&&!S.cd.done)&&!btOn()&&!A().open&&document.activeElement?.tagName!=='INPUT'}
 function doUpdate(v){save();try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}flash('Atualizando o site','versão '+v);setTimeout(()=>location.replace(location.pathname+'?v='+encodeURIComponent(v)+location.hash),1200)}
 async function checkUpdate(){if(!/^https?:/.test(location.protocol))return;try{const r=await fetch('version.json?t='+Date.now(),{cache:'no-store'});if(!r.ok)return;const j=await r.json();if(!j.v||j.v===APP_V)return;updWant=j.v;
