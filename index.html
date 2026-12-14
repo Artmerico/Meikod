@@ -2041,6 +2041,8 @@ body.clean .bcopt input[type=number]{width:56px;height:30px;text-align:center}
 body.clean .bcgo{font-size:16px;padding:14px 40px;border-radius:12px}
 body.clean .bcw{font-size:12px;opacity:.5;margin:-8px 0 0}
 
+body.clean .tab[data-go="lista"],body.clean .tab[data-go="live"]{display:none!important}
+
 </style>
 </head>
 <body>
@@ -2182,7 +2184,7 @@ if(!S.cfSeed){S.watched=S.watched||[];const have=new Set(S.watched.map(w=>String
 if(!S.dragPend){S.watched=S.watched||[];const w=S.watched.find(x=>String(x.id)==='1087192');if(w){w.st='pend';w.src='';delete w.seen;delete w.cf;w.at=Date.now()}else S.watched.unshift({id:1087192,t:'Como Treinar o Seu Dragão',y:'2025',poster:'/vdvEClt3J8sFWxyMo0Jm7JpouEo.jpg',back:'',n:0,rt:0,g:[],at:Date.now(),src:'',st:'pend',by:'',amt:0,o:null});S.dragPend=1}
 if(!S.skipSt)S.skipSt={};if(!S.links)S.links={q:[],h:[],bl:{}};if(!S.notas)S.notas={};if(!S.watched)S.watched=[];if(!S.donLog)S.donLog=[];if(!S.donTot)S.donTot={};S.bExtra=[];if(S.auc&&S.auc.c&&S.auc.c.some(c=>c.d&&!c.n))S.auc={open:false,c:[],lead:null,end:0,pause:null,dur:0};if(!S.skipUrls)S.skipUrls={};if(!C.tmdb)C.tmdb=DEF.tmdb;
 const film=n=>S.films.find(f=>f.n===n);
-const CL=()=>C.clean!==false,NT=()=>CL()&&!!C.night;
+const CL=()=>C.clean!==false,NT=()=>CL()&&C.night!==false;
 
 /* ================= som ================= */
 let AC,MG;
@@ -2665,6 +2667,14 @@ function renderBatC(){const el=$('#vBat');if(btOn()){el.innerHTML='<div class="b
   bq.oninput=()=>{clearTimeout(bQT);const v=bq.value.trim();if(v.length<2){bs.hidden=true;return}bQT=setTimeout(async()=>{const my=++bQSeq;bs.hidden=false;bs.innerHTML='<div class="msg">Buscando…</div>';try{const j=await tm('/search/movie',{query:v,include_adult:'false',region:'BR'});if(my!==bQSeq)return;bItems=(j.results||[]).slice(0,8);bs.innerHTML=bItems.length?bItems.map((m,i)=>'<div class="it" data-i="'+i+'">'+(m.poster_path?'<img alt="" src="'+IMG+'w92'+m.poster_path+'">':'<div class="np">?</div>')+'<div><b>'+esc(m.title)+'</b><small>'+esc((m.release_date||'').slice(0,4))+'</small></div></div>').join(''):'<div class="msg">Nada encontrado.</div>'}catch(e){bs.innerHTML='<div class="msg">'+tmErr(e)+'</div>'}},280)};
   bq.onkeydown=e=>{if(e.key==='Enter'&&!bs.hidden){const f=bs.querySelector('.it');if(f)f.click()}};
   bs.onclick=async e=>{const it=e.target.closest('.it');if(!it)return;const m=bItems[+it.dataset.i];bs.hidden=true;bq.value='';if(S.bExtra.some(x=>x.id===m.id)){toast('Esse já está na batalha.');return}let f;try{f=await loadFilm(m.id)}catch(err){return toast(tmErr(err),1)}S.bExtra.push(f);save();SFX.add();renderBattle();setTimeout(()=>$('#bQ')?.focus(),0)}}
+/* ---------- lista da roleta enviada pelo repo (roleta.json): vale pra todos os navegadores ---------- */
+async function rolRemote(){if(!/^https?:/.test(location.protocol))return;try{const r=await fetch('roleta.json?t='+Date.now(),{cache:'no-store'});if(!r.ok)return;const j=await r.json();
+  if(!j.rev||!Array.isArray(j.films)||S.listRev===j.rev)return;if(spinning||ntBusy){setTimeout(rolRemote,3000);return}
+  const lines=j.films.map(x=>String(x).trim()).filter(Boolean),ks=new Set(lines.map(l=>nk(l.replace(/[\(\[\-–]\s*((?:19|20)\d{2})\s*[\)\]]?$/,'').trim())));
+  if(j.mode!=='add')S.films=S.films.filter(f=>ks.has(nk(f.t))||(f.ot&&ks.has(nk(f.ot))));
+  S.note.m={};const keep=j.mode==='add'?ntEl.value.split('\n').map(x=>x.trim()).filter(Boolean):[];
+  ntEl.value=keep.concat(lines.filter(l=>!keep.some(k=>nk(k)===nk(l)))).join('\n');for(const l of lines){const t=nk(l.replace(/[\(\[\-–]\s*((?:19|20)\d{2})\s*[\)\]]?$/,'').trim()),f=S.films.find(f=>nk(f.t)===t||(f.ot&&nk(f.ot)===t));if(f)S.note.m[nk(l)]=f.id}S.note.tx=ntEl.value;S.listRev=j.rev;if(typeof j.night==='boolean'){C.night=j.night;try{applyTheme()}catch(e){}}if(Array.isArray(j.specials))S.wx=j.specials.map(t=>String(t).trim()).filter(Boolean).map(t=>({t,a:wxAct(t),on:true}));save();renderList();renderWx();drawReel();ntSync()}catch(e){}}
+setTimeout(rolRemote,1500);setInterval(rolRemote,120000);
 
 /* ================= votação de nota (tela cheia) ================= */
 function voteAsk(f){const cur=+C.voteSec||120;
@@ -3542,7 +3552,7 @@ function themeChrome(){const am=getComputedStyle(document.documentElement).getPr
   let lk=$('link[rel=icon]');if(!lk){lk=document.createElement('link');lk.rel='icon';lk.type='image/svg+xml';document.head.append(lk)}lk.href='data:image/svg+xml,'+encodeURIComponent(fav)}
 
 /* ================= atualização automática (GitHub Pages) ================= */
-const APP_V='2026.12.14.8';let updWant=null,updAsked=false;
+const APP_V='2026.12.14.9';let updWant=null,updAsked=false;
 function appIdle(){return !$('#palpop')&&!spinning&&!S.mt&&!obsCov&&!$('#op')&&!$('#ov')&&!$('#lei')&&!$('.intro')&&!$('.ov.mod')&&!(S.cd&&!S.cd.done)&&!btOn()&&!A().open&&document.activeElement?.tagName!=='INPUT'}
 function doUpdate(v){save();try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}flash('Atualizando o site','versão '+v);setTimeout(()=>location.replace(location.pathname+'?v='+encodeURIComponent(v)+location.hash),1200)}
 async function checkUpdate(){if(!/^https?:/.test(location.protocol))return;try{const r=await fetch('version.json?t='+Date.now(),{cache:'no-store'});if(!r.ok)return;const j=await r.json();if(!j.v||j.v===APP_V)return;updWant=j.v;
