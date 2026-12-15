@@ -2607,7 +2607,11 @@ function drawReel(){if(!CL()||!rc.isConnected)return;const b=rc.getBoundingClien
   // faixa do meio (maior), com o item que está passando
   const PG=cvar('--pg','#efece6'),NIGHT=document.body.classList.contains('night'),RAD=12*d;
   // luz neon por trás da caixa
-  c.save();c.shadowColor=AM;c.fillStyle=PG;c.globalAlpha=NIGHT?.45:.3;c.shadowBlur=36*d;rrect(c,fx,fy,FW,FH,RAD);c.fill();c.globalAlpha=NIGHT?.3:.2;c.shadowBlur=14*d;rrect(c,fx,fy,FW,FH,RAD);c.fill();c.restore();
+  {const ang=performance.now()/1000*1.6,cx2=w/2;c.save();
+   if(c.createConicGradient){const g=c.createConicGradient(ang,cx2,cy);g.addColorStop(0,AM);g.addColorStop(.18,'rgba(0,0,0,0)');g.addColorStop(.5,AM);g.addColorStop(.68,'rgba(0,0,0,0)');g.addColorStop(1,AM);
+     c.globalAlpha=NIGHT?.85:.6;c.filter='blur('+(18*d)+'px)';c.fillStyle=g;const e=7*d;rrect(c,fx-e,fy-e,FW+2*e,FH+2*e,RAD+e);c.fill();c.filter='blur('+(5*d)+'px)';c.globalAlpha=NIGHT?.9:.7;const e2=2.5*d;rrect(c,fx-e2,fy-e2,FW+2*e2,FH+2*e2,RAD+e2);c.fill()}
+   else{c.shadowColor=AM;c.fillStyle=PG;c.globalAlpha=.45;c.shadowBlur=36*d;rrect(c,fx,fy,FW,FH,RAD);c.fill()}
+   c.restore();c.filter='none'}
   c.save();rrect(c,fx,fy,FW,FH,RAD);c.fillStyle=PG;c.fill();c.clip();
   // sombra de dentro (cavado no fundo), igual contador de pressão
   const inset=(col,ox,oy,bl)=>{c.save();c.shadowColor=col;c.shadowBlur=bl;c.shadowOffsetX=ox;c.shadowOffsetY=oy;c.beginPath();c.rect(fx-200*d,fy-200*d,FW+400*d,FH+400*d);c.moveTo(fx+RAD,fy);c.arcTo(fx+FW,fy,fx+FW,fy+FH,RAD);c.arcTo(fx+FW,fy+FH,fx,fy+FH,RAD);c.arcTo(fx,fy+FH,fx,fy,RAD);c.arcTo(fx,fy,fx+FW,fy,RAD);c.closePath();c.fillStyle='#000';c.fill('evenodd');c.restore()};
@@ -2658,7 +2662,8 @@ function wxRun(x){const a=x.a||wxAct(x.t),p=S.wins[0];
   else if(a==='raffle'){wxCard(x.t,'Sorteio! Quem quiser participar digita !sorteio no chat',3000);setTimeout(()=>rfStart(x.t),3200)}
   else wxCard(x.t,'',0)}
 let rIdleT=0;requestAnimationFrame(function rIdle(now){requestAnimationFrame(rIdle);const dt=Math.min(.05,((now||0)-rIdleT)/1000);rIdleT=now||0;
-  if(!CL()||spinning||!C.wIdle||view!=='roleta'||document.body.dataset.pg!=='cine'||document.hidden||Date.now()<rIdleHold)return;const n=wsegs().length;if(n<2)return;
+  if(!CL()||spinning||view!=='roleta'||document.body.dataset.pg!=='cine'||document.hidden)return;const n=wsegs().length;
+  if(!C.wIdle||Date.now()<rIdleHold||n<2){if((now|0)%2===0||true)drawReel();return}
   if(rhi>=0)rhi=-1;rpos+=dt*(+C.wIdleSp||.35)*.45;if(rpos>n*1000)rpos-=Math.floor(rpos/n)*n;drawReel()});
 setTimeout(()=>{document.body.classList.toggle('rol2',view==='roleta');document.body.classList.toggle('batv',view==='batalha');renderWx();renderWPrice();ntReconcile()},0);
 
@@ -3584,7 +3589,7 @@ function themeChrome(){const am=getComputedStyle(document.documentElement).getPr
   let lk=$('link[rel=icon]');if(!lk){lk=document.createElement('link');lk.rel='icon';lk.type='image/svg+xml';document.head.append(lk)}lk.href='data:image/svg+xml,'+encodeURIComponent(fav)}
 
 /* ================= atualização automática (GitHub Pages) ================= */
-const APP_V='2026.12.14.12';let updWant=null,updAsked=false;
+const APP_V='2026.12.14.13';let updWant=null,updAsked=false;
 function appIdle(){return !$('#palpop')&&!spinning&&!S.mt&&!obsCov&&!$('#op')&&!$('#ov')&&!$('#lei')&&!$('.intro')&&!$('.ov.mod')&&!(S.cd&&!S.cd.done)&&!btOn()&&!A().open&&document.activeElement?.tagName!=='INPUT'}
 function doUpdate(v){save();try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}flash('Atualizando o site','versão '+v);setTimeout(()=>location.replace(location.pathname+'?v='+encodeURIComponent(v)+location.hash),1200)}
 async function checkUpdate(){if(!/^https?:/.test(location.protocol))return;try{const r=await fetch('version.json?t='+Date.now(),{cache:'no-store'});if(!r.ok)return;const j=await r.json();if(!j.v||j.v===APP_V)return;updWant=j.v;
