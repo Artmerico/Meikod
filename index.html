@@ -1958,7 +1958,7 @@ body.clean.rol2 .wprice{display:flex;flex-direction:column;gap:4px;position:abso
 body.clean.rol2 header,body.clean.rol2 footer,body.clean.rol2 #pNote,body.clean.rol2 .wprice,body.clean.rol2 .rctl,body.clean.rol2 .rtitle{transition:opacity .45s ease}
 body.clean.rol2.rfocus header,body.clean.rol2.rfocus footer,body.clean.rol2.rfocus #pNote,body.clean.rol2.rfocus .wprice,body.clean.rol2.rfocus .rctl,body.clean.rol2.rfocus .rtitle{opacity:0;pointer-events:none}
 body.clean.rol2 .reelwrap{transition:margin .5s ease,width .5s ease}
-body.clean.rol2.rfocus .reelwrap{margin-right:0!important;width:min(680px,92cqw)!important}
+body.clean.rol2.rfocus .reelwrap,body.clean.rol2.rfx .reelwrap{margin-right:0!important;width:min(680px,92cqw)!important}
 /* votação de nota: tela cheia */
 .vtimes{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:12px}.vtimes label{display:flex;align-items:center;gap:6px;font-size:13px}.vtimes input{width:90px}
 .notaV{position:fixed;inset:0;z-index:45;background:var(--pg,#efece6);color:var(--tx,#111);display:grid;place-items:center;padding:32px;animation:wxin .35s ease;overflow:hidden}
@@ -2042,6 +2042,17 @@ body.clean .bcgo{font-size:16px;padding:14px 40px;border-radius:12px}
 body.clean .bcw{font-size:12px;opacity:.5;margin:-8px 0 0}
 
 body.clean .tab[data-go="lista"],body.clean .tab[data-go="live"]{display:none!important}
+
+body.clean.rol2.rfx header,body.clean.rol2.rfx footer,body.clean.rol2.rfx #pNote,body.clean.rol2.rfx .wprice,body.clean.rol2.rfx .cdR,body.clean.rol2.rfx #rCfg,body.clean.rol2.rfx #rNota{opacity:0;pointer-events:none}
+.rfbar{display:flex;gap:8px;align-items:center;justify-content:center;flex-wrap:wrap;font-size:13px;color:var(--dim);margin-top:6px}
+.rfbar b{color:var(--tx);font-size:15px}.rfbar code{color:var(--am);font-weight:700}
+body.clean.rol2.rfocus .rfbar{opacity:0;pointer-events:none}
+.wx{grid-template-columns:auto 1fr 1fr auto!important;row-gap:4px!important;padding-bottom:6px;border-bottom:1px dashed var(--line)}
+.wx .wxT{grid-column:2/4}
+.wx .wxA{grid-column:2}.wx .wxC{grid-column:3}
+.wx select{max-width:none!important;width:100%;min-width:0}
+body.clean.rol2 #pNote{overflow-y:auto;overflow-x:hidden}
+body.clean.rol2 #ntTx{flex:1 1 150px;min-height:120px}
 
 </style>
 </head>
@@ -2467,11 +2478,13 @@ blockFilm=()=>null;banTitle=()=>null;banGroup=()=>null;blockOf=()=>null;banScree
 if(!Array.isArray(S.wx))S.wx=[];if(!Array.isArray(S.wins))S.wins=[];
 if(!S.note||typeof S.note!=='object'){S.note={tx:'',m:{}};const L=[];for(const f of S.films){const l=f.t+(f.y?' ('+f.y+')':'');L.push(l);S.note.m[nk(l)]=f.id}S.note.tx=L.join('\n')}
 if(!S.note.m)S.note.m={};
-const wsegs=()=>{const F=S.films.map(f=>({f})),X=CL()?S.wx.filter(x=>x.on!==false&&String(x.t||'').trim()).map(x=>({x})):[];if(!X.length)return F;if(!F.length)return X;
+const wsegs=()=>{if(S.rf&&S.rf.on)return S.rf.names.map(p=>({p}));const F=S.films.map(f=>({f})),X=CL()?S.wx.filter(x=>x.on!==false&&String(x.t||'').trim()).map(x=>({x})):[];if(!X.length)return F;if(!F.length)return X;
   // especiais espalhados por igual entre os filmes
   const T=F.length+X.length,slot=new Set(X.map((_,j)=>Math.floor((j+.5)*T/X.length)));const out=[];let fi=0,xi=0;for(let i=0;i<T;i++)out.push(slot.has(i)&&xi<X.length?X[xi++]:fi<F.length?F[fi++]:X[xi++]);return out};
-function wxAct(t){const n=nk(t);return /de novo|novamente|gira|rode|roda/.test(n)?'again':/anterior|volta/.test(n)?'prev':/chat (escolhe|decide)|votac|votam/.test(n)?'chat':'msg'}
-const WX_ACT={msg:'Só mostra o prêmio',again:'Gira de novo',prev:'Volta pro filme anterior',chat:'O chat escolhe (!número ou !nome)'};
+function wxAct(t){const n=nk(t);if(/R\$|reais|pix|dinheiro|sorteio/i.test(String(t)))return 'raffle';return /de novo|novamente|gira|rode|roda/.test(n)?'again':/anterior|volta/.test(n)?'prev':/chat (escolhe|decide)|votac|votam/.test(n)?'chat':'msg'}
+const WX_CH={'0.12':'Muito difícil','0.35':'Difícil','1':'Normal','2.5':'Fácil'};const wxCh=x=>x.ch!=null?+x.ch:((x.a||wxAct(x.t))==='raffle'?.12:1);
+const WX_ACT={raffle:'Sorteio no chat (!sorteio)',msg:'Só mostra o prêmio',again:'Gira de novo',prev:'Volta pro filme anterior',chat:'O chat escolhe (!número ou !nome)'};
+S.wx.forEach(x=>{if(!x.a0&&x.a==='msg'&&/R\$|reais|pix|dinheiro/i.test(String(x.t||'')))x.a='raffle'});if(S.rf&&S.rf.on)S.rf.on=false;
 
 /* ---------- bloco de notas ---------- */
 const ntEl=$('#ntTx');let ntT=0,ntBusy=false,ntAgain=false;
@@ -2519,11 +2532,11 @@ $('#ntClr').onclick=()=>clearList();
 
 /* ---------- especiais (brindes na roleta) ---------- */
 function renderWx(){const L=S.wx;$('#wxN').textContent=L.filter(x=>x.on!==false).length?'· '+L.filter(x=>x.on!==false).length+' na roleta':'';
-  $('#wxL').innerHTML=L.length?L.map((x,i)=>'<div class="wx'+(x.on===false?' off':'')+'" data-i="'+i+'"><input type="checkbox" class="wxOn" title="Está na roleta"'+(x.on!==false?' checked':'')+'><input type="text" class="wxT" value="'+esc(x.t)+'" placeholder="Texto na roleta"><select class="wxA" title="O que acontece quando cair">'+Object.entries(WX_ACT).map(([k,v])=>'<option value="'+k+'"'+(x.a===k?' selected':'')+'>'+v+'</option>').join('')+'</select><button class="wxX" title="Apagar">×</button></div>').join(''):'<div class="hint">Nada além dos filmes. Clique numa sugestão abaixo pra pôr na roleta.</div>';
+  $('#wxL').innerHTML=L.length?L.map((x,i)=>'<div class="wx'+(x.on===false?' off':'')+'" data-i="'+i+'"><input type="checkbox" class="wxOn" title="Está na roleta"'+(x.on!==false?' checked':'')+'><input type="text" class="wxT" value="'+esc(x.t)+'" placeholder="Texto na roleta"><button class="wxX" title="Apagar">×</button><select class="wxA" title="O que acontece quando cair">'+Object.entries(WX_ACT).map(([k,v])=>'<option value="'+k+'"'+(x.a===k?' selected':'')+'>'+v+'</option>').join('')+'</select><select class="wxC" title="Chance de cair">'+Object.entries(WX_CH).map(([k,v])=>'<option value="'+k+'"'+(Math.abs(wxCh(x)-k)<1e-6?' selected':'')+'>'+v+'</option>').join('')+'</select></div>').join(''):'<div class="hint">Nada além dos filmes. Clique numa sugestão abaixo pra pôr na roleta.</div>';
   const sug=String(C.wxSug||'').split('\n').map(x=>x.trim()).filter(Boolean);
   $('#wxSug').innerHTML=sug.map(t=>'<button class="mini" data-sg="'+esc(t)+'">+ '+esc(t)+'</button>').join('')+'<button class="mini" data-sg="">+ outro</button>'}
 $('#wxL').addEventListener('input',e=>{const r=e.target.closest('.wx');if(!r)return;const x=S.wx[+r.dataset.i];if(!x)return;
-  if(e.target.classList.contains('wxT')){x.t=e.target.value;}else if(e.target.classList.contains('wxA'))x.a=e.target.value;else if(e.target.classList.contains('wxOn')){x.on=e.target.checked;r.classList.toggle('off',!x.on)}
+  if(e.target.classList.contains('wxT')){x.t=e.target.value;}else if(e.target.classList.contains('wxA'))x.a=e.target.value;else if(e.target.classList.contains('wxC'))x.ch=+e.target.value;else if(e.target.classList.contains('wxOn')){x.on=e.target.checked;r.classList.toggle('off',!x.on)}
   save();drawReel();$('#wxN').textContent=S.wx.filter(y=>y.on!==false).length?'· '+S.wx.filter(y=>y.on!==false).length+' na roleta':''});
 $('#wxL').addEventListener('change',e=>{if(e.target.classList.contains('wxT')){const r=e.target.closest('.wx'),x=S.wx[+r.dataset.i];if(x&&!x.a0){x.a=wxAct(x.t);save();renderWx()}}});
 $('#wxL').addEventListener('click',e=>{const b=e.target.closest('.wxX');if(!b)return;S.wx.splice(+b.closest('.wx').dataset.i,1);save();renderWx();drawReel()});
@@ -2566,20 +2579,20 @@ const PIMG=new Map();function pimgOf(f){if(!f||!f.poster)return null;let im=PIMG
 function lum(c){const m=String(c).match(/^#?([0-9a-f]{6})$/i);if(!m)return .9;const v=parseInt(m[1],16);return(.2126*(v>>16&255)+.7152*(v>>8&255)+.0722*(v&255))/255}
 function rrect(c,x,y,w,h,r){r=Math.min(r,h/2,w/2);c.beginPath();c.moveTo(x+r,y);c.arcTo(x+w,y,x+w,y+h,r);c.arcTo(x+w,y+h,x,y+h,r);c.arcTo(x,y+h,x,y,r);c.arcTo(x,y,x+w,y,r);c.closePath()}
 function fitTx(c,t,max){if(c.measureText(t).width<=max)return t;while(t.length>2&&c.measureText(t+'…').width>max)t=t.slice(0,-1);return t.trim()+'…'}
-const segLabel=s=>s.x?'★ '+s.x.t:(s.f.t+(C.wYear&&s.f.y?' ('+s.f.y+')':''));
+const segLabel=s=>s.p?s.p:s.x?'★ '+s.x.t:(s.f.t+(C.wYear&&s.f.y?' ('+s.f.y+')':''));
 function drawReel(){if(!CL()||!rc.isConnected)return;const b=rc.getBoundingClientRect();if(b.width<10||b.height<10)return;
   const d=Math.min(2,devicePixelRatio||1),w=Math.round(b.width*d),h=Math.round(b.height*d);if(rc.width!==w||rc.height!==h){rc.width=w;rc.height=h}
   const c=rx,P=cvar('--p','#faf8f4'),P3=cvar('--p3','#e8e4dc'),LN=cvar('--line2','#cdc7bc'),TX=cvar('--tx','#1a1917'),AM=cvar('--am','#e5202e'),AI=cvar('--amInk','#fff'),DIM=cvar('--dim','#8b867d'),RED=cvar('--red','#d61f2c');
   c.clearRect(0,0,w,h);const segs=wsegs(),n=segs.length,cy=h/2,U=w/1.24,rowH=Math.min(h/7,U*.15),R=h*.56,FW=U*.98,FH=rowH*1.22,fx=(w-FW)/2,fy=cy-FH/2;
   const pal=RPAL[C.wPal],FT=getComputedStyle(document.body).getPropertyValue('--fb').trim()||'Ubuntu,sans-serif';
-  if(!n){c.strokeStyle=LN;c.setLineDash([6*d,6*d]);c.lineWidth=2*d;rrect(c,fx,fy,FW,FH,14*d);c.stroke();c.setLineDash([]);c.fillStyle=DIM;c.font='600 '+Math.round(rowH*.3)+'px '+FT;c.textAlign='center';c.textBaseline='middle';c.fillText('Escreva os filmes no bloco de notas →',w/2,cy);return}
+  if(!n){c.strokeStyle=LN;c.setLineDash([6*d,6*d]);c.lineWidth=2*d;rrect(c,fx,fy,FW,FH,14*d);c.stroke();c.setLineDash([]);c.fillStyle=DIM;c.font='600 '+Math.round(rowH*.3)+'px '+FT;c.textAlign='center';c.textBaseline='middle';c.fillText(S.rf&&S.rf.on?'Digite !sorteio no chat pra participar':'Escreva os filmes no bloco de notas →',w/2,cy);return}
   const base=Math.floor(rpos),fr=rpos-base,K=Math.ceil(R/rowH)+2,cen=((Math.round(rpos)%n)+n)%n;
   const card=(s,i)=>{if(s.x)return{bg:C.wPal==='site'?TX:'#1a1917',fg:C.wPal==='site'?P:'#fff'};if(pal){const col=pal[(n%pal.length===1&&i===n-1&&i>0)?1:i%pal.length];return{bg:col,fg:lum(col)>.62?'#1a1917':'#fff'}}return{bg:P,fg:TX,ln:LN}};
   const its=[];for(let k=-K;k<=K;k++){const off=k-fr,th=off*rowH/R;if(Math.abs(th)>=1.45)continue;its.push({k,off,th})}
   its.sort((a,b)=>Math.abs(b.off)-Math.abs(a.off));
   const W0=U*.74,H0=rowH*.84,FS0=H0*.38;
   for(const it of its){const i=((base+it.k)%n+n)%n,sg=segs[i],sc=Math.cos(it.th),y=cy+R*Math.sin(it.th),k=.5+.5*sc;
-    if(Math.abs(y-cy)<FH*.5)continue;
+
     const st=card(sg,i);c.save();c.globalAlpha=Math.max(0,Math.min(1,.12+.9*sc*sc))*(rhi>=0&&i!==rhi?.55:1);c.translate(w/2,y);c.scale(k,k);
     rrect(c,-W0/2,-H0/2,W0,H0,10*d);c.fillStyle=st.bg;c.fill();if(st.ln){c.strokeStyle=st.ln;c.lineWidth=1.2*d/k;c.stroke()}
     c.fillStyle=st.fg;c.textBaseline='middle';c.textAlign='left';let pad=W0*.06;const x0=-W0/2;
@@ -2610,7 +2623,7 @@ function reelSpin(exclude){
   if(spinning)return;const segs=wsegs(),n=segs.length,pool=segs.filter(s=>!(s.f&&s.f.n===exclude));
   if(!pool.length)return toast(S.films.length?'Só tem esse filme na roleta.':'Escreva filmes no bloco de notas antes de girar.',1);
   if(view!=='roleta')go('roleta');closeOv();stopCd();rhi=-1;
-  const w=pool[rnd(pool.length)],wi=segs.indexOf(w);if(w.f)ostPre(w.f);
+  const wts=pool.map(s=>s.x?wxCh(s.x):1),tot=wts.reduce((a,b)=>a+b,0);let rr=rnd(1e9)/1e9*tot,w=pool[pool.length-1];for(let q=0;q<pool.length;q++){rr-=wts[q];if(rr<0){w=pool[q];break}}const wi=segs.indexOf(w);if(w.f)ostPre(w.f);
   const D=Math.max(3,+C.spinSec||8)*1000,mode=susMode(),need=Math.max(n*2,Math.round(D/1000*9)),from=rpos;
   let bt=Math.ceil(from+need);bt+=((wi-bt)%n+n)%n;
   let fin,mid=null,d2=0,pause=0,pw=4.2;
@@ -2628,7 +2641,7 @@ function reelSpin(exclude){
     drawReel();
     if(t<t1+pause+d2)requestAnimationFrame(st);
     else{rpos-=Math.floor(rpos/n)*n;spinning=false;rhi=wi;rIdleHold=Infinity;drawReel();SLOT.stop();setTimeout(SLOT.win,120);setTimeout(()=>wWin(w),1300)}})(t0)}
-function wWin(w){document.body.classList.remove('rfocus');if(w.f){const f=w.f;S.hist.unshift(f.t);S.hist=S.hist.slice(0,12);S.cur=f.n;S.wins=[snapF(f)].concat(S.wins.filter(x=>String(x.id)!==String(f.id))).slice(0,10);save();hud();intro(f,'Filme escolhido',()=>openFilm(f,true));return}
+function wWin(w){document.body.classList.remove('rfocus');if(w.p)return rfWin(w.p);if(w.f){const f=w.f;S.hist.unshift(f.t);S.hist=S.hist.slice(0,12);S.cur=f.n;S.wins=[snapF(f)].concat(S.wins.filter(x=>String(x.id)!==String(f.id))).slice(0,10);save();hud();intro(f,'Filme escolhido',()=>openFilm(f,true));return}
   wxRun(w.x)}
 function wxCard(big,small,ms){$('.wxwin')?.remove();const o=document.createElement('div');o.className='wxwin';o.innerHTML='<div class="wxc"><small>Caiu no especial</small><b>'+esc(big)+'</b>'+(small?'<span>'+esc(small)+'</span>':'')+'<i>clique pra fechar</i></div>';o.onclick=()=>o.remove();document.body.append(o);if(ms)setTimeout(()=>o.remove(),ms);return o}
 function wxRun(x){const a=x.a||wxAct(x.t),p=S.wins[0];
@@ -2637,6 +2650,7 @@ function wxRun(x){const a=x.a||wxAct(x.t),p=S.wins[0];
     wxCard(x.t,'Voltando pra: '+p.t,2400);setTimeout(async()=>{let f=S.films.find(y=>String(y.id)===String(p.id));if(!f){try{f=String(p.id).startsWith('m')?p:await loadFilm(p.id)}catch(e){f=p}}S.cur=f.n;save();intro(f,'Filme anterior',()=>openFilm(f,true))},2600)}
   else if(a==='chat'){if(S.films.length<2){wxCard(x.t,'Precisa de pelo menos 2 filmes na roleta pro chat escolher.',4000);return}
     wxCard(x.t,'Vote no chat: !número ou !nome do filme',2800);setTimeout(()=>{BIN.clear();S.films.forEach(f=>BIN.add(f.n));BROL=false;S.bExtra=[];go('batalha');btStart()},3000)}
+  else if(a==='raffle'){wxCard(x.t,'Sorteio! Quem quiser participar digita !sorteio no chat',3000);setTimeout(()=>rfStart(x.t),3200)}
   else wxCard(x.t,'',0)}
 let rIdleT=0;requestAnimationFrame(function rIdle(now){requestAnimationFrame(rIdle);const dt=Math.min(.05,((now||0)-rIdleT)/1000);rIdleT=now||0;
   if(!CL()||spinning||!C.wIdle||view!=='roleta'||document.body.dataset.pg!=='cine'||document.hidden||Date.now()<rIdleHold)return;const n=wsegs().length;if(n<2)return;
@@ -2675,6 +2689,19 @@ async function rolRemote(){if(!/^https?:/.test(location.protocol))return;try{con
   S.note.m={};const keep=j.mode==='add'?ntEl.value.split('\n').map(x=>x.trim()).filter(Boolean):[];
   ntEl.value=keep.concat(lines.filter(l=>!keep.some(k=>nk(k)===nk(l)))).join('\n');for(const l of lines){const t=nk(l.replace(/[\(\[\-–]\s*((?:19|20)\d{2})\s*[\)\]]?$/,'').trim()),f=S.films.find(f=>nk(f.t)===t||(f.ot&&nk(f.ot)===t));if(f)S.note.m[nk(l)]=f.id}S.note.tx=ntEl.value;S.listRev=j.rev;if(typeof j.night==='boolean'){C.night=j.night;try{applyTheme()}catch(e){}}if(Array.isArray(j.specials))S.wx=j.specials.map(t=>String(t).trim()).filter(Boolean).map(t=>({t,a:wxAct(t),on:true}));save();renderList();renderWx();drawReel();ntSync()}catch(e){}}
 setTimeout(rolRemote,1500);setInterval(rolRemote,120000);
+
+/* ---------- sorteio (especial de dinheiro): nomes de quem digitou !sorteio ---------- */
+const rfAmt=t=>{const m=String(t||'').match(/R\$\s*\d+(?:[.,]\d+)?/i);return m?m[0].replace(/\s+/,' '):''};
+function rfStart(t){$('.wxwin')?.remove();const amt=rfAmt(t);S.rf={on:true,t,amt,names:[],win:''};save();rhi=-1;rIdleHold=0;rpos=0;
+  document.body.classList.add('rfx');wT.textContent=amt?'Sorteio dos '+amt:'Sorteio';wT.contentEditable='false';$('#rGo').textContent='SORTEAR';rfBar();drawReel();SLOT.win()}
+function rfEnd(){if(spinning)return;S.rf=null;save();document.body.classList.remove('rfx');wT.textContent=C.wTitle||'';wT.contentEditable='true';$('#rGo').textContent='GIRAR';$('#rfBar')?.remove();rhi=-1;rIdleHold=0;rpos=0;drawReel()}
+function rfBar(){let b=$('#rfBar');if(!b){b=document.createElement('div');b.id='rfBar';b.className='rfbar';$('.rctl').after(b);b.onclick=e=>{if(e.target.closest('[data-rf=x]'))rfEnd();else if(e.target.closest('[data-rf=c]')){if(spinning)return;S.rf.names=[];S.rf.win='';save();rhi=-1;rIdleHold=0;rfBar();drawReel()}}}
+  const n=S.rf?S.rf.names.length:0;b.innerHTML='<span><b>'+n+'</b> '+(n===1?'pessoa':'pessoas')+' no sorteio · digite <code>!sorteio</code> no chat</span><button class="mini" data-rf="c">Limpar nomes</button><button class="mini" data-rf="x">Encerrar sorteio</button>'}
+function rfxChat(login,name,text){if(!S.rf||!S.rf.on||!/^!\s*sorteio\b/i.test(String(text||'').trim()))return false;if(spinning)return true;
+  const nm=String(name||login||'').trim().slice(0,30);if(!nm)return true;const lg=String(login||nm).toLowerCase();
+  if(!S.rf.lg)S.rf.lg=[];if(S.rf.lg.includes(lg))return true;S.rf.lg.push(lg);S.rf.names.push(nm);save();rfBar();SLOT.tick();drawReel();return true}
+function rfWin(nm){S.rf.win=nm;save();rfBar();$('.wxwin')?.remove();const o=document.createElement('div');o.className='wxwin';
+  o.innerHTML='<div class="wxc"><small>'+(S.rf.amt?'Ganhou '+esc(S.rf.amt):'Ganhou o sorteio')+'</small><b>'+esc(nm)+'</b><i>clique pra fechar</i></div>';o.onclick=()=>o.remove();document.body.append(o);burst&&burst(innerWidth/2,innerHeight/2,120,12)}
 
 /* ================= votação de nota (tela cheia) ================= */
 function voteAsk(f){const cur=+C.voteSec||120;
@@ -2978,7 +3005,7 @@ function twConnect(){const ch=C.channel.trim().toLowerCase().replace(/^.*twitch\
   ws.onerror=()=>twSet('err','erro')}
 function twOff(){twWant=false;clearTimeout(twRetry);try{tw?.close()}catch(e){}twSet('','conectar')}
 $('#cTw').onclick=()=>{SFX.click();twWant?twOff():twConnect()};
-function onChat(login,name,text,tags=''){chatN++;chatLog(name||login,text,tags);const t=norm(text.trim());
+function onChat(login,name,text,tags=''){chatN++;chatLog(name||login,text,tags);if(rfxChat(login,name,text))return;const t=norm(text.trim());
   const isMod=/(^|;)mod=1/.test(tags)||/badges=[^;]*(broadcaster|moderator)/.test(tags)||login.toLowerCase()===chName();
   captureLinks(login,name,text,tags);
   if(S.vote&&Date.now()<S.vote.until){const m=t.match(/^!\s*(?:nota\s*)?(\d{1,2}(?:[.,]\d{1,2})?)\s*(?:\/\s*10)?\s*$/);if(m&&parseFloat(m[1].replace(',','.'))<=10){const v=Math.min(10,Math.max(0,Math.ceil(parseFloat(m[1].replace(',','.'))-1e-9)));const N=S.notas[S.vote.id]||(S.notas[S.vote.id]={s:null,c:{sum:0,n:0,u:{}},f:S.vote.f});N.c.u=N.c.u||{};if(N.c.u[login]!=null)return;S.vote.feed=(S.vote.feed||[]).concat([{n:name||login,v}]).slice(-80);N.c.u[login]=v;const vs=Object.values(N.c.u);N.c.n=vs.length;N.c.sum=vs.reduce((a,b)=>a+b,0);save();renderVoteBar();return}}
@@ -3552,7 +3579,7 @@ function themeChrome(){const am=getComputedStyle(document.documentElement).getPr
   let lk=$('link[rel=icon]');if(!lk){lk=document.createElement('link');lk.rel='icon';lk.type='image/svg+xml';document.head.append(lk)}lk.href='data:image/svg+xml,'+encodeURIComponent(fav)}
 
 /* ================= atualização automática (GitHub Pages) ================= */
-const APP_V='2026.12.14.9';let updWant=null,updAsked=false;
+const APP_V='2026.12.14.11';let updWant=null,updAsked=false;
 function appIdle(){return !$('#palpop')&&!spinning&&!S.mt&&!obsCov&&!$('#op')&&!$('#ov')&&!$('#lei')&&!$('.intro')&&!$('.ov.mod')&&!(S.cd&&!S.cd.done)&&!btOn()&&!A().open&&document.activeElement?.tagName!=='INPUT'}
 function doUpdate(v){save();try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}flash('Atualizando o site','versão '+v);setTimeout(()=>location.replace(location.pathname+'?v='+encodeURIComponent(v)+location.hash),1200)}
 async function checkUpdate(){if(!/^https?:/.test(location.protocol))return;try{const r=await fetch('version.json?t='+Date.now(),{cache:'no-store'});if(!r.ok)return;const j=await r.json();if(!j.v||j.v===APP_V)return;updWant=j.v;
