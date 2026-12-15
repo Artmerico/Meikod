@@ -2188,6 +2188,11 @@ body.clean #rGo{display:none!important}
 .rhint{font-size:12px;color:var(--dim);opacity:.7;margin-right:4px}
 body.clean.rol2.rfocus .rhint{opacity:0}
 
+.wximg{position:fixed;inset:0;z-index:80;display:grid;place-items:center;background:rgba(0,0,0,.88);opacity:0;transition:opacity .6s ease;cursor:pointer}
+.wximg.on{opacity:1}
+.wximg img{max-height:86vh;max-width:86vw;border-radius:14px;box-shadow:0 30px 90px rgba(0,0,0,.7);transform:scale(.9);transition:transform .8s cubic-bezier(.2,1.2,.3,1)}
+.wximg.on img{transform:none}
+
 </style>
 </head>
 <body><script>try{var o=JSON.parse(localStorage.getItem('cinemeikod.v1')||'{}'),c=o.cfg||{};if(c.clean!==false){document.body.classList.add('clean','rol2');if(c.night!==false)document.body.classList.add('night')}}catch(e){}</script>
@@ -2620,7 +2625,7 @@ const wsegs=()=>{if(S.rf&&S.rf.on)return S.rf.names.map(p=>({p}));const F=rolFil
   const T=F.length+X.length,slot=new Set(X.map((_,j)=>Math.floor((j+.5)*T/X.length)));const out=[];let fi=0,xi=0;for(let i=0;i<T;i++)out.push(slot.has(i)&&xi<X.length?X[xi++]:fi<F.length?F[fi++]:X[xi++]);return out};
 function wxAct(t){const n=nk(t);if(/R\$|reais|pix|dinheiro|sorteio/i.test(String(t)))return 'raffle';return /de novo|novamente|gira|rode|roda/.test(n)?'again':/anterior|volta/.test(n)?'prev':/chat (escolhe|decide)|votac|votam/.test(n)?'chat':'msg'}
 const WX_CH={'0.12':'Muito difícil','0.35':'Difícil','1':'Normal','2.5':'Fácil'};const wxCh=x=>x.ch!=null?+x.ch:((x.a||wxAct(x.t))==='raffle'?.12:1);
-const WX_ACT={raffle:'Sorteio no chat (!sorteio)',msg:'Só mostra o prêmio',again:'Gira de novo',prev:'Volta pro filme anterior',chat:'O chat escolhe (!número ou !nome)'};
+const WX_ACT={img:'Mostra a foto',raffle:'Sorteio no chat (!sorteio)',msg:'Só mostra o prêmio',again:'Gira de novo',prev:'Volta pro filme anterior',chat:'O chat escolhe (!número ou !nome)'};
 S.wx.forEach(x=>{if(!x.a0&&x.a==='msg'&&/R\$|reais|pix|dinheiro/i.test(String(x.t||'')))x.a='raffle'});if(S.rf&&S.rf.on)S.rf.on=false;
 
 /* ---------- bloco de notas ---------- */
@@ -2791,6 +2796,7 @@ function wxRun(x){const a=x.a||wxAct(x.t),p=S.wins[0];
     wxCard(x.t,'Voltando pra: '+p.t,2400);setTimeout(async()=>{let f=S.films.find(y=>String(y.id)===String(p.id));if(!f){try{f=String(p.id).startsWith('m')?p:await loadFilm(p.id)}catch(e){f=p}}S.cur=f.n;save();intro(f,'Filme anterior',()=>openFilm(f,true))},2600)}
   else if(a==='chat'){if(S.films.length<2){wxCard(x.t,'Precisa de pelo menos 2 filmes na roleta pro chat escolher.',4000);return}
     wxCard(x.t,'Vote no chat: !número ou !nome do filme',2800);setTimeout(()=>{BIN.clear();S.films.forEach(f=>BIN.add(f.n));BROL=false;S.bExtra=[];go('batalha');btStart()},3000)}
+  else if(a==='img'){wxImg(x.img||'dgbala.webp')}
   else if(a==='raffle'){wxCard(x.t,'Sorteio! Quem quiser participar digita !sorteio no chat',3000);setTimeout(()=>rfStart(x.t),3200)}
   else wxCard(x.t,'',0)}
 let rIdleT=0;requestAnimationFrame(function rIdle(now){requestAnimationFrame(rIdle);const dt=Math.min(.05,((now||0)-rIdleT)/1000);rIdleT=now||0;
@@ -2908,6 +2914,12 @@ function filtOpen(){let src=C.wSrc==='rec'?'rec':'mine';const sel=new Set(C.wGen
 setTimeout(()=>{renderFilt();if(C.wSrc==='rec')recLoad()},0);
 /* ---------- girar sem botão: espaço ou clique na roleta ---------- */
 {const box=$('#reelBox');box.style.cursor='pointer';box.title='Clique ou aperte espaço pra girar';box.addEventListener('click',()=>{if(!spinning&&!$('.ov'))spin()});}
+
+/* ---------- especial com foto (Dgbala) ---------- */
+if(!C.dgb){if(!S.wx.some(x=>x.a==='img'))S.wx.push({t:'Dgbala',a:'img',img:'dgbala.webp',on:true});C.dgb=1;save()}
+function wxImg(src){$('.wximg')?.remove();const o=document.createElement('div');o.className='wximg';o.innerHTML='<img alt="" src="'+src+'?v=1">';document.body.append(o);requestAnimationFrame(()=>o.classList.add('on'));
+  const close=()=>{o.classList.remove('on');setTimeout(()=>o.remove(),600);removeEventListener('keydown',k,true)};function k(e){if(e.key==='Escape'||e.key===' '||e.key==='Enter'){e.preventDefault();e.stopPropagation();close()}}
+  o.onclick=close;addEventListener('keydown',k,true)}
 
 /* ================= votação de nota (tela cheia) ================= */
 function voteAsk(f){const cur=+C.voteSec||120;let sel=f||null;
@@ -3871,7 +3883,7 @@ function themeChrome(){const am=getComputedStyle(document.documentElement).getPr
   let lk=$('link[rel=icon]');if(!lk){lk=document.createElement('link');lk.rel='icon';lk.type='image/svg+xml';document.head.append(lk)}lk.href='data:image/svg+xml,'+encodeURIComponent(fav)}
 
 /* ================= atualização automática (GitHub Pages) ================= */
-const APP_V='2026.12.15.8';let updWant=null,updAsked=false;
+const APP_V='2026.12.15.9';let updWant=null,updAsked=false;
 function appIdle(){return !$('#palpop')&&!spinning&&!S.mt&&!obsCov&&!$('#op')&&!$('#ov')&&!$('#lei')&&!$('.intro')&&!$('.ov.mod')&&!(S.cd&&!S.cd.done)&&!btOn()&&!A().open&&document.activeElement?.tagName!=='INPUT'}
 function doUpdate(v){save();try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}flash('Atualizando o site','versão '+v);setTimeout(()=>location.replace(location.pathname+'?v='+encodeURIComponent(v)+location.hash),1200)}
 async function checkUpdate(){if(!/^https?:/.test(location.protocol))return;try{const r=await fetch('version.json?t='+Date.now(),{cache:'no-store'});if(!r.ok)return;const j=await r.json();if(!j.v||j.v===APP_V)return;updWant=j.v;
