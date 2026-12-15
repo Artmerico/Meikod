@@ -1898,7 +1898,7 @@ body.clean .syn button{display:block;text-align:left;width:100%}
 #pNote,.reelwrap,.wprice{display:none}
 body.clean.rol2 main{grid-template-columns:minmax(0,1fr) minmax(300px,370px)}
 body.clean.rol2 #stage{grid-column:1/-1;grid-row:1}
-body.clean.rol2 #pNote{display:flex;grid-column:2;grid-row:1;align-self:start;z-index:3;max-height:calc(100% - 300px);min-height:280px}
+body.clean.rol2 #pNote{display:flex;grid-column:2;grid-row:1;align-self:start;z-index:3;max-height:calc(100% - 215px);min-height:280px}
 body.clean.rol2 #pList,body.clean.rol2 #pLive{position:fixed;top:12px;bottom:12px;width:min(360px,calc(100vw - 24px));z-index:35;transition:transform .3s cubic-bezier(.2,.9,.2,1)}
 body.clean.rol2 #pList{left:12px;transform:translateX(-115%)}
 body.clean.rol2 #pLive{right:12px;transform:translateX(115%)}
@@ -1915,7 +1915,7 @@ body.clean.rol2 .reelwrap{display:flex;flex-direction:column;align-items:center;
 .rctl{display:flex;gap:10px;align-items:center}
 .rgo{font-family:var(--fb);font-weight:800;font-size:17px;letter-spacing:.04em;padding:12px 38px;border-radius:999px;background:var(--am);color:var(--amInk);transition:transform .15s,filter .15s}
 .rgo:hover{transform:translateY(-1px);filter:brightness(1.05)}.rgo:active{transform:none}
-body.clean.rol2 .wprice{display:flex;flex-direction:column;gap:4px;position:absolute;right:0;bottom:0;width:min(370px,100%);background:var(--p);border:1px solid var(--line);border-radius:16px;padding:16px 20px;z-index:2}
+body.clean.rol2 .wprice{display:flex;flex-direction:column;gap:4px;position:absolute;right:0;bottom:0;width:min(370px,100%);padding:18px 22px;z-index:2}
 .wpr{display:flex;align-items:baseline;gap:14px}.wpr b{font-weight:800;font-size:clamp(28px,4.2cqh,40px);letter-spacing:-.02em;min-width:128px;color:var(--tx);line-height:1.15}.wpr span{font-size:clamp(16px,2.2cqh,21px);font-weight:600;color:var(--steel)}
 .wpr.hot b{color:var(--amT,var(--am))}
 .wpn{font-size:15px;color:var(--dim);margin-top:6px;border-top:1px solid var(--line);padding-top:8px}.wpn b{color:var(--tx)}
@@ -2053,6 +2053,11 @@ body.clean.rol2.rfocus .rfbar{opacity:0;pointer-events:none}
 .wx select{max-width:none!important;width:100%;min-width:0}
 body.clean.rol2 #pNote{overflow-y:auto;overflow-x:hidden}
 body.clean.rol2 #ntTx{flex:1 1 150px;min-height:120px}
+body.clean.rol2 #ntTx{flex:1 1 110px!important;min-height:80px!important}
+body.clean.rol2 .wx input[type=text]{padding:4px 8px!important;font-size:12.5px!important}
+body.clean.rol2 .wx select{padding:3px 4px!important;font-size:11.5px!important}
+body.clean.rol2 .wx{padding-bottom:4px!important;row-gap:3px!important}
+body.clean.rol2 #wxL{gap:4px!important}
 
 </style>
 </head>
@@ -2114,7 +2119,7 @@ body.clean.rol2 #ntTx{flex:1 1 150px;min-height:120px}
           <div class="reelbox" id="reelBox"><canvas id="reel"></canvas></div>
           <div class="rctl"><button class="rgo" id="rGo">GIRAR</button><button class="mini" id="rNota" hidden title="Abrir a votação de nota do chat pro último filme">⭐ Nota do filme</button><button class="mini" id="rCfg" title="Ajustes da roleta">⚙ Ajustes</button></div>
         </div>
-        <div class="wprice" id="wPrice"></div>
+        <div class="wprice side" id="wPrice"></div>
         <div class="wheelbox" id="wbox">
           <div class="bezel"></div>
           <canvas id="wheel"></canvas>
@@ -3579,7 +3584,7 @@ function themeChrome(){const am=getComputedStyle(document.documentElement).getPr
   let lk=$('link[rel=icon]');if(!lk){lk=document.createElement('link');lk.rel='icon';lk.type='image/svg+xml';document.head.append(lk)}lk.href='data:image/svg+xml,'+encodeURIComponent(fav)}
 
 /* ================= atualização automática (GitHub Pages) ================= */
-const APP_V='2026.12.14.11';let updWant=null,updAsked=false;
+const APP_V='2026.12.14.12';let updWant=null,updAsked=false;
 function appIdle(){return !$('#palpop')&&!spinning&&!S.mt&&!obsCov&&!$('#op')&&!$('#ov')&&!$('#lei')&&!$('.intro')&&!$('.ov.mod')&&!(S.cd&&!S.cd.done)&&!btOn()&&!A().open&&document.activeElement?.tagName!=='INPUT'}
 function doUpdate(v){save();try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}flash('Atualizando o site','versão '+v);setTimeout(()=>location.replace(location.pathname+'?v='+encodeURIComponent(v)+location.hash),1200)}
 async function checkUpdate(){if(!/^https?:/.test(location.protocol))return;try{const r=await fetch('version.json?t='+Date.now(),{cache:'no-store'});if(!r.ok)return;const j=await r.json();if(!j.v||j.v===APP_V)return;updWant=j.v;
