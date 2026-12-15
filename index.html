@@ -2171,6 +2171,23 @@ body.rfocus #musVol,body.lzgo #musVol{opacity:0;pointer-events:none}
 body.clean .bcadd .lzdn0{width:170px!important;flex:0 0 170px!important}
 body.clean .lzs .bcadd .search{flex:1 1 auto;min-width:0}
 
+.wftag{font-size:13px;font-weight:700;color:var(--am);text-align:center;margin:-4px 0 2px;letter-spacing:.02em}
+#rFilt.hot{border-color:var(--am);color:var(--am)}
+.flt{display:flex;flex-direction:column;gap:10px}
+.flh{font-weight:700;font-size:14px}.flh b{color:var(--am)}.flh small{font-weight:500;color:var(--dim);margin-left:6px}
+.fls{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.fls button{display:flex;flex-direction:column;gap:4px;text-align:left;padding:12px 14px;border-radius:12px;border:1px solid var(--line2);background:var(--p2,rgba(127,127,127,.06));color:var(--tx);cursor:pointer}
+.fls button b{font-size:15px}.fls button span{font-size:12.5px;color:var(--dim);line-height:1.35}
+.fls button.on{border-color:var(--am);box-shadow:0 0 0 1px var(--am) inset}.fls button.on b{color:var(--am)}
+.flg{display:flex;flex-wrap:wrap;gap:6px}
+.flg button{padding:6px 12px;border-radius:999px;border:1px solid var(--line2);background:var(--p);color:var(--tx);font-size:13px;cursor:pointer}
+.flg button.on{background:var(--am);border-color:var(--am);color:#fff;font-weight:700}
+.flc{font-size:13px;color:var(--dim);padding-top:4px}.flc b{color:var(--tx)}
+body.clean.rol2.rfocus .wftag{opacity:1}
+body.clean #rGo{display:none!important}
+.rhint{font-size:12px;color:var(--dim);opacity:.7;margin-right:4px}
+body.clean.rol2.rfocus .rhint{opacity:0}
+
 </style>
 </head>
 <body><script>try{var o=JSON.parse(localStorage.getItem('cinemeikod.v1')||'{}'),c=o.cfg||{};if(c.clean!==false){document.body.classList.add('clean','rol2');if(c.night!==false)document.body.classList.add('night')}}catch(e){}</script>
@@ -2598,7 +2615,7 @@ blockFilm=()=>null;banTitle=()=>null;banGroup=()=>null;blockOf=()=>null;banScree
 if(!Array.isArray(S.wx))S.wx=[];if(!Array.isArray(S.wins))S.wins=[];
 if(!S.note||typeof S.note!=='object'){S.note={tx:'',m:{}};const L=[];for(const f of S.films){const l=f.t+(f.y?' ('+f.y+')':'');L.push(l);S.note.m[nk(l)]=f.id}S.note.tx=L.join('\n')}
 if(!S.note.m)S.note.m={};
-const wsegs=()=>{if(S.rf&&S.rf.on)return S.rf.names.map(p=>({p}));const F=S.films.map(f=>({f})),X=CL()?S.wx.filter(x=>x.on!==false&&String(x.t||'').trim()).map(x=>({x})):[];if(!X.length)return F;if(!F.length)return X;
+const wsegs=()=>{if(S.rf&&S.rf.on)return S.rf.names.map(p=>({p}));const F=rolFilms().map(f=>({f})),X=CL()?S.wx.filter(x=>x.on!==false&&String(x.t||'').trim()).map(x=>({x})):[];if(!X.length)return F;if(!F.length)return X;
   // especiais espalhados por igual entre os filmes
   const T=F.length+X.length,slot=new Set(X.map((_,j)=>Math.floor((j+.5)*T/X.length)));const out=[];let fi=0,xi=0;for(let i=0;i<T;i++)out.push(slot.has(i)&&xi<X.length?X[xi++]:fi<F.length?F[fi++]:X[xi++]);return out};
 function wxAct(t){const n=nk(t);if(/R\$|reais|pix|dinheiro|sorteio/i.test(String(t)))return 'raffle';return /de novo|novamente|gira|rode|roda/.test(n)?'again':/anterior|volta/.test(n)?'prev':/chat (escolhe|decide)|votac|votam/.test(n)?'chat':'msg'}
@@ -2704,7 +2721,7 @@ function drawReel(){if(!CL()||!rc.isConnected)return;const b=rc.getBoundingClien
   const c=rx,P=cvar('--p','#faf8f4'),P3=cvar('--p3','#e8e4dc'),LN=cvar('--line2','#cdc7bc'),TX=cvar('--tx','#1a1917'),AM=cvar('--am','#e5202e'),AI=cvar('--amInk','#fff'),DIM=cvar('--dim','#8b867d'),RED=cvar('--red','#d61f2c');
   c.clearRect(0,0,w,h);const segs=wsegs(),n=segs.length,cy=h/2,U=w/1.24,rowH=Math.min(h/7,U*.15),R=h*.56,FW=U*.98,FH=rowH*1.22,fx=(w-FW)/2,fy=cy-FH/2;
   const pal=RPAL[C.wPal],FT=getComputedStyle(document.body).getPropertyValue('--fb').trim()||'Ubuntu,sans-serif';
-  if(!n){c.strokeStyle=LN;c.setLineDash([6*d,6*d]);c.lineWidth=2*d;rrect(c,fx,fy,FW,FH,14*d);c.stroke();c.setLineDash([]);c.fillStyle=DIM;c.font='600 '+Math.round(rowH*.3)+'px '+FT;c.textAlign='center';c.textBaseline='middle';c.fillText(S.rf&&S.rf.on?'Digite !sorteio no chat pra participar':'Escreva os filmes no bloco de notas →',w/2,cy);return}
+  if(!n){c.strokeStyle=LN;c.setLineDash([6*d,6*d]);c.lineWidth=2*d;rrect(c,fx,fy,FW,FH,14*d);c.stroke();c.setLineDash([]);c.fillStyle=DIM;c.font='600 '+Math.round(rowH*.3)+'px '+FT;c.textAlign='center';c.textBaseline='middle';c.fillText(S.rf&&S.rf.on?'Digite !sorteio no chat pra participar':C.wSrc==='rec'?(REC.busy?'Buscando filmes recomendados…':'Nenhum recomendado com esse filtro'):(C.wGen||[]).length&&S.films.length?'Nenhum filme da sua lista com esse gênero':'Escreva os filmes no bloco de notas →',w/2,cy);return}
   const base=Math.floor(rpos),fr=rpos-base,K=Math.ceil(R/rowH)+2,cen=((Math.round(rpos)%n)+n)%n;
   const card=(s,i)=>{if(s.x)return{bg:C.wPal==='site'?TX:'#1a1917',fg:C.wPal==='site'?P:'#fff'};if(pal){const col=pal[(n%pal.length===1&&i===n-1&&i>0)?1:i%pal.length];return{bg:col,fg:lum(col)>.62?'#1a1917':'#fff'}}return{bg:P,fg:TX,ln:LN}};
   const its=[];for(let k=-K;k<=K;k++){const off=k-fr,th=off*rowH/R;if(Math.abs(th)>=1.45)continue;its.push({k,off,th})}
@@ -2715,7 +2732,7 @@ function drawReel(){if(!CL()||!rc.isConnected)return;const b=rc.getBoundingClien
     const st=card(sg,i);c.save();c.globalAlpha=Math.max(0,Math.min(1,.12+.9*sc*sc))*(rhi>=0&&i!==rhi?.55:1);c.translate(w/2,y);c.scale(k,k);
     rrect(c,-W0/2,-H0/2,W0,H0,10*d);c.fillStyle=st.bg;c.fill();if(st.ln){c.strokeStyle=st.ln;c.lineWidth=1.2*d/k;c.stroke()}
     c.fillStyle=st.fg;c.textBaseline='middle';c.textAlign='left';let pad=W0*.06;const x0=-W0/2;
-    if(C.wNum&&sg.f){c.font='700 '+(FS0*.8)+'px '+FT;c.globalAlpha*=.55;c.fillText(String(sg.f.n).padStart(2,'0'),x0+pad,0);c.globalAlpha/=.55;pad+=c.measureText('00').width+FS0*.5}
+    if(C.wNum&&sg.f&&!sg.f.rec){c.font='700 '+(FS0*.8)+'px '+FT;c.globalAlpha*=.55;c.fillText(String(sg.f.n).padStart(2,'0'),x0+pad,0);c.globalAlpha/=.55;pad+=c.measureText('00').width+FS0*.5}
     c.font='600 '+FS0+'px '+FT;c.fillText(fitTx(c,segLabel(sg),W0-pad-W0*.06),x0+pad,0);c.restore()}
   c.globalAlpha=1;
   // faixa do meio (maior), com o item que está passando
@@ -2765,7 +2782,7 @@ function reelSpin(exclude){
     drawReel();
     if(t<t1+pause+d2)requestAnimationFrame(st);
     else{rpos-=Math.floor(rpos/n)*n;rpos=Math.round(rpos);spinning=false;slotMusic(0);rPulse=performance.now();rhi=wi;rIdleHold=Infinity;drawReel();SLOT.stop();setTimeout(SLOT.win,120);setTimeout(()=>wWin(w),2400)}})(t0)}
-function wWin(w){document.body.classList.remove('rfocus');if(w.p)return rfWin(w.p);if(w.f){const f=w.f;S.hist.unshift(f.t);S.hist=S.hist.slice(0,12);S.cur=f.n;S.wins=[snapF(f)].concat(S.wins.filter(x=>String(x.id)!==String(f.id))).slice(0,10);save();hud();intro(f,'Filme escolhido',()=>openFilm(f,true));return}
+function wWin(w){document.body.classList.remove('rfocus');if(w.p)return rfWin(w.p);if(w.f&&w.f.rec)return recWin(w.f);if(w.f){const f=w.f;S.hist.unshift(f.t);S.hist=S.hist.slice(0,12);S.cur=f.n;S.wins=[snapF(f)].concat(S.wins.filter(x=>String(x.id)!==String(f.id))).slice(0,10);save();hud();intro(f,'Filme escolhido',()=>openFilm(f,true));return}
   wxRun(w.x)}
 function wxCard(big,small,ms){$('.wxwin')?.remove();const o=document.createElement('div');o.className='wxwin';o.innerHTML='<div class="wxc"><small>Caiu no especial</small><b>'+esc(big)+'</b>'+(small?'<span>'+esc(small)+'</span>':'')+'<i>clique pra fechar</i></div>';o.onclick=()=>o.remove();document.body.append(o);if(ms)setTimeout(()=>o.remove(),ms);return o}
 function wxRun(x){const a=x.a||wxAct(x.t),p=S.wins[0];
@@ -2859,6 +2876,38 @@ function crRender(){const R=S.creq,need=Math.max(1,+R.need||3);$('#crN').textCon
 $('#crP').addEventListener('input',e=>{const R=S.creq;if(e.target.id==='crOn')R.on=e.target.checked;else if(e.target.id==='crNeed')R.need=Math.max(1,+e.target.value||3);else if(e.target.id==='crMax')R.max=Math.max(1,+e.target.value||10);else return;save();crRender()});
 $('#crP').addEventListener('click',e=>{if(e.target.id==='crZ'){S.creq.v={};S.creq.added=0;S.creq.log=[];save();crRender()}});
 setTimeout(crRender,0);setInterval(()=>{const R=S.creq;if(!R||!R.on)return;const now=Date.now();let ch=0;for(const k in R.v)if(now-R.v[k].at>10*60e3){delete R.v[k];ch=1}if(ch){save();crRender()}},30000);
+
+/* ---------- filtro de gênero + roleta de recomendados ---------- */
+const GEN=[['Terror',[27]],['Suspense',[53,9648]],['Ação',[28]],['Comédia',[35]],['Drama',[18]],['Ficção científica',[878]],['Crime',[80]],['Aventura',[12]],['Romance',[10749]],['Animação',[16]],['Fantasia',[14]],['Guerra',[10752]]];
+const GID={27:'Terror',53:'Thriller',9648:'Mistério',28:'Ação',35:'Comédia',18:'Drama',878:'Ficção científica',80:'Crime',12:'Aventura',10749:'Romance',16:'Animação',14:'Fantasia',10752:'Guerra',36:'História',10751:'Família',10402:'Música',37:'Faroeste',99:'Documentário'};
+const genNames=lab=>{const g=GEN.find(x=>x[0]===lab);if(!g)return[nk(lab)];const n=g[1].map(i=>nk(GID[i]||''));if(lab==='Suspense')n.push(nk('Suspense'));return n};
+function genOk(f){const sel=C.wGen||[];if(!sel.length)return true;const fg=(f.g||[]).map(nk);return sel.some(l=>genNames(l).some(n=>fg.includes(n)))}
+const REC={busy:false};if(!S.rec)S.rec={k:'',films:[],at:0};
+function rolFilms(){const base=C.wSrc==='rec'?(S.rec.films||[]):S.films;return base.filter(genOk)}
+async function recLoad(force){const sel=C.wGen||[],ids=[...new Set(sel.flatMap(l=>(GEN.find(x=>x[0]===l)||[0,[]])[1]))],k=ids.join('|');
+  if(!force&&S.rec.k===k&&S.rec.films.length&&Date.now()-S.rec.at<12*3600e3)return;REC.busy=true;drawReel();
+  try{const out=[],seen=new Set(S.hist.map(nk));for(let pg=1;pg<=3;pg++){const j=await tm('/discover/movie',Object.assign({sort_by:'vote_count.desc','vote_average.gte':'7','vote_count.gte':'1500',include_adult:'false',page:String(pg)},k?{with_genres:k}:{}));
+      for(const m of (j.results||[])){if(!m.poster_path||seen.has(nk(m.title||'')))continue;out.push({id:m.id,t:m.title||m.original_title,ot:m.original_title,y:(m.release_date||'').slice(0,4),poster:m.poster_path,g:(m.genre_ids||[]).map(i=>GID[i]).filter(Boolean),tmdb:m.vote_average,rec:1,n:'r'+m.id})}}
+    for(let i=out.length-1;i>0;i--){const r=Math.floor(Math.random()*(i+1));[out[i],out[r]]=[out[r],out[i]]}
+    S.rec={k,films:out.slice(0,40),at:Date.now()};save()}catch(e){toast('Não deu pra buscar os recomendados agora: '+tmErr(e),1)}
+  REC.busy=false;rhi=-1;rIdleHold=0;drawReel();renderFilt()}
+async function recWin(f){let F=S.films.find(x=>String(x.id)===String(f.id));if(!F){toast('Abrindo '+esc(f.t)+'…');await Promise.race([addById(f.id,{bulk:true}),new Promise(r=>setTimeout(r,8000))]);F=S.films.find(x=>String(x.id)===String(f.id));if(!F){F=Object.assign({},f,{n:S.seq++,up:0,dn:0});delete F.rec;S.films.push(F);save()}ntReconcile();renderList()}
+  S.hist.unshift(F.t);S.hist=S.hist.slice(0,12);S.cur=F.n;S.wins=[snapF(F)].concat(S.wins.filter(x=>String(x.id)!==String(F.id))).slice(0,10);save();hud();intro(F,'Filme recomendado',()=>openFilm(F,true))}
+function renderFilt(){let b=$('#rFilt');if(!b){b=document.createElement('button');b.id='rFilt';b.className='mini';b.title='Escolher quais filmes entram na roleta';$('#rCfg').before(b);b.onclick=filtOpen}
+  const sel=C.wGen||[],src=C.wSrc==='rec';b.textContent='🎭 '+(src?'Recomendados':'Minha lista')+(sel.length?' · '+(sel.length>2?sel.length+' gêneros':sel.join(', ')):'');b.classList.toggle('hot',src||sel.length>0);
+  let t=$('#wFiltTag');if(!t){t=document.createElement('div');t.id='wFiltTag';t.className='wftag';$('#wTitle').after(t)}t.textContent=(src||sel.length)?((src?'Recomendados':'')+(src&&sel.length?' · ':'')+(sel.length?'Só '+sel.join(', '):'')):'';t.hidden=!(src||sel.length)}
+function filtOpen(){let src=C.wSrc==='rec'?'rec':'mine';const sel=new Set(C.wGen||[]);
+  const m=modal('O que vai pra roleta?','<div class="flt"><div class="flh"><b>1.</b> De onde vêm os filmes?</div><div class="fls"><button data-src="mine"><b>Minha lista</b><span>Os filmes do bloco de notas ('+S.films.length+')</span></button><button data-src="rec"><b>Recomendados</b><span>Filmes muito assistidos e com nota alta, escolhidos automaticamente</span></button></div>'+
+    '<div class="flh"><b>2.</b> Quais gêneros? <small>nenhum marcado = todos</small></div><div class="flg">'+GEN.map(([l])=>'<button data-g="'+esc(l)+'">'+esc(l)+'</button>').join('')+'</div><div class="flc" id="flC"></div></div>',
+    '<button class="mini" id="flR">Limpar filtro</button><button class="btn pri" id="flOk">Aplicar</button>');
+  const upd=()=>{m.querySelectorAll('[data-src]').forEach(b=>b.classList.toggle('on',b.dataset.src===src));m.querySelectorAll('[data-g]').forEach(b=>b.classList.toggle('on',sel.has(b.dataset.g)));
+    const keep=C.wGen;C.wGen=[...sel];const n=src==='mine'?S.films.filter(genOk).length:null;C.wGen=keep;$('#flC',m).innerHTML=src==='mine'?'<b>'+n+'</b> '+(n===1?'filme':'filmes')+' da sua lista vão pra roleta':'Vou buscar até <b>40</b> filmes recomendados'+(sel.size?' de '+[...sel].join(', '):'')};
+  m.addEventListener('click',e=>{const a=e.target.closest('[data-src]'),g=e.target.closest('[data-g]');if(a){src=a.dataset.src;upd()}if(g){const k=g.dataset.g;sel.has(k)?sel.delete(k):sel.add(k);upd()}});
+  $('#flR',m).onclick=()=>{sel.clear();src='mine';upd()};
+  $('#flOk',m).onclick=()=>{C.wSrc=src;C.wGen=[...sel];save();m.closest('.ov').remove();rhi=-1;rIdleHold=0;rpos=0;renderFilt();if(src==='rec')recLoad();drawReel();SFX.click()};upd()}
+setTimeout(()=>{renderFilt();if(C.wSrc==='rec')recLoad()},0);
+/* ---------- girar sem botão: espaço ou clique na roleta ---------- */
+{const box=$('#reelBox');box.style.cursor='pointer';box.title='Clique ou aperte espaço pra girar';box.addEventListener('click',()=>{if(!spinning&&!$('.ov'))spin()});}
 
 /* ================= votação de nota (tela cheia) ================= */
 function voteAsk(f){const cur=+C.voteSec||120;let sel=f||null;
@@ -3822,7 +3871,7 @@ function themeChrome(){const am=getComputedStyle(document.documentElement).getPr
   let lk=$('link[rel=icon]');if(!lk){lk=document.createElement('link');lk.rel='icon';lk.type='image/svg+xml';document.head.append(lk)}lk.href='data:image/svg+xml,'+encodeURIComponent(fav)}
 
 /* ================= atualização automática (GitHub Pages) ================= */
-const APP_V='2026.12.15.6';let updWant=null,updAsked=false;
+const APP_V='2026.12.15.8';let updWant=null,updAsked=false;
 function appIdle(){return !$('#palpop')&&!spinning&&!S.mt&&!obsCov&&!$('#op')&&!$('#ov')&&!$('#lei')&&!$('.intro')&&!$('.ov.mod')&&!(S.cd&&!S.cd.done)&&!btOn()&&!A().open&&document.activeElement?.tagName!=='INPUT'}
 function doUpdate(v){save();try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}flash('Atualizando o site','versão '+v);setTimeout(()=>location.replace(location.pathname+'?v='+encodeURIComponent(v)+location.hash),1200)}
 async function checkUpdate(){if(!/^https?:/.test(location.protocol))return;try{const r=await fetch('version.json?t='+Date.now(),{cache:'no-store'});if(!r.ok)return;const j=await r.json();if(!j.v||j.v===APP_V)return;updWant=j.v;
