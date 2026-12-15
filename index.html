@@ -2092,9 +2092,13 @@ body.rfocus #crFeed,body.rfx #crFeed,body:not(.rol2) #crFeed{display:none}
 .crIn img,.crIn .crnp{height:min(56vh,560px);aspect-ratio:2/3;object-fit:cover;border-radius:14px;box-shadow:0 0 60px rgba(229,32,46,.45),0 30px 80px rgba(0,0,0,.6);margin-top:8px}
 .crIn .crnp{display:grid;place-items:center;background:#1a1a1a;color:#555;font-size:90px;font-weight:800}
 
+body.clean .wheelbox{display:none!important}
+body.clean #pList,body.clean #pLive{display:none!important}
+body.clean.dList #pList,body.clean.dLive #pLive{display:flex!important}
+
 </style>
 </head>
-<body>
+<body><script>try{var o=JSON.parse(localStorage.getItem('cinemeikod.v1')||'{}'),c=o.cfg||{};if(c.clean!==false){document.body.classList.add('clean','rol2');if(c.night!==false)document.body.classList.add('night')}}catch(e){}</script>
 <canvas id="bg"></canvas>
 <div class="bgword" id="bgw1"></div><div class="bgword b" id="bgw2"></div>
 <div class="vig"></div>
@@ -3666,7 +3670,7 @@ function themeChrome(){const am=getComputedStyle(document.documentElement).getPr
   let lk=$('link[rel=icon]');if(!lk){lk=document.createElement('link');lk.rel='icon';lk.type='image/svg+xml';document.head.append(lk)}lk.href='data:image/svg+xml,'+encodeURIComponent(fav)}
 
 /* ================= atualização automática (GitHub Pages) ================= */
-const APP_V='2026.12.14.15';let updWant=null,updAsked=false;
+const APP_V='2026.12.15.1';let updWant=null,updAsked=false;
 function appIdle(){return !$('#palpop')&&!spinning&&!S.mt&&!obsCov&&!$('#op')&&!$('#ov')&&!$('#lei')&&!$('.intro')&&!$('.ov.mod')&&!(S.cd&&!S.cd.done)&&!btOn()&&!A().open&&document.activeElement?.tagName!=='INPUT'}
 function doUpdate(v){save();try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}flash('Atualizando o site','versão '+v);setTimeout(()=>location.replace(location.pathname+'?v='+encodeURIComponent(v)+location.hash),1200)}
 async function checkUpdate(){if(!/^https?:/.test(location.protocol))return;try{const r=await fetch('version.json?t='+Date.now(),{cache:'no-store'});if(!r.ok)return;const j=await r.json();if(!j.v||j.v===APP_V)return;updWant=j.v;
