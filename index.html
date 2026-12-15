@@ -2856,18 +2856,17 @@ $('#crP').addEventListener('click',e=>{if(e.target.id==='crZ'){S.creq.v={};S.cre
 setTimeout(crRender,0);setInterval(()=>{const R=S.creq;if(!R||!R.on)return;const now=Date.now();let ch=0;for(const k in R.v)if(now-R.v[k].at>10*60e3){delete R.v[k];ch=1}if(ch){save();crRender()}},30000);
 
 /* ================= votação de nota (tela cheia) ================= */
-function voteAsk(f){const cur=+C.voteSec||120;let sel=f||film(S.cur)||S.wins[0]||null;
+function voteAsk(f){const cur=+C.voteSec||120;let sel=f||null;
   const opts=[],seen=new Set();S.wins.concat(S.films).forEach(x=>{const k=String(x.id||x.t);if(!seen.has(k)){seen.add(k);opts.push(x)}});
-  const m=modal('Nota do chat','<div class="vfil"><div class="vfh">Qual filme?</div><div class="vfsel" id="vfSel"></div><div class="search"><input type="text" id="vfQ" placeholder="Buscar outro filme…" autocomplete="off"><div class="sug scroll" id="vfSug" hidden></div></div><div class="vfl scroll" id="vfL"></div></div>'+
+  const m=modal('Nota do chat','<div class="vfil"><div class="vfh">Qual filme?</div><div class="vfsel" id="vfSel"></div><div class="search"><input type="text" id="vfQ" placeholder="Buscar o filme…" autocomplete="off"><div class="sug scroll" id="vfSug" hidden></div></div></div>'+
    '<div class="vfh">Quanto tempo?</div><div class="vtimes">'+[[30,'30 s'],[60,'1 min'],[120,'2 min'],[180,'3 min'],[300,'5 min']].map(([s,l])=>'<button class="mini'+(cur===s?' hot':'')+'" data-vs="'+s+'">'+l+'</button>').join('')+'<label>ou <input type="number" min="10" max="1800" step="5" id="vsC" value="'+cur+'"> segundos</label></div><div class="note">O chat manda <b>!8</b> (0 a 10). A tela mostra a média ao vivo.</div>','<button class="btn pri" id="vsGo">Começar votação</button>');
   const pic=x=>x.poster?'<img alt="" src="'+IMG+'w92'+x.poster+'">':'<i class="np">'+esc((x.t||'?')[0])+'</i>';
-  const draw=()=>{$('#vfSel',m).innerHTML=sel?pic(sel)+'<div><small>Filme da nota</small><b>'+esc(sel.t)+'</b>'+(sel.y?'<em>'+esc(sel.y)+'</em>':'')+'</div>':'<div><small>Nenhum filme escolhido</small><b>Escolha abaixo ou busque</b></div>';
-    $('#vfL',m).innerHTML=opts.map((x,i)=>'<button class="vfo'+(sel&&String(sel.id||sel.t)===String(x.id||x.t)?' on':'')+'" data-o="'+i+'">'+pic(x)+'<span>'+esc(x.t)+'</span></button>').join('')||'<span class="hint">Sem filmes ainda — use a busca.</span>';$('#vsGo',m).disabled=!sel};
-  draw();$('#vfL',m).onclick=e=>{const b=e.target.closest('[data-o]');if(b){sel=opts[+b.dataset.o];draw()}};
+  const draw=()=>{$('#vfSel',m).innerHTML=sel?pic(sel)+'<div><small>Filme da nota</small><b>'+esc(sel.t)+'</b>'+(sel.y?'<em>'+esc(sel.y)+'</em>':'')+'</div>':'<div><small>Nenhum filme escolhido</small><b>Busque o filme abaixo</b></div>';$('#vsGo',m).disabled=!sel};
+  draw();setTimeout(()=>{if(!sel)$('#vfQ',m)?.focus()},60);
   const q=$('#vfQ',m),sg=$('#vfSug',m);let items=[],qt=0,qs=0;
   q.oninput=()=>{clearTimeout(qt);const v=q.value.trim();if(v.length<2){sg.hidden=true;return}qt=setTimeout(async()=>{const my=++qs;sg.hidden=false;sg.innerHTML='<div class="msg">Buscando…</div>';try{const j=await tm('/search/movie',{query:v,include_adult:'false',region:'BR'});if(my!==qs)return;items=(j.results||[]).slice(0,8);sg.innerHTML=items.length?items.map((x,i)=>'<div class="it" data-i="'+i+'">'+(x.poster_path?'<img alt="" src="'+IMG+'w92'+x.poster_path+'">':'<div class="np">?</div>')+'<div><b>'+esc(x.title)+'</b><small>'+esc((x.release_date||'').slice(0,4))+'</small></div></div>').join(''):'<div class="msg">Nada encontrado.</div>'}catch(e){sg.innerHTML='<div class="msg">'+tmErr(e)+'</div>'}},280)};
   q.onkeydown=e=>{if(e.key==='Enter'&&!sg.hidden){const it=sg.querySelector('.it');if(it)it.click()}};
-  sg.onclick=async e=>{const it=e.target.closest('.it');if(!it)return;const x=items[+it.dataset.i];sg.hidden=true;q.value='';try{sel=await loadFilm(x.id)}catch(err){sel={id:x.id,t:x.title,y:(x.release_date||'').slice(0,4),poster:x.poster_path}}if(!opts.some(o=>String(o.id)===String(sel.id)))opts.unshift(sel);draw()};
+  sg.onclick=async e=>{const it=e.target.closest('.it');if(!it)return;const x=items[+it.dataset.i];sg.hidden=true;q.value='';try{sel=await loadFilm(x.id);if(!sel||!sel.t)throw 0}catch(err){sel={id:x.id,t:x.title,y:(x.release_date||'').slice(0,4),poster:x.poster_path}}if(!opts.some(o=>String(o.id)===String(sel.id)))opts.unshift(sel);draw()};
   const go=s=>{if(!sel)return toast('Escolha o filme da nota.',1);s=Math.max(10,Math.min(1800,+s||120));C.voteSec=s;save();m.closest('.ov').remove();openChatVote(sel,s)};
   m.addEventListener('click',e=>{const b=e.target.closest('[data-vs]');if(b)go(+b.dataset.vs)});$('#vsGo',m).onclick=()=>go($('#vsC',m).value)}
 const rAvg=N=>{const a=chatAvg(N);return a==null?'–':String(Math.round(a))};
@@ -2879,14 +2878,14 @@ function showNotaV(){const v=S.vote;if(!v)return;$('#notaV')?.remove();const o=d
   o.innerHTML='<div class="nvc"><div class="nvF">'+(v.f.poster?'<img alt="" src="'+IMG+'w342'+v.f.poster+'">':'')+'<div><small>Nota do chat</small><b>'+esc(v.f.t)+'</b>'+(v.f.y?'<em>'+esc(v.f.y)+'</em>':'')+'</div></div>'+
    '<div class="nvRow"><span class="nvL">Nota</span><span class="nvN"></span></div>'+
    '<div class="nvTm"><b id="nvT"></b><div class="nvBar"><u id="nvU"></u></div></div><div class="nvI"><b id="nvC">0</b> <span id="nvCl">votos</span></div>'+
-   '<div class="nvHow">Mande no chat <code>!8</code> · de 0 a 10 · um voto por pessoa</div>'+
+   '<div class="nvHow">Mande no chat <code>!8</code> · de 0 a 10 · um voto por pessoa · encerra sozinho com 25 s sem votos</div>'+
    '<div class="nvB"><button class="mini" data-nv="add">+30 s</button><button class="mini" data-nv="end">Encerrar agora</button><button class="mini" data-nv="min">Minimizar</button></div></div><div class="nvSide"><small>Votos</small><div class="nvList" id="nvList"></div></div>';
   document.body.append(o);nvLast=undefined;o._fn=0;
   o.addEventListener('click',e=>{const b=e.target.closest('[data-nv]');if(!b)return;const k=b.dataset.nv,vv=S.vote;
     if(k==='add'&&vv&&Date.now()<vv.until){vv.until+=30000;vv.dur=(vv.dur||0)+30;save()}else if(k==='end'&&vv){vv.until=Date.now();save()}else if(k==='min'||k==='close'){o.classList.add('out');setTimeout(()=>o.remove(),300)}renderVoteBar()});
   renderVoteBar()}
 let nvLast;
-function updNotaV(){const o=$('#notaV'),v=S.vote;if(!o||!v)return;const N=S.notas[v.id],av=chatAvg(N),n=(N&&N.c.n)||0,open=Date.now()<v.until,left=Math.max(0,Math.ceil((v.until-Date.now())/1000));
+function updNotaV(){const o=$('#notaV'),v=S.vote;if(!o||!v)return;const N=S.notas[v.id],av=chatAvg(N),n=(N&&N.c.n)||0;if(n!==v.ln){v.ln=n;v.lt=Date.now();save()}if(n>0&&Date.now()<v.until&&Date.now()-(v.lt||Date.now())>25000){v.until=Date.now();v.auto=1;save()}const open=Date.now()<v.until,left=Math.max(0,Math.ceil((v.until-Date.now())/1000));
   const key=av==null?'x':String(Math.round(av));if(key!==nvLast){nvLast=key;nvRoll($('.nvN',o),av);if(av!=null)SLOT.tick()}
   $('#nvC',o).textContent=n;$('#nvCl',o).textContent=n===1?'voto':'votos';
   $('#nvT',o).textContent=open?fmtT(left):'encerrada';$('#nvU',o).style.width=(open?left/Math.max(1,v.dur||C.voteSec||120)*100:0)+'%';
@@ -3818,7 +3817,7 @@ function themeChrome(){const am=getComputedStyle(document.documentElement).getPr
   let lk=$('link[rel=icon]');if(!lk){lk=document.createElement('link');lk.rel='icon';lk.type='image/svg+xml';document.head.append(lk)}lk.href='data:image/svg+xml,'+encodeURIComponent(fav)}
 
 /* ================= atualização automática (GitHub Pages) ================= */
-const APP_V='2026.12.15.4';let updWant=null,updAsked=false;
+const APP_V='2026.12.15.5';let updWant=null,updAsked=false;
 function appIdle(){return !$('#palpop')&&!spinning&&!S.mt&&!obsCov&&!$('#op')&&!$('#ov')&&!$('#lei')&&!$('.intro')&&!$('.ov.mod')&&!(S.cd&&!S.cd.done)&&!btOn()&&!A().open&&document.activeElement?.tagName!=='INPUT'}
 function doUpdate(v){save();try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}flash('Atualizando o site','versão '+v);setTimeout(()=>location.replace(location.pathname+'?v='+encodeURIComponent(v)+location.hash),1200)}
 async function checkUpdate(){if(!/^https?:/.test(location.protocol))return;try{const r=await fetch('version.json?t='+Date.now(),{cache:'no-store'});if(!r.ok)return;const j=await r.json();if(!j.v||j.v===APP_V)return;updWant=j.v;
