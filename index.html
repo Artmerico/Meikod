@@ -2166,6 +2166,11 @@ body.lzgo .lzR{opacity:0}
 #musVol button{color:var(--dim);font-size:12px;padding:2px 6px}#musVol button:hover{color:var(--am)}
 body.rfocus #musVol,body.lzgo #musVol{opacity:0;pointer-events:none}
 
+.lzdn0{width:170px;flex:none;height:48px;border-radius:12px;padding:0 12px;font-size:15px;border:1px solid var(--line2);background:var(--p);color:var(--tx)}
+.lzB .lzdn0{height:30px;width:130px;font-size:13px;border-radius:8px}
+body.clean .bcadd .lzdn0{width:170px!important;flex:0 0 170px!important}
+body.clean .lzs .bcadd .search{flex:1 1 auto;min-width:0}
+
 </style>
 </head>
 <body><script>try{var o=JSON.parse(localStorage.getItem('cinemeikod.v1')||'{}'),c=o.cfg||{};if(c.clean!==false){document.body.classList.add('clean','rol2');if(c.night!==false)document.body.classList.add('night')}}catch(e){}</script>
@@ -2903,7 +2908,7 @@ function lzTop(){const L=LZ().films;let b=null;for(const f of L)if(!b||f.v>b.v)b
 function lzLeader(){const z=LZ(),cur=z.films.find(f=>lzKey(f)===z.lead);const top=lzTop();if(!top)return null;if(cur&&cur.v>=top.v)return cur;return top}
 function lzNeed(f){const z=LZ(),ld=lzLeader();if(!ld)return Math.max(0,z.start-f.v);if(lzKey(ld)===lzKey(f))return 0;return Math.max(0,ld.v+z.step-f.v)}
 function lzPic(f,w){return f.poster?'<img alt="" src="'+IMG+(w||'w342')+f.poster+'">':'<div class="lznp">'+esc((f.t||'?')[0])+'</div>'}
-async function lzAddFilm(x){const z=LZ();if(z.films.some(f=>lzKey(f)===lzKey(x)))return toast('Esse já está no leilão.');const nf={id:x.id,t:x.t,y:x.y||'',poster:x.poster||'',v:0,log:[],dn:''};if(z.on){nf.v=z.start;nf.log=[{a:z.start,n:''}]}z.films.push(nf);save();SFX.add();renderLz()}
+async function lzAddFilm(x){const z=LZ();if(z.films.some(f=>lzKey(f)===lzKey(x)))return toast('Esse já está no leilão.');const dI=$('#lzDn'),dn=dI?dI.value.trim():'';if(dI)dI.value='';const nf={id:x.id,t:x.t,y:x.y||'',poster:x.poster||'',v:0,log:[],dn};if(z.on){nf.v=z.start;nf.log=[{a:z.start,n:dn}]}z.films.push(nf);save();SFX.add();renderLz()}
 function lzBid(i,amt,nm){const z=LZ(),f=z.films[i];if(!f||!(amt>0))return;const before=lzLeader();f.v=Math.round((f.v+amt)*100)/100;f.log.push({a:amt,n:String(nm||'').trim().slice(0,30)});
   const after=lzLeader();if(after&&(!before||lzKey(before)!==lzKey(after))){z.lead=lzKey(after);if(z.on){z.until=Date.now()+z.dur*1000}SLOT.stop();setTimeout(()=>tone(1568,.12,'square',.05),90)}else{if(!z.lead&&after)z.lead=lzKey(after);SLOT.tick()}
   save();lzUpd()}
@@ -2914,7 +2919,7 @@ function renderLz(){const el=$('#vLei'),z=LZ();if(!el)return;document.body.class
     $('#lzOpen').onclick=async()=>{let f=S.films.find(y=>String(y.id)===String(w.id));if(!f&&w.id!=null&&!String(w.id).startsWith('m')){try{f=await loadFilm(w.id)}catch(e){}}if(!f)return toast('Esse filme não tem ficha (foi digitado à mão).');S.cur=f.n;S.wins=[snapF(f)].concat(S.wins.filter(x=>String(x.id)!==String(f.id))).slice(0,10);save();intro(f,'Ganhou o leilão',()=>openFilm(f,true))};
     $('#lzNew').onclick=()=>{try{musicStop()}catch(e){}Object.assign(z,{films:[],on:false,until:0,end:null,lead:null});save();renderLz()};return}
   if(!z.on){el.innerHTML='<div class="bc lzs"><h2>Leilão de filmes</h2><p class="bcs">Começa em <b>'+brl(z.start)+'</b> · pra passar o outro é sempre <b>+'+brl(z.step)+'</b> · o tempo volta pra <b>'+Math.round(z.dur/60*10)/10+' min</b> toda vez que um passa o outro</p>'+
-    '<div class="bcadd"><div class="search"><input type="text" id="lzQ" placeholder="Pôr filme no leilão… (Enter pra adicionar só o nome)" autocomplete="off"><div class="sug scroll" id="lzSug" hidden></div></div></div>'+
+    '<div class="bcadd"><input type="text" id="lzDn" class="lzdn0" placeholder="Quem doou" autocomplete="off"><div class="search"><input type="text" id="lzQ" placeholder="Filme… (Enter adiciona só o nome)" autocomplete="off"><div class="sug scroll" id="lzSug" hidden></div></div></div>'+
     '<div class="bclist">'+(z.films.length?z.films.map((f,i)=>'<div class="bcf"><em>'+(i+1)+'</em>'+(f.poster?'<img alt="" src="'+IMG+'w92'+f.poster+'">':'<i class="np">'+esc((f.t||'?')[0])+'</i>')+'<span>'+esc(f.t)+'</span><input type="text" class="lzdn" data-lzd="'+i+'" placeholder="Quem doou os '+brl(z.start)+'" value="'+esc(f.dn||'')+'"><b data-lzx="'+i+'" title="tirar">×</b></div>').join(''):'<span class="bce">Nenhum filme ainda</span>')+'</div>'+
     '<div class="bcopt"><label>Começa em R$ <input type="number" id="lzS" min="1" value="'+z.start+'"></label><label>Passar com +R$ <input type="number" id="lzSt" min="1" value="'+z.step+'"></label><label>Tempo <input type="number" id="lzD" min="0.5" step="0.5" value="'+(z.dur/60)+'"> min</label></div>'+
     '<button class="btn pri bcgo" id="lzGo"'+(z.films.length<1?' disabled':'')+'>Começar leilão</button></div>';
@@ -2926,7 +2931,7 @@ function renderLz(){const el=$('#vLei'),z=LZ();if(!el)return;document.body.class
   el.innerHTML='<div class="lzA"><div class="lzTop"><small>Leilão</small><b id="lzT">3:00</b><div class="lzBar"><u id="lzU"></u></div><span id="lzH"></span></div><div class="lzRow" id="lzRow">'+
     z.films.map((f,i)=>'<div class="lzc" data-i="'+i+'"><div class="lzs"><div class="lzn">'+esc(f.t)+'</div><div class="lzp">'+lzPic(f)+'</div><div class="lzv" data-v></div><div class="lzf" data-f></div></div>'+
       '<div class="lzk"><input type="text" placeholder="Quem doou" data-nm><input type="number" min="0" step="1" placeholder="R$" data-in><button class="mini" data-add>Somar</button><button class="mini hot" data-pass>Passar</button><button class="mini" data-q="10">+10</button><button class="mini" data-q="50">+50</button><button class="mini" data-un title="Desfazer o último">↶</button></div></div>').join('')+
-    '</div><div class="lzR" id="lzR"></div><div class="lzB"><div class="search"><input type="text" id="lzQ" placeholder="+ filme no leilão…" autocomplete="off"><div class="sug scroll" id="lzSug" hidden></div></div><button class="mini" id="lzP1">+1 min</button><button class="mini" id="lzEnd">Encerrar agora</button><button class="mini" id="lzX">Cancelar leilão</button></div></div>';
+    '</div><div class="lzR" id="lzR"></div><div class="lzB"><input type="text" id="lzDn" class="lzdn0" placeholder="Quem doou" autocomplete="off"><div class="search"><input type="text" id="lzQ" placeholder="+ filme no leilão…" autocomplete="off"><div class="sug scroll" id="lzSug" hidden></div></div><button class="mini" id="lzP1">+1 min</button><button class="mini" id="lzEnd">Encerrar agora</button><button class="mini" id="lzX">Cancelar leilão</button></div></div>';
   el.querySelector('#lzRow').addEventListener('click',e=>{const c=e.target.closest('.lzc');if(!c)return;const i=+c.dataset.i,f=z.films[i];
     const nmI=c.querySelector('[data-nm]'),nm=nmI.value,clr=()=>{nmI.value=''};
     if(e.target.closest('[data-add]')){const inp=c.querySelector('[data-in]');const a=+String(inp.value).replace(',','.');if(a>0){lzBid(i,a,nm);inp.value='';clr()}}
@@ -3817,7 +3822,7 @@ function themeChrome(){const am=getComputedStyle(document.documentElement).getPr
   let lk=$('link[rel=icon]');if(!lk){lk=document.createElement('link');lk.rel='icon';lk.type='image/svg+xml';document.head.append(lk)}lk.href='data:image/svg+xml,'+encodeURIComponent(fav)}
 
 /* ================= atualização automática (GitHub Pages) ================= */
-const APP_V='2026.12.15.5';let updWant=null,updAsked=false;
+const APP_V='2026.12.15.6';let updWant=null,updAsked=false;
 function appIdle(){return !$('#palpop')&&!spinning&&!S.mt&&!obsCov&&!$('#op')&&!$('#ov')&&!$('#lei')&&!$('.intro')&&!$('.ov.mod')&&!(S.cd&&!S.cd.done)&&!btOn()&&!A().open&&document.activeElement?.tagName!=='INPUT'}
 function doUpdate(v){save();try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}flash('Atualizando o site','versão '+v);setTimeout(()=>location.replace(location.pathname+'?v='+encodeURIComponent(v)+location.hash),1200)}
 async function checkUpdate(){if(!/^https?:/.test(location.protocol))return;try{const r=await fetch('version.json?t='+Date.now(),{cache:'no-store'});if(!r.ok)return;const j=await r.json();if(!j.v||j.v===APP_V)return;updWant=j.v;
