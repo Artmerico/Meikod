@@ -2613,6 +2613,31 @@ let driftId=0;
 function drift(turns,dur){if(CL()){rIdleHold=0;return}if(spinning||!S.films.length)return;const id=++driftId,from=rot,d=Math.PI*2*(turns||.5),T=dur||2600,t0=performance.now();
   (function st(now){if(id!==driftId||spinning)return;const p=Math.min(1,(now-t0)/T),e=1-Math.pow(1-p,3);rot=from+d*e;wc.style.transform='rotate('+rot+'rad)';if(p<1)requestAnimationFrame(st);else rot=((rot%(Math.PI*2))+Math.PI*2)%(Math.PI*2)})(t0)}
 
+/* ---------- séries (TMDB tv) junto com os filmes ---------- */
+{const _tm=tm;const nn=x=>nk(String(x||''));
+ tm=async function(path,params={}){
+  if(path==='/search/movie'){const q=params.query||'',tp=Object.assign({},params);delete tp.region;if(tp.year){tp.first_air_date_year=tp.year;delete tp.year}
+    const [a,b]=await Promise.all([_tm(path,params),_tm('/search/tv',tp).catch(()=>({results:[]}))]);
+    const tv=(b.results||[]).map(x=>({id:'tv'+x.id,title:x.name+' (série)',original_title:x.original_name,release_date:x.first_air_date||'',poster_path:x.poster_path,genre_ids:x.genre_ids||[],vote_average:x.vote_average,vote_count:x.vote_count,popularity:x.popularity,_n:x.name,tv:1}));
+    const mv=(a.results||[]).map(x=>Object.assign({},x,{_n:x.title}));const k=nn(q);
+    const sc=x=>((nn(x._n)===k||nn(x.original_title)===k)?100:0)+Math.log10(1+(x.popularity||0))*4+Math.log10(1+(x.vote_count||0))*2+(x.tv?0:1.5);
+    return Object.assign({},a,{results:mv.concat(tv).sort((x,y)=>sc(y)-sc(x))})}
+  return _tm(path,params)}
+ const _lf=loadFilm;
+ loadFilm=async function(id){if(!String(id).startsWith('tv'))return _lf(id);const tid=String(id).slice(2);
+  const d=await _tm('/tv/'+tid,{append_to_response:'aggregate_credits,videos,watch/providers,content_ratings,external_ids',include_video_language:'pt,en,null'});
+  let ov=d.overview||'';if(!ov){try{ov=(await _tm('/tv/'+tid,{language:'en-US'})).overview||''}catch(e){}}
+  const vs=(d.videos?.results||[]).filter(v=>v.site==='YouTube').sort((a,b)=>sc(b)-sc(a));function sc(v){return(v.type==='Trailer'?4:v.type==='Teaser'?2:0)+(v.iso_639_1==='pt'?3:0)+(v.official?1:0)}
+  const p=d['watch/providers']?.results?.BR||{};const pv=a=>(a||[]).slice(0,6).map(x=>[x.provider_name,x.logo_path]);
+  const cr=(d.content_ratings?.results||[]),cR=cc=>{const r=cr.find(x=>x.iso_3166_1===cc);return r&&r.rating?{c:r.rating,d:r.descriptors||[],cc}:null};
+  const ns=d.number_of_seasons||0;
+  const f={id:'tv'+d.id,tv:1,tvid:d.id,t:d.name||d.original_name,ot:d.original_name,y:(d.first_air_date||'').slice(0,4),poster:d.poster_path||'',back:d.backdrop_path||'',
+    g:['Série'].concat((d.genres||[]).map(x=>x.name)),cast:(d.aggregate_credits?.cast||[]).slice(0,6).map(x=>x.name),dir:(d.created_by||[]).map(x=>x.name).slice(0,2).join(', '),
+    rt:(d.episode_run_time||[])[0]||0,tmdb:d.vote_average||0,imdbId:d.external_ids?.imdb_id||'',imdb:'',ov:(ns?ns+(ns>1?' temporadas':' temporada')+' · ':'')+ov,yt:vs[0]?.key||'',
+    prov:{flat:pv(p.flatrate),free:pv([...(p.free||[]),...(p.ads||[])]),rent:pv(p.rent),buy:pv(p.buy),link:p.link||''},
+    st:(d.networks||[]).map(x=>x.name).concat((d.production_companies||[]).map(x=>x.name)),up:0,dn:0,cls:cR('BR')||cR('US')||null};
+  if(f.imdbId){try{const r=await fetch('https://v3-cinemeta.strem.io/meta/series/'+f.imdbId+'.json');const j=await r.json();f.imdb=j?.meta?.imdbRating||''}catch(e){}}
+  return f}}
 /* ================= roleta clean: rolo vertical + bloco de notas + especiais ================= */
 function nk(x){return norm(x).replace(/[^a-z0-9]+/g,' ').trim()}
 /* sem aviso de "pode dar ban" em lugar nenhum */
@@ -3065,7 +3090,7 @@ const PROV=[[/netflix/i,'https://www.netflix.com/search?q='],[/amazon|prime vide
 const PHOST=[[/netflix/i,/netflix\.com/],[/amazon|prime/i,/primevideo\.com|amazon\./],[/disney/i,/disneyplus\.com/],[/max|hbo/i,/max\.com|hbomax\.com/],[/globoplay/i,/globoplay/],[/apple/i,/apple\.com/],[/paramount/i,/paramountplus/],[/mercado/i,/mercadolivre|mercadoplay/],[/claro/i,/claro/],[/google/i,/play\.google/],[/youtube/i,/youtube\.com/],[/telecine/i,/telecine/],[/crunchyroll/i,/crunchyroll/],[/mubi/i,/mubi\.com/],[/looke/i,/looke/],[/pluto/i,/pluto\.tv/]];
 function deepFor(name,f){const d=f.deep||{};for(const[nr,hr]of PHOST)if(nr.test(name)){for(const h in d)if(hr.test(h))return d[h]}return null}
 function provUrl(name,f){const dl=deepFor(name,f);if(dl)return dl;const p=f.prov||{};for(const[rx,u]of PROV)if(rx.test(name))return u+encodeURIComponent(f.t);return p.link||'https://www.justwatch.com/br/busca?q='+encodeURIComponent(f.t)}
-async function fetchDeep(f){if(!f||String(f.id).startsWith('m'))return false;if(f.deep&&Object.keys(f.deep).length&&Date.now()-(f.deepAt||0)<3*864e5)return false;const r=await fetchHTML('https://www.themoviedb.org/movie/'+f.id+'/watch?locale=BR');if(!r.html)return false;const out={};
+async function fetchDeep(f){if(!f||String(f.id).startsWith('m'))return false;if(f.deep&&Object.keys(f.deep).length&&Date.now()-(f.deepAt||0)<3*864e5)return false;const r=await fetchHTML('https://www.themoviedb.org/'+(f.tv?'tv/'+f.tvid:'movie/'+f.id)+'/watch?locale=BR');if(!r.html)return false;const out={};
   for(const m of r.html.matchAll(/href="([^"]*justwatch\.com[^"]*)"/g)){try{const u=new URL(m[1].replace(/&amp;/g,'&')),t=u.searchParams.get('r');if(!t)continue;const d=new URL(t),h=d.hostname.replace(/^www\./,'');if(!out[h])out[h]=d.href}catch(e){}}
   if(!Object.keys(out).length)return false;f.deep=out;f.deepAt=Date.now();const lf=S.films.find(x=>x.id===f.id);if(lf&&lf!==f){lf.deep=out;lf.deepAt=f.deepAt}save();return true}
 function provHTML(f){const p=f.prov||{},mk=(arr,lab)=>(arr||[]).filter(([n])=>!/with ads|com an[uú]ncio/i.test(n)).map(([n,l])=>'<a class="prov" target="_blank" rel="noopener" title="Abrir '+esc(n)+'" href="'+esc(provUrl(n,f))+'">'+(l?'<img alt="" src="'+IMG+'w45'+l+'">':'')+esc(n)+(lab?' <small>'+lab+'</small>':'')+' <span class="go">'+(deepFor(n,f)?'abre o filme ↗':'busca ↗')+'</span></a>').join('');
@@ -3883,7 +3908,7 @@ function themeChrome(){const am=getComputedStyle(document.documentElement).getPr
   let lk=$('link[rel=icon]');if(!lk){lk=document.createElement('link');lk.rel='icon';lk.type='image/svg+xml';document.head.append(lk)}lk.href='data:image/svg+xml,'+encodeURIComponent(fav)}
 
 /* ================= atualização automática (GitHub Pages) ================= */
-const APP_V='2026.12.15.9';let updWant=null,updAsked=false;
+const APP_V='2026.12.15.10';let updWant=null,updAsked=false;
 function appIdle(){return !$('#palpop')&&!spinning&&!S.mt&&!obsCov&&!$('#op')&&!$('#ov')&&!$('#lei')&&!$('.intro')&&!$('.ov.mod')&&!(S.cd&&!S.cd.done)&&!btOn()&&!A().open&&document.activeElement?.tagName!=='INPUT'}
 function doUpdate(v){save();try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}flash('Atualizando o site','versão '+v);setTimeout(()=>location.replace(location.pathname+'?v='+encodeURIComponent(v)+location.hash),1200)}
 async function checkUpdate(){if(!/^https?:/.test(location.protocol))return;try{const r=await fetch('version.json?t='+Date.now(),{cache:'no-store'});if(!r.ok)return;const j=await r.json();if(!j.v||j.v===APP_V)return;updWant=j.v;
