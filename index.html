@@ -2794,7 +2794,7 @@ function reelSpin(exclude){
   if(spinning)return;const segs=wsegs(),n=segs.length,pool=segs.filter(s=>!(s.f&&s.f.n===exclude));
   if(!pool.length)return toast(S.films.length?'Só tem esse filme na roleta.':'Escreva filmes no bloco de notas antes de girar.',1);
   if(view!=='roleta')go('roleta');closeOv();stopCd();rhi=-1;
-  const wts=pool.map(s=>s.x?wxCh(s.x):1),tot=wts.reduce((a,b)=>a+b,0);let rr=rnd(1e9)/1e9*tot,w=pool[pool.length-1];for(let q=0;q<pool.length;q++){rr-=wts[q];if(rr<0){w=pool[q];break}}const wi=segs.indexOf(w);if(w.f)ostPre(w.f);
+  const wts=pool.map(s=>s.x?wxCh(s.x):1),tot=wts.reduce((a,b)=>a+b,0);let rr=rnd(1e9)/1e9*tot,w=pool[pool.length-1];for(let q=0;q<pool.length;q++){rr-=wts[q];if(rr<0){w=pool[q];break}}if(!dgFirst&&!(S.rf&&S.rf.on)){const dg=pool.find(s=>s.x&&s.x.a==='img');if(dg){w=dg;dgFirst=true}}const wi=segs.indexOf(w);if(w.f)ostPre(w.f);
   const D=Math.max(3,+C.spinSec||20)*1000,mode='n',need=Math.max(n*2,Math.round(D/1000*9)),from=rpos;
   let bt=Math.ceil(from+need);bt+=((wi-bt)%n+n)%n;
   let fin,mid=null,d2=0,pause=0,pw=3;
@@ -2945,6 +2945,8 @@ if(!C.dgb){if(!S.wx.some(x=>x.a==='img'))S.wx.push({t:'Dgbala',a:'img',img:'dgba
 function wxImg(src){$('.wximg')?.remove();const o=document.createElement('div');o.className='wximg';o.innerHTML='<img alt="" src="'+src+'?v=1">';document.body.append(o);requestAnimationFrame(()=>o.classList.add('on'));
   const close=()=>{o.classList.remove('on');setTimeout(()=>o.remove(),600);removeEventListener('keydown',k,true)};function k(e){if(e.key==='Escape'||e.key===' '||e.key==='Enter'){e.preventDefault();e.stopPropagation();close()}}
   o.onclick=close;addEventListener('keydown',k,true)}
+
+let dgFirst=false;if(!C.dgb2){S.wx.forEach(x=>{if(x.a==='img')x.ch=2.5});C.dgb2=1;save()}
 
 /* ================= votação de nota (tela cheia) ================= */
 function voteAsk(f){const cur=+C.voteSec||120;let sel=f||null;
@@ -3908,7 +3910,7 @@ function themeChrome(){const am=getComputedStyle(document.documentElement).getPr
   let lk=$('link[rel=icon]');if(!lk){lk=document.createElement('link');lk.rel='icon';lk.type='image/svg+xml';document.head.append(lk)}lk.href='data:image/svg+xml,'+encodeURIComponent(fav)}
 
 /* ================= atualização automática (GitHub Pages) ================= */
-const APP_V='2026.12.15.10';let updWant=null,updAsked=false;
+const APP_V='2026.12.16.1';let updWant=null,updAsked=false;
 function appIdle(){return !$('#palpop')&&!spinning&&!S.mt&&!obsCov&&!$('#op')&&!$('#ov')&&!$('#lei')&&!$('.intro')&&!$('.ov.mod')&&!(S.cd&&!S.cd.done)&&!btOn()&&!A().open&&document.activeElement?.tagName!=='INPUT'}
 function doUpdate(v){save();try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}flash('Atualizando o site','versão '+v);setTimeout(()=>location.replace(location.pathname+'?v='+encodeURIComponent(v)+location.hash),1200)}
 async function checkUpdate(){if(!/^https?:/.test(location.protocol))return;try{const r=await fetch('version.json?t='+Date.now(),{cache:'no-store'});if(!r.ok)return;const j=await r.json();if(!j.v||j.v===APP_V)return;updWant=j.v;
