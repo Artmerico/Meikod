@@ -2192,6 +2192,20 @@ body.clean.rol2.rfocus .rhint{opacity:0}
 .wximg.on{opacity:1}
 .wximg img{max-height:86vh;max-width:86vw;border-radius:14px;box-shadow:0 30px 90px rgba(0,0,0,.7);transform:scale(.9);transition:transform .8s cubic-bezier(.2,1.2,.3,1)}
 .wximg.on img{transform:none}
+.lzd{font-weight:800;font-size:clamp(20px,3vh,30px);max-width:min(300px,28vw);text-align:center;line-height:1.1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lzc.lead .lzd{color:var(--am)}
+.lzc .lzn{font-size:14px;font-weight:600;color:var(--dim)}
+.lzst{font-size:clamp(17px,2.4vh,22px);font-weight:700;color:var(--tx);margin-top:6px}.lzst b{color:var(--am);font-weight:800}
+.lzc.lead .lzst b{font-size:1.1em}
+.lzk{flex-wrap:nowrap!important;gap:6px!important}
+.lzk input[data-in]{width:110px;height:38px;font-size:16px;text-align:center;border-radius:10px}
+.lzk [data-add]{height:38px;padding:0 18px;border-radius:10px}
+.lzwf{font-size:20px;font-weight:600;color:var(--dim);margin-top:-4px}
+.lzprov{max-width:min(720px,90vw);margin-top:6px}.lzprov i{display:block;font-style:normal;font-weight:700;color:var(--dim);font-size:13px;margin-bottom:6px;text-transform:uppercase;letter-spacing:.06em}
+.lzprov .provs{display:flex;flex-wrap:wrap;gap:6px;justify-content:center}
+.lzRow{padding-top:10vh!important}
+.lzp{width:min(190px,16vw,20vh)!important}
+.lzW .lzp{width:min(240px,28vh)!important}
 
 </style>
 </head>
@@ -3002,8 +3016,11 @@ function lzBid(i,amt,nm){const z=LZ(),f=z.films[i];if(!f||!(amt>0))return;const 
 function lzUndo(i){const z=LZ(),f=z.films[i];if(!f||!f.log.length)return;const lg=f.log.pop();f.v=Math.max(0,Math.round((f.v-(typeof lg==='object'?lg.a:lg))*100)/100);const ld=lzTop();z.lead=ld?lzKey(ld):null;save();lzUpd()}
 function renderLz(){const el=$('#vLei'),z=LZ();if(!el)return;document.body.classList.toggle('lzend',!!z.end);
   if(z.end){const w=z.films.find(f=>lzKey(f)===z.end)||z.films[0];
-    el.innerHTML='<div class="lzW"><small>Vencedor do leilão</small><b>'+esc(w.t)+'</b><div class="lzp lzpw">'+lzPic(w,'w500')+'</div><div class="lzv">'+brl(w.v)+'</div><div class="lzwb"><button class="btn pri" id="lzOpen">Abrir filme</button><button class="mini" id="lzNew">Novo leilão</button></div></div>';
-    $('#lzOpen').onclick=async()=>{let f=S.films.find(y=>String(y.id)===String(w.id));if(!f&&w.id!=null&&!String(w.id).startsWith('m')){try{f=await loadFilm(w.id)}catch(e){}}if(!f)return toast('Esse filme não tem ficha (foi digitado à mão).');S.cur=f.n;S.wins=[snapF(f)].concat(S.wins.filter(x=>String(x.id)!==String(f.id))).slice(0,10);save();intro(f,'Ganhou o leilão',()=>openFilm(f,true))};
+    el.innerHTML='<div class="lzW"><small>Vencedor do leilão</small><b>'+esc(w.dn||'Sem nome')+'</b><div class="lzwf">'+esc(w.t)+'</div><div class="lzp lzpw">'+lzPic(w,'w500')+'</div><div class="lzwb" id="lzWB"><button class="btn pri" id="lzOpen">Abrir filme</button><button class="mini" id="lzNew">Novo leilão</button></div><div class="lzprov" id="lzProv"></div></div>';
+    $('#lzOpen').onclick=async()=>{const b=$('#lzOpen');b.disabled=true;b.textContent='Carregando…';let F=S.films.find(y=>String(y.id)===String(w.id));
+      if(!F&&w.id!=null&&!String(w.id).startsWith('m')){try{F=await loadFilm(w.id)}catch(e){}}
+      if(!F)F={t:w.t,prov:{}};if(F.id!=null){S.wins=[snapF(F)].concat(S.wins.filter(x=>String(x.id)!==String(F.id))).slice(0,10);save()}
+      $('#lzProv').innerHTML=provHTML(F);b.textContent='Onde assistir';};
     $('#lzNew').onclick=()=>{try{musicStop()}catch(e){}Object.assign(z,{films:[],on:false,until:0,end:null,lead:null});save();renderLz()};return}
   if(!z.on){el.innerHTML='<div class="bc lzs"><h2>Leilão de filmes</h2><p class="bcs">Começa em <b>'+brl(z.start)+'</b> · pra passar o outro é sempre <b>+'+brl(z.step)+'</b> · o tempo volta pra <b>'+Math.round(z.dur/60*10)/10+' min</b> toda vez que um passa o outro</p>'+
     '<div class="bcadd"><input type="text" id="lzDn" class="lzdn0" placeholder="Quem doou" autocomplete="off"><div class="search"><input type="text" id="lzQ" placeholder="Filme… (Enter adiciona só o nome)" autocomplete="off"><div class="sug scroll" id="lzSug" hidden></div></div></div>'+
@@ -3016,16 +3033,12 @@ function renderLz(){const el=$('#vLei'),z=LZ();if(!el)return;document.body.class
     lzSearch(el);return}
   // arena
   el.innerHTML='<div class="lzA"><div class="lzTop"><small>Leilão</small><b id="lzT">3:00</b><div class="lzBar"><u id="lzU"></u></div><span id="lzH"></span></div><div class="lzRow" id="lzRow">'+
-    z.films.map((f,i)=>'<div class="lzc" data-i="'+i+'"><div class="lzs"><div class="lzn">'+esc(f.t)+'</div><div class="lzp">'+lzPic(f)+'</div><div class="lzv" data-v></div><div class="lzf" data-f></div></div>'+
-      '<div class="lzk"><input type="text" placeholder="Quem doou" data-nm><input type="number" min="0" step="1" placeholder="R$" data-in><button class="mini" data-add>Somar</button><button class="mini hot" data-pass>Passar</button><button class="mini" data-q="10">+10</button><button class="mini" data-q="50">+50</button><button class="mini" data-un title="Desfazer o último">↶</button></div></div>').join('')+
+    z.films.map((f,i)=>'<div class="lzc" data-i="'+i+'"><div class="lzs"><div class="lzd">'+esc(f.dn||'Sem nome')+'</div><div class="lzp">'+lzPic(f)+'</div><div class="lzn">'+esc(f.t)+'</div><div class="lzv" data-v></div></div><div class="lzst" data-f></div>'+
+      '<div class="lzk"><input type="number" min="0" step="1" placeholder="R$" data-in><button class="btn pri" data-add>Somar</button></div></div>').join('')+
     '</div><div class="lzR" id="lzR"></div><div class="lzB"><input type="text" id="lzDn" class="lzdn0" placeholder="Quem doou" autocomplete="off"><div class="search"><input type="text" id="lzQ" placeholder="+ filme no leilão…" autocomplete="off"><div class="sug scroll" id="lzSug" hidden></div></div><button class="mini" id="lzP1">+1 min</button><button class="mini" id="lzEnd">Encerrar agora</button><button class="mini" id="lzX">Cancelar leilão</button></div></div>';
   el.querySelector('#lzRow').addEventListener('click',e=>{const c=e.target.closest('.lzc');if(!c)return;const i=+c.dataset.i,f=z.films[i];
-    const nmI=c.querySelector('[data-nm]'),nm=nmI.value,clr=()=>{nmI.value=''};
-    if(e.target.closest('[data-add]')){const inp=c.querySelector('[data-in]');const a=+String(inp.value).replace(',','.');if(a>0){lzBid(i,a,nm);inp.value='';clr()}}
-    else if(e.target.closest('[data-pass]')){const n=lzNeed(f);if(n>0){lzBid(i,n,nm);clr()}}
-    else if(e.target.closest('[data-q]')){lzBid(i,+e.target.closest('[data-q]').dataset.q,nm);clr()}
-    else if(e.target.closest('[data-un]'))lzUndo(i)});
-  el.querySelector('#lzRow').addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.matches('[data-in],[data-nm]')){const c=e.target.closest('.lzc'),inp=c.querySelector('[data-in]'),nmI=c.querySelector('[data-nm]');const a=+String(inp.value).replace(',','.');if(a>0){lzBid(+c.dataset.i,a,nmI.value);inp.value='';nmI.value=''}else inp.focus()}});
+    if(e.target.closest('[data-add]')){const inp=c.querySelector('[data-in]');const a=+String(inp.value).replace(',','.');if(a>0){lzBid(i,a,f.dn);inp.value=''}else inp.focus()}});
+  el.querySelector('#lzRow').addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.matches('[data-in]')){const c=e.target.closest('.lzc'),i=+c.dataset.i,a=+String(e.target.value).replace(',','.');if(a>0){lzBid(i,a,z.films[i].dn);e.target.value=''}}});
   $('#lzP1').onclick=()=>{z.until+=60000;save();lzTick()};$('#lzEnd').onclick=()=>lzFinish();$('#lzX').onclick=()=>{z.on=false;z.until=0;save();try{musicStop()}catch(e){}renderLz()};
   lzSearch(el);lzUpd();lzTick()}
 function lzSearch(el){const q=$('#lzQ',el),sg=$('#lzSug',el);if(!q)return;let items=[],qt=0,qs=0;
@@ -3035,8 +3048,7 @@ function lzSearch(el){const q=$('#lzQ',el),sg=$('#lzSug',el);if(!q)return;let it
 function lzUpd(){const z=LZ(),row=$('#lzRow');if(!row)return;const ld=lzLeader(),lk=ld&&lzKey(ld);
   row.querySelectorAll('.lzc').forEach(c=>{const f=z.films[+c.dataset.i];if(!f)return;const isL=lk&&lzKey(f)===lk;c.classList.toggle('lead',!!isL);c.classList.toggle('lose',!!ld&&!isL);
     c.querySelector('[data-v]').textContent=f.v>0?brl(f.v):'—';const n=lzNeed(f);
-    c.querySelector('[data-f]').innerHTML=isL?'<b>Ganhando</b>':ld?'Falta <b>'+brl(n)+'</b> pra passar':'Lance mínimo <b>'+brl(z.start)+'</b>';
-    c.querySelector('[data-pass]').textContent=isL?'Na frente':'Passar (+'+brl(n)+')';c.querySelector('[data-pass]').disabled=!!isL});
+    c.querySelector('[data-f]').innerHTML=isL?'<b>Ganhando</b>':'Faltam <b>'+brl(n)+'</b>';c.querySelector('.lzd').textContent=f.dn||'Sem nome'});
   lzRank();$('#lzH').textContent=ld?'O tempo volta pro início toda vez que um passa o outro':'Esperando o primeiro lance'}
 function lzTick(){const z=LZ();if(!z.on||z.end)return;const t=$('#lzT');if(!t)return;const ld=lzLeader();
   if(!ld){t.textContent=fmtMS(z.dur*1000);$('#lzU').style.width='100%';return}
@@ -3909,7 +3921,7 @@ function themeChrome(){const am=getComputedStyle(document.documentElement).getPr
   let lk=$('link[rel=icon]');if(!lk){lk=document.createElement('link');lk.rel='icon';lk.type='image/svg+xml';document.head.append(lk)}lk.href='data:image/svg+xml,'+encodeURIComponent(fav)}
 
 /* ================= atualização automática (GitHub Pages) ================= */
-const APP_V='2026.12.16.2';let updWant=null,updAsked=false;
+const APP_V='2026.12.17.1';let updWant=null,updAsked=false;
 function appIdle(){return !$('#palpop')&&!spinning&&!S.mt&&!obsCov&&!$('#op')&&!$('#ov')&&!$('#lei')&&!$('.intro')&&!$('.ov.mod')&&!(S.cd&&!S.cd.done)&&!btOn()&&!A().open&&document.activeElement?.tagName!=='INPUT'}
 function doUpdate(v){save();try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}flash('Atualizando o site','versão '+v);setTimeout(()=>location.replace(location.pathname+'?v='+encodeURIComponent(v)+location.hash),1200)}
 async function checkUpdate(){if(!/^https?:/.test(location.protocol))return;try{const r=await fetch('version.json?t='+Date.now(),{cache:'no-store'});if(!r.ok)return;const j=await r.json();if(!j.v||j.v===APP_V)return;updWant=j.v;
